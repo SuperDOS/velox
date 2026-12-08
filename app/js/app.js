@@ -4,7 +4,7 @@ import { WhosWatchingScreen } from './screens/whoswatching.js';
 import { DEV, DEV_HOST, DEV_PLEX_URL, VERSION } from './config.js';
 import * as router from './router.js';
 import * as seerr from './plex/seerr.js';
-import { isTizen, registerKeys } from './platform/tizen.js';
+import { exitApp, isTizen, registerKeys } from './platform/tizen.js';
 import { session, reconnect, signOut } from './session.js';
 import { HomeScreen } from './screens/home.js';
 import { PlayerScreen } from './screens/player.js';
@@ -185,6 +185,9 @@ export function boot() {
   router.setKeyGuard(wake);
   initScreensaver();
   initHud(() => (router.top() && router.top().name) || '');
+  if (isTizen) window.addEventListener('visibilitychange', () => {
+    if (document.hidden && pref('autoShutdown')) exitApp();
+  });
   window.addEventListener('velox:restart', start);
   // A home-bar tile chosen while the app is already running.
   window.addEventListener('appcontrol', () => {

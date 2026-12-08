@@ -20,6 +20,7 @@ const DEFAULTS = {
   textSize: 'medium',    // overview text on Home and the detail pages: 'small', 'medium' or 'large'
   themeMusic: true,      // a show's theme tune on its pages
   startupAnimation: true, // Velox logo animation while the app starts
+  autoShutdown: true,
   homeLogo: true,        // Velox logo at the left of the home top bar
   stillWatching: 2,      // hours of autoplay with no key press before asking "Still watching?"; 0 = never
   stillWatchingEpisodes: 0, // or after this many episodes autoplayed in a row with no key press; 0 = no limit

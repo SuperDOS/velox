@@ -258,8 +258,9 @@ export function SettingsScreen() {
         run: () => { setPref('badgeStyle', pref('badgeStyle') === 'box' ? 'pill' : 'box'); build(); } }, 'The look of counts and episode numbers on posters.'),
       tip(cycleRow('Episode artwork', 'episodeArt', EPISODE_ART), 'What an episode shows in rows: its show\'s or season\'s poster, or its own picture (wide rows).'),
       tip(toggleRow('Episode numbers', 'showEpisodeNumber'), 'S1 · E3 on episode posters.'),
-      { heading: 'Starting up' },
+      { heading: 'App behavior' },
       tip(toggleRow('Startup animation', 'startupAnimation'), 'The Velox animation when the app opens.'),
+      tip(toggleRow('Auto-shutdown', 'autoShutdown'), 'Close Velox when you switch away. Off lets supported TVs keep Velox suspended so you can return to it.'),
     ]) },
     { name: 'Screensaver', icon: icons.saverTv, blurb: 'Velox\'s own screensaver.', single: true, rows: () => [
       tip(screensaverRow(), 'How long Velox waits without a key press before its screensaver.'),
@@ -315,7 +316,7 @@ export function SettingsScreen() {
     'The TV\'s home bar': icons.tv, 'Opening and layout': icons.grid3, Watched: icons.eye,
     'Ratings and awards': icons.star, Story: icons.book, Recaps: icons.playRect, 'People and sound': icons.people,
     Theme: icons.palette, 'Size and text': icons.textSize, Focus: icons.scope, 'Posters and badges': icons.picture,
-    'Starting up': icons.sparkles,
+    'App behavior': icons.sparkles,
   };
 
   // A category's sections: its rows split at each heading (rows before the

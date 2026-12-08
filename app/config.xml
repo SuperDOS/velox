@@ -34,5 +34,5 @@
         <tizen:category name="http://tizen.org/category/service"/>
     </tizen:service>
     <access origin="*" subdomains="true"/>
-    <tizen:setting screen-orientation="landscape" context-menu="disable" background-support="disable" encryption="disable" install-location="auto" hwkey-event="enable"/>
+    <tizen:setting screen-orientation="landscape" context-menu="disable" background-support="enable" encryption="disable" install-location="auto" hwkey-event="enable"/>
 </widget>
