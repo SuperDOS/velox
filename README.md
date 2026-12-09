@@ -229,7 +229,7 @@ are the app's own code, rendered in headless Chrome.</sub>
 - **For the server's owner:** change a title's poster or background (from what Plex has,
   and your own files), a show's episode order (aired, DVD, absolute…), and, when turned on
   in Settings → Account, delete a title and its files.
-- **Theme music** plays quietly on a show's pages.
+- **Theme music** plays quietly on a show's pages, at the volume you choose.
 
 ### Playback
 
@@ -284,8 +284,10 @@ are the app's own code, rendered in headless Chrome.</sub>
   - Magnify: the focused poster grows, like the macOS Dock
   - Pop (the default): only the focused poster grows, in a blink
 - **Screensaver:** the bouncing Velox or DVD logo, a slideshow of your artwork, 3D Pipes,
-  Starfield, Bezier curves, or ambient scenes (northern lights, nebula, silk,
-  fireflies over a meadow).
+  Starfield, Bezier curves, ambient scenes (northern lights, nebula, silk,
+  fireflies over a meadow), or your posters: drifting rows, a wall they're pasted up on
+  (clean or brick), or one at a time. It can stand in for the TV's own screensaver.
+- **Navigation sounds:** soft tones as you move and select, if you like.
 
 ### Insights
 
