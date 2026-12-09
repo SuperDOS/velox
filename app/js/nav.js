@@ -11,6 +11,7 @@ import { PersonScreen } from './screens/person.js';
 import { RowsScreen } from './screens/rows.js';
 import { HubScreen } from './screens/hub.js';
 import { mergedLibrary, sectionLabel, setWatchedEverywhere } from './plex/shared.js';
+import { logLibraryWatched, unwatchLibrary } from './ui/watchlog.js';
 import { InsightsScreen } from './screens/insights.js';
 import { DiaryScreen } from './screens/diary.js';
 import { ArtworkScreen } from './screens/artwork.js';
@@ -18,6 +19,7 @@ import { isAdmin } from './homeUsers.js';
 import { session, onUserChange, serverOf, isShared } from './session.js';
 import { error } from './util/log.js';
 import { clock, episodeLabel, duration } from './util/format.js';
+import { episodeTitle } from './ui/tile.js';
 import { showMenu, relabel } from './ui/menu.js';
 import { showKey, ownSkip, stepSkip, SKIP_TYPES, SKIP_LABELS } from './player/showskip.js';
 import { pref, setPref, shuffleShows, hidesWatched, isWatched } from './util/prefs.js';
@@ -428,6 +430,9 @@ export async function playEpisodes(item, { random = false } = {}) {
     return;
   }
   eps = eps.filter(e => e.type === 'episode');
+  // A whole show: from S1E1, without Specials (Plex lists season 0 first),
+  // unless specials are all it has. The Specials season itself plays them.
+  if (item.type === 'show' && eps.some(e => e.parentIndex !== 0)) eps = eps.filter(e => e.parentIndex !== 0);
   if (random) eps = shuffled(eps);
   if (eps.length) playItem(eps[0], { offset: 0, queue: eps.slice(1) });
 }
@@ -440,7 +445,9 @@ export async function homeShuffle(movieSections) {
   let eps = [];
   try {
     const lists = await Promise.all(shows.map(s => session.server.allLeaves(s.key).catch(() => [])));
-    eps = shuffled([].concat.apply([], lists).filter(e => e.type === 'episode')).slice(0, 300);
+    // Specials left out, as in Play all (unless a show has nothing else).
+    const regular = list => (list.some(e => e.parentIndex !== 0) ? list.filter(e => e.parentIndex !== 0) : list);
+    eps = shuffled([].concat.apply([], lists.map(regular)).filter(e => e.type === 'episode')).slice(0, 300);
   } catch (e) {
     error('shuffle shows failed', e);
   }
@@ -706,7 +713,8 @@ async function fixMatch(item, changed) {
   showFixMatch(item, await matchQuery(item), changed);
 }
 
-// extra: items for the top of the menu (the detail page's audio and subtitles).
+// extra: items for the top of the menu (the detail page's audio and subtitles);
+// focus: the row focused first (one of them, coming back from its list).
 // "Details and request" for a title that isn't in the library: its page, as
 // Seerr has it (or Plex's catalogue, without Seerr).
 function requestRows(it) {
@@ -724,13 +732,13 @@ export async function openTitle(it) {
   if (local) openItem(local); else openRequestTitle(it);
 }
 
-export function itemMenu(item, { continueWatching = false, onPage = false, onChange, playlist = null, collection = null, extra = [] } = {}) {
+export function itemMenu(item, { continueWatching = false, onPage = false, onChange, playlist = null, collection = null, extra = [], focus = null } = {}) {
   if (item && (item.type === 'collection' || item.type === 'playlist')) { shelfMenu(item, { onChange }); return; }
   if (item && item.seerr) { openRequest(item); return; }
   // A missing season or episode: its page, and Request… (never
   // straight into Seerr: a long press mustn't ask for anything by itself).
   if (item && item.missing && seerrEnabled() && (item.type === 'episode' || item.type === 'season')) {
-    const sub = item.type === 'episode' ? episodeLabel(item) + '  ' + (item.title || '') : item.title || '';
+    const sub = item.type === 'episode' ? episodeLabel(item) + '  ' + episodeTitle(item) : item.title || '';
     showMenu({ title: item.type === 'episode' ? item.grandparentTitle || '' : item.parentTitle || '', subtitle: sub + '  ·  not in your library', items: [
       { icon: icons.info, label: item.type === 'episode' ? 'Go to episode' : 'Go to season', run: () => openItem(item) },
       { icon: icons.plusCircle, label: 'Request…', run: () => openRequest(item, onChange) },
@@ -768,8 +776,12 @@ export function itemMenu(item, { continueWatching = false, onPage = false, onCha
   const showLike = item.type === 'show' || item.type === 'season';
   const watched = showLike ? item.leafCount && item.viewedLeafCount >= item.leafCount : !!item.viewCount && !item.viewOffset;
   // On every server with a copy of it, not just this one.
-  const markUnwatched = { icon: icons.uncheck, label: 'Mark as unwatched', run: act(() => setWatchedEverywhere(item, false)) };
-  state.push(watched ? markUnwatched : { icon: icons.check, label: 'Mark as watched', run: act(() => setWatchedEverywhere(item, true)) });
+  // A film: on the day you pick, and out of your plex.tv watch history when unwatched (ui/watchlog.js).
+  const film = item.type === 'movie';
+  const markUnwatched = { icon: icons.uncheck, label: 'Mark as unwatched',
+    run: film ? () => unwatchLibrary(item, changed) : act(() => setWatchedEverywhere(item, false)) };
+  state.push(watched ? markUnwatched : { icon: icons.check, label: film ? 'Mark as watched\u2026' : 'Mark as watched',
+    run: film ? () => logLibraryWatched(item, changed) : act(() => setWatchedEverywhere(item, true)) });
   // Started and stopped: forget where it got to, so it plays from the start
   // and leaves Continue Watching. Watched before, it stays watched (scrobble
   // clears the progress too); never watched, it stays unwatched.
@@ -838,8 +850,8 @@ export function itemMenu(item, { continueWatching = false, onPage = false, onCha
   const wl = id && { icon: icons.bookmark, label: 'Add ' + what + 'to Watchlist', run: act(() => setWatchlisted(id, !on)) };
   if (wl) state.push(wl);
   const title = item.type === 'episode' ? item.grandparentTitle : item.title;
-  const sub = item.type === 'episode' ? episodeLabel(item) + '  ' + item.title : item.type === 'season' ? item.title : item.year || '';
-  showMenu({ title, subtitle: sub, items: nav.concat([null], state) });
+  const sub = item.type === 'episode' ? episodeLabel(item) + '  ' + episodeTitle(item) : item.type === 'season' ? item.title : item.year || '';
+  showMenu({ title, subtitle: sub, items: nav.concat([null], state), focus });
   if (wl) {
     onWatchlist(id).then(yes => {
       on = yes;

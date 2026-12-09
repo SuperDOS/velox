@@ -66,6 +66,27 @@ export function rateDiscover(id, rating) {
   });
 }
 
+// Watched in plex.tv (a title not on your server), as Plex's own apps mark it:
+// it goes in your watch history dated now (community.js setActivityDate moves it).
+export function markWatched(id) {
+  return request(DISCOVER + '/actions/scrobble', {
+    method: 'PUT', token: session.token, params: { identifier: 'tv.plex.provider.discover', key: id },
+  });
+}
+export function markUnwatched(id) {
+  return request(DISCOVER + '/actions/unscrobble', {
+    method: 'PUT', token: session.token, params: { identifier: 'tv.plex.provider.discover', key: id },
+  });
+}
+
+// Your plex.tv state of one title: { watched, rating (1–10, 0 none) }.
+export async function watchState(id) {
+  const json = await request(DISCOVER + '/library/metadata/' + id + '/userState', { token: session.token });
+  const st = (json.MediaContainer || {}).UserState;
+  const u = (Array.isArray(st) ? st[0] : st) || {};
+  return { watched: (u.viewCount || 0) > 0, rating: u.userRating > 0 ? u.userRating : 0 };
+}
+
 // Your ratings of these discover ids, fifty a request: id → 1–10 (unrated left out).
 export async function discoverRatings(ids) {
   const out = {};
@@ -112,7 +133,7 @@ function readDetails(json, type) {
   const csm = (m.CommonSenseMedia || [])[0];
   const age = csm && (csm.AgeRating || []).find(a => a.age);
   return {
-    summary: m.summary || '', tagline: m.tagline || '', year: m.year || null,
+    summary: m.summary || '', tagline: m.tagline || '', year: m.year || null, released: m.originallyAvailableAt || '',
     art: m.art || pic(m, 'background'), thumb: m.thumb || pic(m, 'coverPoster'),
     people: people(m.Role).concat(people(m.Director, 'Director'), people(m.Writer, 'Writer')),
     oscars: type === 'movie' && oscarList.length ? { wins: oscarList.filter(a => a.isWinner).length, nominations: oscarList.length } : null,

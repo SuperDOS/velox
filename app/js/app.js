@@ -1,4 +1,5 @@
 // Boot: restore the session and go straight to Home when we can; otherwise sign in.
+import { trackSettings } from './plex/tracklangs.js';
 import { cachedHomeUsers, loadHomeUsers } from './homeUsers.js';
 import { WhosWatchingScreen } from './screens/whoswatching.js';
 import { DEV, DEV_HOST, DEV_PLEX_URL, VERSION } from './config.js';
@@ -17,8 +18,9 @@ import * as store from './util/store.js';
 import { applyTheme } from './ui/theme.js';
 import { warm as warmDiscover } from './plex/discover.js';
 import { readDeepLink } from './platform/preview.js';
-import { applyBadgeStyle, applyTextSize, pref, setPref } from './util/prefs.js';
-import { initScreensaver, wake, showScreensaver } from './ui/screensaver.js';
+import { applyBadgeStyle, applyTextSize, applyOwnSaver, pref, setPref } from './util/prefs.js';
+import { initScreensaver, wake, showScreensaver, saverUp } from './ui/screensaver.js';
+import { setQuiet } from './ui/sounds.js';
 import { W, H, SCALE, applyScreenSize } from './util/screen.js';
 import { themeState } from './ui/themeMusic.js';
 import { shelfFor } from './util/shelves.js';
@@ -107,6 +109,8 @@ function start() {
     verify();
     // Servers shared with you, turned on in Settings → Server: their rows join Home when reached.
     if (anySharedOn() || session.shared.length) connectShared();
+    // Your Plex account's audio and subtitle language, for Velox's own subtitle and caption picks.
+    trackSettings().catch(() => {});
     openDeepLink();
     if (!updateLooked) { updateLooked = true; notifyUpdate(); }
   } else {
@@ -141,6 +145,7 @@ export function boot() {
   applyScreenSize();
   applyTheme();
   applyBadgeStyle();
+  applyOwnSaver();
   applyTextSize();
   warmDiscover(); // plex.tv TLS takes seconds on the TV; open it early
   // Dev builds, and a desktop browser (only ever used to develop Velox).
@@ -175,15 +180,18 @@ export function boot() {
     fitWindow();
     if (!isTizen) window.addEventListener('resize', fitWindow);
   }
-  // ▲ that a page didn't use (it's already at its top) offers the way Home,
-  // from two pages in or deeper (one page in, Back is the way Home).
+  // ▲ that a page didn't use (it's already at its top) offers the way Home
+  // from any page but Home itself: not every remote has a Back key.
   router.init(document.getElementById('app'), action => {
-    if (action !== 'up' || router.depth() < 3) return false;
+    if (action !== 'up' || router.depth() < 2) return false;
     showHomeButton();
     return true;
   });
   router.setKeyGuard(wake);
   initScreensaver();
+  // No navigation sounds for the key that wakes the screensaver, nor in the
+  // player (its arrows seek) unless a menu is open over it.
+  setQuiet(() => saverUp() || (router.top() && router.top().name === 'player' && !router.hasModal()));
   initHud(() => (router.top() && router.top().name) || '');
   if (isTizen) window.addEventListener('visibilitychange', () => {
     if (document.hidden && pref('autoShutdown')) exitApp();

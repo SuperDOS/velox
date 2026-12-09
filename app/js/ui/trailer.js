@@ -1,7 +1,7 @@
 // Settings → Home → Trailers on Home: once the
 // focus has rested on a film or show for a couple of seconds, its trailer
 // plays muted in place of the backdrop (Home and a library's Recommended),
-// fading in once it's going and out a moment before its end. It stops for
+// fading in once it's going and out from its last frame once it ends. It stops for
 // the player, the screensaver and when the screen goes behind another.
 //
 // The TV doesn't draw a <video> into the page: it punches a see-through hole
@@ -64,7 +64,7 @@ export class Trailer {
     const key = rk && (server && server !== session.server ? server.id + '/' : '') + rk;
     if (key && key === this.key) return; // the same title (or its show): keep it going
     this.stop();
-    if (!key || !pref('homeTrailers') || saverUp || document.hidden) return;
+    if (!key || !pref('homeTrailers') || saverUp || document.hidden || midShow(item)) return;
     this.key = key;
     const token = this.token;
     const fail = e => warn('home trailer failed', e && e.message);
@@ -134,7 +134,12 @@ export class Trailer {
       this.art.classList.add('trailer-on');
     };
     v.onwaiting = () => { startedAt = -1; }; // stalled again before showing: count afresh
-    // Out a moment before the end, then let go of it.
+    // Played to the end (its last frame stays up), then it fades out. Not
+    // before: trailers keep their title card for the last seconds.
+    const atEnd = () => {
+      if (token === this.token && shown && this.art.classList.contains('trailer-on')) this.fadeOut(token);
+    };
+    v.onended = atEnd;
     v.ontimeupdate = () => {
       if (token !== this.token) return;
       if (!shown) {
@@ -142,7 +147,8 @@ export class Trailer {
         else if (v.currentTime - startedAt >= RUN_S && !v.paused) show();
         return;
       }
-      if (v.duration > 0 && v.currentTime > v.duration - 1.5 && this.art.classList.contains('trailer-on')) this.fadeOut(token);
+      // A converted stream's length can be a little off: the last ticks count too.
+      if (v.duration > 0 && v.currentTime > v.duration - 0.25) atEnd();
     };
     v.onerror = () => { if (token === this.token) { warn('home trailer didn\'t play', v.error && v.error.code); this.stop(); } };
     v.preload = 'auto';
@@ -174,7 +180,7 @@ export class Trailer {
     this.art.classList.remove('trailer-on');
     if (this.edges && this.edges.parentNode) this.edges.parentNode.removeChild(this.edges);
     if (v) {
-      v.onwaiting = v.ontimeupdate = v.onerror = v.onloadedmetadata = null;
+      v.onwaiting = v.ontimeupdate = v.onended = v.onerror = v.onloadedmetadata = null;
       try { v.pause(); } catch (e) { /* not started */ }
       v.removeAttribute('src');
       try { v.load(); } catch (e) { /* nothing loaded */ }
@@ -246,6 +252,15 @@ function direct(t) {
 }
 
 // The title whose trailer plays: a film, or an episode's or season's show.
+// Hide spoilers on: no trailer for a show you're partway through (an
+// episode or season of it, or the show once started): its trailer is often a
+// later season's. A film, or a show not started or seen to the end, plays.
+function midShow(item) {
+  if (!pref('hideSpoilers')) return false;
+  if (item.type === 'episode' || item.type === 'season') return true;
+  return item.type === 'show' && item.viewedLeafCount > 0 && item.viewedLeafCount < item.leafCount;
+}
+
 function keyOf(item) {
   if (item.seerr || item.remote || item.missing) return ''; // not on the server (Requests row, Discover): Plex has no trailer to give
   if (item.type === 'movie' || item.type === 'show') return String(item.ratingKey);

@@ -4,17 +4,19 @@
 // Request. Opened from Search's "Not in your library", Home's Requests row,
 // and the Watchlist's and Explore's titles that aren't here.
 import { addClock } from '../ui/clock.js';
-import { h, setText, toggleClass, fitText, setTransform } from '../util/dom.js';
+import { h, setText, toggleClass, fitTitle, setTransform } from '../util/dom.js';
 import { Row } from '../ui/row.js';
 import { useAmbience, HeroArt } from '../ui/backdrop.js';
 import { session } from '../session.js';
 import { duration } from '../util/format.js';
 import { renderRatings } from '../ui/ratings.js';
 import * as icons from '../ui/icons.js';
-import { discoverId, discoverTrailer, trailerStream, onWatchlist, setWatchlisted, rateDiscover, discoverRatings, loadDetails, reviewsFor, related } from '../plex/discover.js';
+import { discoverId, discoverTrailer, trailerStream, onWatchlist, setWatchlisted, rateDiscover, watchState, loadDetails, reviewsFor, related } from '../plex/discover.js';
 import { reviewPanel } from './reviews.js';
 import { openPerson, openTitle } from '../nav.js';
 import { showRating, starIcons } from '../ui/rating.js';
+import { logWatched, redate, unwatch } from '../ui/watchlog.js';
+import { showMenu } from '../ui/menu.js';
 import * as seerr from '../plex/seerr.js';
 import { openRequest } from '../ui/request.js';
 import { error } from '../util/log.js';
@@ -57,6 +59,8 @@ export function RequestTitleScreen(initial, { openItem }) {
   let watchlisted = null;
   let trailer = null; // its trailer in Plex's catalogue, once found
   let myRating = null; // your plex.tv rating, 1–10 (0 none); null until known
+  let watched = null;  // watched in plex.tv; null until known
+  let details = null;  // Plex's catalogue record (loadShelves)
   let buttons = [];
   let index = 0;
   const wlId = discoverId(initial);
@@ -88,7 +92,7 @@ export function RequestTitleScreen(initial, { openItem }) {
   function render() {
     const name = (t && t.name) || initial.title || '';
     setText(title, name);
-    fitText(title, 70, 42);
+    fitTitle(title, 70, 42);
     setText(sub, (t && t.tagline) || initial.tagline || '');
     setText(meta, metaText());
     renderRatings(ratingsEl, { type: initial.type, Rating: ratings });
@@ -143,14 +147,39 @@ export function RequestTitleScreen(initial, { openItem }) {
     }
     // Rated in plex.tv (not your server's), like Plex's own apps; in the
     // library it's rated there instead (its own page).
-    if (wlId && myRating != null && !(t && t.ratingKey)) {
+    if (wlId && myRating != null && !(t && t.ratingKey) && (myRating || !farOff())) {
       add(myRating ? starIcons(myRating) : icons.star, myRating ? '' : 'Rate', () => showRating({
         title: (t && t.name) || initial.title || 'Rate', subtitle: initial.year ? String(initial.year) : '', value: myRating,
         onSave: r => rateDiscover(wlId, r).then(() => { myRating = r > 0 ? r : 0; if (alive) renderButtons(); }, e => error('rating failed', e)),
       }));
     }
+    // A film you saw elsewhere: logged in plex.tv on the day you pick (the
+    // Diary has it), or taken back.
+    if (wlId && watched != null && initial.type === 'movie' && !(t && t.ratingKey) && (watched || !farOff())) {
+      const film = { id: wlId, title: (t && t.name) || initial.title, year: (t && t.year) || initial.year, rating: myRating || 0 };
+      add(watched ? icons.check : icons.uncheck, watched ? 'Watched' : 'Mark watched', () => {
+        if (!watched) {
+          logWatched(film, st => { watched = st.watched; myRating = st.rating; if (alive) renderButtons(); });
+          return;
+        }
+        showMenu({ title: film.title || '', subtitle: 'Watched', anchor: buttons[index] && buttons[index].el, items: [
+          { icon: icons.clockIcon, label: 'Change date\u2026', run: () => redate(film) },
+          { icon: icons.uncheck, label: 'Mark unwatched', run: () => unwatch(film, () => { watched = false; if (alive) renderButtons(); }) },
+        ] });
+      });
+    }
     index = Math.max(0, Math.min(index, buttons.length - 1));
     buttons.forEach((b, i) => toggleClass(b.el, 'focus', zone < 0 && i === index));
+  }
+
+  // Out more than a year from now (Avatar 5, 2031): nothing anyone has seen
+  // yet. Closer than that it may have been, at a festival or a screening. By
+  // its release date, or by its year when there's none.
+  function farOff() {
+    const date = (t && t.released) || (details && details.released) || initial.originallyAvailableAt || '';
+    if (date && !isNaN(Date.parse(date))) return Date.parse(date) > Date.now() + 365 * 86400000;
+    const year = (t && t.year) || (details && details.year) || initial.year;
+    return !!year && year > new Date().getFullYear() + 1;
   }
 
   async function load() {
@@ -206,6 +235,7 @@ export function RequestTitleScreen(initial, { openItem }) {
       related(initial).catch(() => []),
     ]);
     if (!alive) return;
+    details = d;
     addShelf('Cast & Crew', 'person', (d && d.people) || [], openPerson);
     addShelf('Ratings & Reviews', 'review', reviews, panel.open);
     more.forEach(m => addShelf(m.title, 'poster', m.items, openTitle));
@@ -214,7 +244,7 @@ export function RequestTitleScreen(initial, { openItem }) {
 
   if (wlId) discoverTrailer(wlId).then(x => { trailer = x; if (alive && x) renderButtons(); });
   if (wlId) onWatchlist(wlId).then(on => { watchlisted = on; if (alive) renderButtons(); }, () => {});
-  if (wlId) discoverRatings([wlId]).then(r => { myRating = r[wlId] || 0; if (alive) renderButtons(); }, () => {});
+  if (wlId) watchState(wlId).then(st => { myRating = st.rating; watched = st.watched; if (alive) renderButtons(); }, () => {});
   render();
   load();
   loadShelves();
@@ -222,7 +252,7 @@ export function RequestTitleScreen(initial, { openItem }) {
   return {
     el,
     name: 'request',
-    onShow() { ambience.restore(); fitText(title, 70, 42); },
+    onShow() { ambience.restore(); fitTitle(title, 70, 42); },
     onKey(action) {
       if (panel.isOpen()) return panel.onKey(action);
       if (zone >= 0) {

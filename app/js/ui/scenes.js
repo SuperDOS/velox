@@ -30,18 +30,7 @@ export const NOISE = 'precision highp float; uniform float uTime; uniform vec2 u
   + '  float tw = 0.6 + 0.4 * sin(uTime * (0.5 + r * 2.0) + r * 60.0);'
   + '  return step(0.93, r) * tw * smoothstep(1.6, 0.0, length(px - c)); }';
 
-// Northern lights over mountains and a lake. Each curtain is a ribbon whose
-// footprint folds: the ribbon's own coordinate w wanders back and forth
-// across x, and where it bunches up (dw/dx small, or folding over) the
-// curtain is seen edge on and shines brighter. Fine rays run along it. Green
-// from a sharp lower edge, fading up into faint red; now and then a surge
-// (storm) brightens everything, quickens the rays and gives a pink lower
-// fringe. The lake mirrors the sky with a ripple that grows nearer the viewer.
-// A curtain is the same all the way up a column of the screen, but for how
-// high it is, so each frame starts with AURORA_COLUMNS: for each curtain
-// (a row) and column, its lower edge, rays, fold and how much of it shows,
-// into a 960×3 texture; the screen (AURORA) then reads it, three lookups a
-// pixel instead of the noise.
+// Northern lights: what the curtains and the screen share.
 const AURORA_COMMON = NOISE
   // Noise along a line: half the work of noise(), and all a curtain needs.
   + 'float noise1(float x) { float i = mod(floor(x), 289.0), f = fract(x); f = f * f * (3.0 - 2.0 * f);'
@@ -52,20 +41,79 @@ const AURORA_COMMON = NOISE
   + '  float s = (f - 0.05 - 0.3 * hash(vec2(n, 9.0))) * 75.0;'
   + '  float pulse = s > 0.0 ? (1.0 - exp(-s / 4.0)) * exp(-s / 22.0) : 0.0;'
   + '  return step(0.3, hash(vec2(n, 4.0))) * pulse * 1.5 * smoothstep(1.0, 0.9, f); }';
-const AURORA_COLUMNS = AURORA_COMMON + 'void main() {'
-  + '  float x = gl_FragCoord.x / uRes.x * 1.7778, k = floor(gl_FragCoord.y), t = uTime, st = storm(t);'
-  + '  float ph = t * (0.025 + 0.01 * k) + k * 2.3, f = 3.5 + k;'
-  + '  float a = 0.1 + 0.16 * (0.5 + 0.5 * sin(t * 0.047 + k * 2.0) * sin(t * 0.029 + k * 5.0));'
-  + '  float w = x + a * sin(f * x + ph) + 0.03 * sin(2.7 * f * x - 1.6 * ph);'
-  + '  float dw = 1.0 + a * f * cos(f * x + ph) + 0.081 * f * cos(2.7 * f * x - 1.6 * ph);'
-  + '  float edge = 0.40 + 0.09 * k + 0.16 * (0.67 * noise1(w * 1.2 + k * 37.0 + t * 0.02) + 0.33 * noise1(w * 2.5 + k * 91.0 - t * 0.03) - 0.5);'
-  + '  float r = 0.4 * noise1(w * 38.0 - t * (0.3 + 0.5 * st) + k * 70.0) + 0.25 * noise1(w * 61.0 + t * 0.4 + k * 13.0) + 0.35 * noise1(w * 105.0 + t * 0.7 + k * 29.0);'
-  + '  float patch = smoothstep(0.32, 0.72, noise1(w * 1.1 + k * 40.0 + t * 0.035));'
-  // Stored in 0..1: the edge from 0.25, to a pixel; the fold up to 2.2.
-  + '  gl_FragColor = vec4((edge - 0.25) * 2.0, r * r, min(1.3 / (abs(dw) + 0.3), 2.2) / 2.2, patch);'
+// Curtains of the northern lights over mountains and a lake, in 3D: each
+// curtain hangs along a footprint a few hundred km to the north that folds
+// and ripples as the folds travel along it, its rays rising from about
+// 100 km up to 340, leaning with the earth's field. We stand on the shore
+// looking north, a little up. A ray glows by height as the gas does: green
+// oxygen strongest just over a sharp lower edge, faint red oxygen high up,
+// and in a storm a pink nitrogen fringe along the bottom, the curtains then
+// nearer and brighter. Where a curtain folds towards us its rays bunch up
+// and it shines brighter, as the real ones do.
+//
+// How: the rays are thin quads, a few thousand a curtain, added up into a
+// texture (AURORA_RAY_*); a blurred, smaller copy of that is their glow;
+// then the screen (AURORA): the sky, the stars, the hills and the lake (the
+// curtains mirrored and rippled).
+// Rays in a curtain, four curtains, nearest first; added up into a texture
+// as wide as the frame but a third as tall: the rays are thin across but
+// change slowly up their length, and filling in their light is what costs
+// (half as many rays as on bigger GPUs, each brighter).
+const AURORA_RAYS = 1600, AURORA_LIGHT = [960, 180];
+const AURORA_RAY_VS = AURORA_COMMON.replace('precision highp float; uniform float uTime; uniform vec2 uRes;', 'precision highp float; uniform float uTime;')
+  + 'attribute vec2 aRay;' // which ray (curtain * RAYS + j), which corner of its quad (0 to 3)
+  + 'uniform vec4 uView;'  // yaw, pitch, tan(half the height of the view), a storm to show (tests; else below 0)
+  + 'varying float vL, vSide, vBright, vHs, vSt;'
+  + 'const float RAYS = ' + AURORA_RAYS.toFixed(1) + ', SHARE = ' + (3200 / AURORA_RAYS).toFixed(3) + ';'
+  + 'void main() {'
+  + '  float t = uTime, st = uView.w >= 0.0 ? uView.w : min(storm(t), 1.0);'
+  + '  float k = floor(aRay.x / RAYS), j = aRay.x - k * RAYS;'
+  // Where along the curtain (km east), a touch off the lattice so they don't comb.
+  + '  float x = mix(-1100.0, 1100.0, (j + hash(vec2(j, k))) / RAYS);'
+  + '  float near = mix(1.0, 0.72, st);'
+  + '  float y = (240.0 + 95.0 * k + 30.0 * k * k) * near'
+  + '    + 45.0 * sin(x / 170.0 + t * 0.045 + k * 2.1) + 16.0 * sin(x / 47.0 - t * 0.11 + k * 4.7)'
+  + '    + 70.0 * (noise1(x / 260.0 + k * 13.0 + t * 0.012) - 0.5) + 6.0 * sin(x / 13.0 + t * 0.4 + k);'
+  + '  float z0 = 100.0 - 18.0 * st + 8.0 * (noise1(x / 90.0 + k * 7.0 + t * 0.03) - 0.5);'
+  // How bright this ray: the curtain shows in stretches; fine streaks run along it.
+  + '  float patch = smoothstep(0.28, 0.72, noise1(x / 330.0 + k * 40.0 - t * 0.018));'
+  + '  float ray = 0.25 + 0.75 * pow(noise1(x / 2.3 - t * (0.5 + 0.8 * st) + k * 70.0), 2.0) * (0.6 + 0.4 * noise1(x / 0.7 + t * 1.3 + k * 9.0));'
+  + '  vBright = SHARE * patch * ray * (1.0 - 0.17 * k) * (0.55 + 0.45 * noise1(x / 60.0 + t * 0.07 + k * 3.0)) * (1.0 + 1.3 * st);'
+  + '  vHs = 0.7 + 0.7 * noise1(x / 9.0 + k * 31.0 + t * 0.05);'
+  + '  vSt = st;'
+  + '  float top = aRay.y >= 2.0 ? 1.0 : 0.0, side = mod(aRay.y, 2.0) == 1.0 ? 1.0 : -1.0;'
+  + '  float l = 240.0 * top;'
+  // Up the field line, leaning south (towards us) as it rises (dip 78°),
+  // and the earth curving away underneath.
+  + '  vec3 P = vec3(x, y - l * 0.2126, z0 + l);'
+  + '  P.z -= (P.x * P.x + P.y * P.y) / (2.0 * 6371.0);'
+  + '  float c = cos(uView.x), s = sin(uView.x), cp = cos(uView.y), sp = sin(uView.y);'
+  + '  float xr = c * P.x - s * P.y, yr = s * P.x + c * P.y;'
+  + '  float vx = xr, vy = -yr * sp + P.z * cp, vz = yr * cp + P.z * sp;'
+  + '  float W = max(vz, 1.0);'
+  + '  gl_Position = vec4(vx / (uView.z * 1.7778) + side * ' + (2 * 1.96 / AURORA_LIGHT[0]).toFixed(6) + ' * W, vy / uView.z, 0.0, W);' // about 2 pixels each side
+  + '  if (vz < 1.0) gl_Position = vec4(0.0, 0.0, -2.0, 1.0);'
+  + '  vL = l; vSide = side;'
   + '}';
-const AURORA = AURORA_COMMON + 'uniform sampler2D uCols;'
-  + 'float ridgeAt(float x) { return 0.295 + 0.06 * noise1(x * 1.4 + 2.0) + 0.025 * noise1(x * 4.5 + 50.0) + 0.006 * noise1(x * 20.0 + 80.0); }'
+const AURORA_RAY_FS = 'precision mediump float; varying float vL, vSide, vBright, vHs, vSt;'
+  + 'void main() {'
+  + '  float l = vL, st = vSt, e = mix(14.0, 7.0, st);'
+  + '  float green = l < e ? exp(-(l - e) * (l - e) / 30.0) : exp(-(l - e) / (32.0 * vHs)) * 0.9 + 0.1 * exp(-(l - e) / (90.0 * vHs));'
+  + '  float red = exp(-(l - 130.0) * (l - 130.0) / 9800.0) * mix(0.05, 0.16, st);'
+  + '  float pink = exp(-l * l / 18.0) * mix(0.0, 0.85, smoothstep(0.35, 0.95, st));'
+  + '  vec3 c = vec3(0.12, 1.0, 0.45) * green + vec3(0.95, 0.12, 0.22) * red + vec3(0.9, 0.2, 0.75) * pink;'
+  + '  float w = 1.0 - abs(vSide);'
+  + '  gl_FragColor = vec4(c * vBright * w * 0.16, 1.0);'
+  + '}';
+// A smaller, blurred copy (9 taps of the one before).
+const AURORA_BLUR = 'precision mediump float; uniform sampler2D uSrc; uniform vec2 uRes;'
+  + 'void main() {'
+  + '  vec2 uv = gl_FragCoord.xy / uRes, px = 1.5 / uRes; vec4 c = vec4(0.0);'
+  + '  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) c += texture2D(uSrc, uv + vec2(float(x), float(y)) * px) * ((x == 0 ? 2.0 : 1.0) * (y == 0 ? 2.0 : 1.0));'
+  + '  gl_FragColor = c / 16.0;'
+  + '}';
+const AURORA = AURORA_COMMON + 'uniform sampler2D uLight, uG1, uG2;'
+  + 'float ridgeAt(float x) { return 0.295 + 0.05 * noise1(x * 1.4 + 2.0) + 0.022 * noise1(x * 4.5 + 50.0) + 0.006 * noise1(x * 20.0 + 80.0); }'
   // Spruces along the shore; y is the height above the water.
   + 'float spruce(float x, float y) { float c = x * 34.0; float i = floor(c), d = abs(fract(c) - 0.5);'
   + '  float h = (0.012 + 0.032 * hash(vec2(i, 2.0))) * step(0.35, hash(vec2(i, 5.0)));'
@@ -76,33 +124,24 @@ const AURORA = AURORA_COMMON + 'uniform sampler2D uCols;'
   + '  if (lake) { float dy = shore - u.y;'
   + '    p.y = shore + dy; px.y = 2.0 * shore * uRes.y - px.y;'
   + '    p.x += (0.0008 + 0.005 * dy) * (sin(18.0 * log(dy + 0.03) + t * 1.2) + 0.5 * sin(31.0 * log(dy + 0.03) - t * 0.9 + p.x * 9.0)); }'
-  + '  float x = p.x * 1.7778, st = storm(t);'
-  + '  vec3 col = mix(vec3(0.0, 0.012, 0.035), vec3(0.008, 0.025, 0.06), p.y);'
+  + '  float x = p.x * 1.7778;'
+  // The night: near black overhead, a dark teal glow at the horizon.
+  + '  float hgt = max(p.y - shore, 0.0);'
+  + '  vec3 col = mix(vec3(0.075, 0.2, 0.185), vec3(0.008, 0.016, 0.044), smoothstep(0.0, 0.22, hgt));'
+  + '  col = mix(col, vec3(0.002, 0.004, 0.012), smoothstep(0.2, 0.75, hgt)) * 0.55;'
+  + '  col += vec3(0.8, 0.85, 1.0) * (stars(px, 14.0) * 0.75 + stars(px + 5.0, 8.0) * 0.25) * smoothstep(0.0, 0.08, hgt);'
+  // In the lake, softer: the ripples smear the fine rays.
+  + '  vec3 aur = (lake ? 0.25 : 1.0) * texture2D(uLight, p).rgb + (lake ? 1.0 : 0.55) * texture2D(uG1, p).rgb + 0.45 * texture2D(uG2, p).rgb;'
+  + '  vec3 glow = texture2D(uG2, vec2(p.x, shore + 0.12)).rgb;'
+  + '  col += aur;'
+  + '  col = 1.0 - exp(-col * 1.5);'
+  + '  col = pow(col, vec3(0.95));'
+  // Mountains, faintly lit by the glow, then the spruces and the shore.
   + '  float ridge = ridgeAt(x);'
   + '  float hill = smoothstep(ridge + 0.002, ridge - 0.002, p.y);'
-  + '  vec3 light = vec3(0.0);'
-  + '  if (hill < 1.0) {' // behind the mountains: no sky to draw
-  + '    col += vec3(0.8, 0.85, 1.0) * stars(px, 14.0) * 0.7;'
-  + '    for (int i = 0; i < 3; i++) {'
-  + '      float k = float(i), near = 1.0 - 0.28 * k;' // the back ones are farther: higher, smaller, dimmer
-  + '      vec4 c = texture2D(uCols, vec2(p.x, (k + 0.5) / 3.0));'
-  + '      float d = p.y - (0.25 + c.r * 0.5);'
-  + '      if (d < -0.03) continue;' // below its lower edge: nothing
-  + '      float r = c.g * 1.5;'
-  + '      float h = (0.04 + 0.08 * r) * (0.8 + 0.5 * st) * near;'
-  + '      float green = smoothstep(-0.008, 0.006, d) * (exp(-max(d, 0.0) / h) + 0.9 * exp(-max(d, 0.0) / 0.014));'
-  + '      float red = smoothstep(0.02, 0.18, d) * exp(-max(d, 0.0) / (0.2 * near)) * (0.2 + 0.6 * st);'
-  + '      float pink = exp(-abs(d + 0.006) / 0.01) * st;'
-  + '      float glow = (0.15 + r) * c.b * 2.2 * c.a * near * (0.45 + 0.6 * st);'
-  + '      light += (vec3(0.12, 1.0, 0.42) * green + vec3(0.7, 0.1, 0.28) * red + vec3(0.9, 0.2, 0.55) * pink * 0.6) * glow;'
-  + '    }'
-  + '  }'
-  + '  light += vec3(0.02, 0.07, 0.045) * exp(-max(p.y - 0.3, 0.0) * 5.0) * (0.4 + st);' // a low glow along the horizon
-  + '  col = 1.0 - exp(-(col + light) * 1.4);'
-  // Mountains, faintly lit by the glow, then the spruces and the shore.
-  + '  col = mix(col, vec3(0.028, 0.042, 0.062) + light * 0.12, hill);'
+  + '  col = mix(col, vec3(0.022, 0.034, 0.05) + glow * 0.18, hill);'
   + '  if (p.y < shore + 0.05) col = mix(col, vec3(0.004, 0.008, 0.012), max(spruce(x, p.y - shore), smoothstep(0.008, 0.005, p.y - shore)));'
-  + '  if (lake) col = col * vec3(0.62, 0.7, 0.78) + vec3(0.003, 0.008, 0.013);'
+  + '  if (lake) col = col * vec3(0.55, 0.65, 0.72) + vec3(0.002, 0.006, 0.01);'
   + '  col += (hash(gl_FragCoord.xy) - 0.5) / 255.0;' // no banding in the dark gradient
   + '  gl_FragColor = vec4(col, 1.0);'
   + '}';
@@ -162,24 +201,43 @@ const SILK = 'precision highp float; uniform float uTime; uniform vec2 uRes;'
 const LAVA = NOISE + 'uniform vec3 uWax, uHot, uBg; uniform vec4 uBlobs[9]; uniform float uHeat[9];' // a blob: x, y, radius, speed up
   + 'void main() {'
   + '  vec2 u = gl_FragCoord.xy / uRes; vec2 p = vec2(u.x * 1.7778, u.y); float t = uTime;'
-  + '  float f = 0.0, hot = 0.0;'
+  // The wax: how much there is here (f, 1 at its surface), how hot, and
+  // which way it thickens (g), to light it as a rounded, soft solid.
+  + '  float f = 0.0, hot = 0.0; vec2 g = vec2(0.0);'
   + '  for (int i = 0; i < 9; i++) {'
   + '    vec4 bl = uBlobs[i];'
-  + '    vec2 d = p - bl.xy; d.y /= 1.0 + 8.0 * abs(bl.w);' // drawn out when moving
-  + '    float w = bl.z * bl.z / max(dot(d, d), 1e-5);'
+  + '    float s = 1.0 + 8.0 * abs(bl.w);' // drawn out when moving
+  + '    vec2 d = p - bl.xy;'
+  + '    d.x *= 1.0 + 0.07 * sin(t * 0.6 + float(i) * 1.7 + bl.y * 5.0);' // soft as it moves: a slow wobble in its width
+  + '    d.y /= s;'
+  + '    float q = max(dot(d, d), 1e-5), w = bl.z * bl.z / q;'
   + '    f += w; hot += w * uHeat[i];'
+  + '    g += -2.0 * w / q * vec2(d.x, d.y / s);'
   + '  }'
   // The pools of wax at the bottom and, thinner, the top.
   + '  float b = u.y + 0.05 - 0.025 * sin(p.x * 3.1 + t * 0.11) - 0.015 * sin(p.x * 7.3 - t * 0.07);'
   + '  float pool = 0.009 / max(b * b, 1e-5);'
-  + '  f += pool; hot += pool;'
-  + '  float tp = 1.04 - u.y - 0.015 * sin(p.x * 4.3 - t * 0.09);'
-  + '  f += 0.0012 / max(tp * tp, 1e-5);'
-  + '  float heat = 0.65 + 0.55 * exp(-u.y * 2.2);' // the lamp underneath
-  // The liquid: dark, glowing up from the bottom and around the wax.
-  + '  vec3 col = uBg * (0.35 + 0.9 * exp(-u.y * 2.6)) + uWax * 0.06 * smoothstep(0.4, 1.0, f);'
-  // The wax: brighter where it's thick, a darker rim at its edge.
-  + '  vec3 wax = mix(uWax, uHot, 0.3 * smoothstep(1.0, 3.5, f) + 0.3 * smoothstep(0.4, 1.0, hot / f)) * heat * (0.72 + 0.28 * smoothstep(1.0, 1.45, f));'
+  + '  f += pool; hot += pool; g.y += -2.0 * pool / max(b, 1e-3);'
+  + '  float tp = 1.04 - u.y - 0.015 * sin(p.x * 4.3 - t * 0.09), top = 0.0012 / max(tp * tp, 1e-5);'
+  + '  f += top; g.y += 2.0 * top / max(tp, 1e-3);'
+  // The bulb below: brightest at the bottom, a soft cone of light up the middle.
+  + '  float heat = 0.6 + 0.6 * exp(-u.y * 2.2);'
+  + '  float cone = exp(-pow(abs(p.x - 0.889) / (0.35 + 0.4 * u.y), 2.0)) * exp(-u.y * 1.4);'
+  + '  vec3 col = uBg * (0.3 + 0.8 * exp(-u.y * 2.6) + 0.5 * cone);'
+  // Light scattered by the wax into the liquid round it.
+  + '  col += uWax * (0.05 + 0.08 * heat) * smoothstep(0.35, 1.0, f) * (1.0 - smoothstep(0.98, 1.02, f));'
+  // As a height: h = sqrt(1 - 1/f) is exactly a ball for one blob (flat on
+  // top in the middle, steep at the edge), and its slope gives the normal.
+  + '  float h = sqrt(max(1.0 - 1.0 / max(f, 1e-3), 0.0));'
+  + '  vec3 n = normalize(vec3(-0.12 * g / (2.0 * max(h, 0.05) * f * f), 1.0));'
+  // Translucent: thin edges deep and saturated, the thick middle glowing
+  // hotter; lit from the bulb beneath, a soft gloss on top.
+  + '  float under = max(dot(n, normalize(vec3(0.0, -0.75, 0.65))), 0.0);'
+  + '  float gloss = pow(max(dot(reflect(-normalize(vec3(-0.35, 0.55, 0.9)), n), vec3(0.0, 0.0, 1.0)), 0.0), 18.0);'
+  + '  vec3 warm = mix(uWax, uHot, 0.25 * smoothstep(0.4, 1.0, hot / f) + 0.45 * h);'
+  + '  vec3 wax = warm * (0.35 + 0.3 * h + 0.4 * under) * heat;'
+  + '  wax += uHot * 0.22 * under * under * heat + vec3(1.0, 0.95, 0.9) * gloss * 0.15;'
+  + '  wax *= 0.75 + 0.25 * n.z;'
   + '  col = mix(col, wax, smoothstep(0.975, 1.025, f));'
   + '  vec2 v = u - 0.5; col *= 1.0 - 0.7 * dot(v, v);'
   + '  col += (hash(gl_FragCoord.xy) - 0.5) / 255.0;'
@@ -568,7 +626,7 @@ export const startLava = quadScene(LAVA, (gl, prog) => {
 // scenes); each frame copies it and adds the fireflies, glowing points that
 // wander on slow loops and pulse, each from its own seed, so the vertex
 // shader does all the moving.
-const FLIES = 90;
+const FLIES = 60;
 // The land's outline, shared with the stars (nightsky.js) so they set behind
 // it: far hills in the haze, then the tree line, rounded crowns of different
 // heights in two rows. x runs 0..16/9 across, heights are of the screen.
@@ -588,18 +646,25 @@ const MEADOW = NOISE + TERRAIN + 'uniform float uPhase, uFlip;' + 'void main() {
   // The stars are nightsky.js's, drawn over this each frame.
   // The moon in tonight's phase (uPhase: 0 new, 0.5 full), as seen from the
   // north: waxing lit on the right, waning on the left; upside down from the
-  // south (uFlip -1). The line between
-  // day and night is half an ellipse across the disc; the dark part keeps a
-  // faint earthshine, and the halo follows how much of it is lit.
+  // south (uFlip -1). The line between day and night is half an ellipse
+  // across the disc; the halo follows how much is lit. Within a day or two
+  // of new it isn't in the night sky at all (it sets with the sun), so it
+  // isn't drawn; a thin crescent's dark side is only a breath of earthshine
+  // over the sky, never a disc of its own.
   + '  vec2 m = vec2(x, u.y) - moonAt; float r = length(m);'
-  + '  float k = cos(6.2832 * uPhase), lit = 0.5 - 0.5 * k;'
-  + '  col += vec3(0.25, 0.3, 0.38) * exp(-r * 9.0) * 0.6 * (0.15 + 0.85 * lit);'
-  + '  float disc = smoothstep(0.042, 0.038, r);'
+  + '  float k = cos(6.2832 * uPhase), lit = 0.5 - 0.5 * k, shown = smoothstep(0.02, 0.05, lit);'
+  + '  col += vec3(0.25, 0.3, 0.38) * exp(-r * 9.0) * 0.6 * lit * shown;'
+  + '  float whole = smoothstep(0.042, 0.038, r), disc = whole * shown;'
   + '  vec2 d = uFlip * m / 0.04; float w = sqrt(max(1.0 - d.y * d.y, 0.0));'
   + '  float side = uPhase < 0.5 ? d.x - w * k : -w * k - d.x;'
-  + '  float day = smoothstep(-0.08, 0.08, side);'
+  + '  float day = smoothstep(-0.04, 0.04, side);'
   + '  vec3 face = vec3(0.86, 0.88, 0.8) * (0.85 + 0.15 * noise(m * 70.0));'
-  + '  col = mix(col, face * (0.07 + 0.93 * day), disc);'
+  + '  vec3 night = col + vec3(0.012, 0.015, 0.02) * (1.0 - lit);'
+  + '  col = mix(col, mix(night, face, day), disc);'
+  // A thin crescent glows along its lit edge, so it reads as the moon.
+  + '  vec2 lt = vec2(uPhase < 0.5 ? 1.0 : -1.0, 0.0);'
+  + '  col += vec3(0.55, 0.6, 0.65) * 0.22 * shown * (1.0 - lit) * exp(-max(r - 0.04, 0.0) * 60.0)'
+  + '    * smoothstep(-0.2, 0.9, dot(normalize(d + 1e-4), lt)) * (1.0 - whole * (1.0 - day));'
   // Far hills in the haze, then the tree line, near black.
   + '  float hills = hillsAt(x);'
   + '  col = mix(col, vec3(0.025, 0.045, 0.07), smoothstep(hills + 0.003, hills - 0.003, u.y));'
@@ -624,14 +689,14 @@ const FLY_VS = 'attribute vec4 aFly; uniform float uTime; varying float vLight; 
   + '  vec2 p = aFly.xy + vec2(sin(t * 1.3 + s) * 0.22 + sin(t * 3.1 + s * 2.0) * 0.05, cos(t * 1.1 + s * 1.7) * 0.16 + sin(t * 2.7 + s) * 0.05);'
   + '  gl_Position = vec4(p, 0.0, 1.0);'
   + '  float blink = sin(uTime * (0.5 + aFly.w * 0.9) + s * 5.0);'
-  + '  vLight = smoothstep(-0.2, 0.9, blink);'
+  + '  vLight = pow(max(blink, 0.0), 4.0) * 0.85;' // a short glow now and then, dark most of the time
   + '  vWarm = aFly.z;'
-  + '  gl_PointSize = 44.0 + 70.0 * aFly.w;'
+  + '  gl_PointSize = 22.0 + 34.0 * aFly.w;'
   + '}';
 const FLY_FS = 'precision mediump float; varying float vLight; varying float vWarm;'
   + 'void main() {'
   + '  float r = length(gl_PointCoord - 0.5) * 2.0;'
-  + '  float glow = 0.8 * pow(max(1.0 - r, 0.0), 2.2) + smoothstep(0.13, 0.0, r);'
+  + '  float glow = r < 0.1 ? mix(1.0, 0.3, r / 0.1) : 0.3 * max(1.0 - r, 0.0) / 0.9;'
   + '  vec3 col = mix(vec3(0.75, 1.0, 0.25), vec3(1.0, 0.8, 0.3), vWarm);'
   + '  gl_FragColor = vec4(col * glow * vLight, 1.0);'
   + '}';
@@ -679,12 +744,14 @@ export function startFireflies(container) {
   const mPos = gl.getAttribLocation(meadow, 'aPos');
   gl.enableVertexAttribArray(mPos);
   gl.vertexAttribPointer(mPos, 2, gl.FLOAT, false, 0, 0);
-  const sky = makeSky(gl, NOISE + TERRAIN, program);
+  const phase = DEV && window.__moonPhase != null ? window.__moonPhase : moonPhase(new Date()); // __moonPhase: dev tools
+  const moonUp = 0.5 - 0.5 * Math.cos(2 * Math.PI * phase) > 0.03;
+  const sky = makeSky(gl, NOISE + TERRAIN + 'const float moonUp = ' + (moonUp ? '1.0' : '0.0') + ';', program);
   gl.useProgram(meadow);
   gl.uniform2f(gl.getUniformLocation(meadow, 'uRes'), BW, BH);
   gl.uniform1f(gl.getUniformLocation(meadow, 'uFlip'), sky.flip ? -1 : 1);
   gl.uniform1f(gl.getUniformLocation(meadow, 'uTime'), Math.random() * 600);
-  gl.uniform1f(gl.getUniformLocation(meadow, 'uPhase'), DEV && window.__moonPhase != null ? window.__moonPhase : moonPhase(new Date())); // __moonPhase: dev tools
+  gl.uniform1f(gl.getUniformLocation(meadow, 'uPhase'), phase);
   gl.viewport(0, 0, BW, BH);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -732,7 +799,7 @@ export function startFireflies(container) {
   return () => { running = false; sky.dispose(); gl.deleteTexture(tex); g.dispose(); };
 }
 
-// Northern lights: the curtains' columns into a texture, then the screen.
+// Northern lights: the rays added up into a texture, their glow, the screen.
 export function startAurora(container) {
   const g = glCanvas(container, QUAD_VS, AURORA, { antialias: false }, [960, 540]);
   if (!g) return null;
@@ -740,42 +807,108 @@ export function startAurora(container) {
   const quad = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, quad);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-  const CW = 960, CH = 3;
-  const tex = gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D, tex);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, CW, CH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  const fb = gl.createFramebuffer();
-  gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
-  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  const cols = program(gl, QUAD_VS, AURORA_COLUMNS);
-  const both = [[cols, CW, CH], [prog, canvas.width, canvas.height]].map(([pr, w, h]) => {
-    gl.useProgram(pr);
-    gl.uniform2f(gl.getUniformLocation(pr, 'uRes'), w, h);
-    return { pr, w, h, aPos: gl.getAttribLocation(pr, 'aPos'), uTime: gl.getUniformLocation(pr, 'uTime') };
-  });
+  // The light adds up past 1 where the rays bunch: in half floats if the TV
+  // can draw into them, else in 8 bits (clipped there, a little flatter).
+  const half = gl.getExtension('OES_texture_half_float');
+  gl.getExtension('EXT_color_buffer_half_float');
+  gl.getExtension('OES_texture_half_float_linear');
+  const made = [];
+  const target = (w, h, type) => {
+    const tx = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tx);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, type, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tx, 0);
+    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    made.push([tx, fb]);
+    return ok ? { tx, fb, w, h } : null;
+  };
+  let type = half ? half.HALF_FLOAT_OES : gl.UNSIGNED_BYTE;
+  let light = target(AURORA_LIGHT[0], AURORA_LIGHT[1], type);
+  if (!light) { type = gl.UNSIGNED_BYTE; light = target(AURORA_LIGHT[0], AURORA_LIGHT[1], type); }
+  const glow1 = target(240, 135, type), glow2 = target(96, 54, type);
+
+  // Every ray's four corners, once (which ray, which corner), and its two
+  // triangles by them: the corners are worked out once each, not six times.
+  const N = 4 * AURORA_RAYS, corners = new Float32Array(N * 8), order = new Uint16Array(N * 6);
+  for (let i = 0; i < N; i++) {
+    for (let c = 0; c < 4; c++) { corners[(i * 4 + c) * 2] = i; corners[(i * 4 + c) * 2 + 1] = c; }
+    order.set([0, 1, 2, 2, 1, 3].map(c => i * 4 + c), i * 6);
+  }
+  const rayBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, rayBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, corners, gl.STATIC_DRAW);
+  const orderBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, orderBuf);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, order, gl.STATIC_DRAW);
+  const rays = program(gl, AURORA_RAY_VS, AURORA_RAY_FS), blur = program(gl, QUAD_VS, AURORA_BLUR);
+  const aRay = gl.getAttribLocation(rays, 'aRay');
+  const rTime = gl.getUniformLocation(rays, 'uTime'), rView = gl.getUniformLocation(rays, 'uView');
+  const bRes = gl.getUniformLocation(blur, 'uRes'), bPos = gl.getAttribLocation(blur, 'aPos');
+  gl.useProgram(blur);
+  gl.uniform1i(gl.getUniformLocation(blur, 'uSrc'), 0);
   gl.useProgram(prog);
-  gl.uniform1i(gl.getUniformLocation(prog, 'uCols'), 0);
+  gl.uniform2f(gl.getUniformLocation(prog, 'uRes'), canvas.width, canvas.height);
+  gl.uniform1i(gl.getUniformLocation(prog, 'uLight'), 0);
+  gl.uniform1i(gl.getUniformLocation(prog, 'uG1'), 1);
+  gl.uniform1i(gl.getUniformLocation(prog, 'uG2'), 2);
+  const sPos = gl.getAttribLocation(prog, 'aPos'), sTime = gl.getUniformLocation(prog, 'uTime');
+  const bind = (unit, tx) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tx); };
+  const quadIn = a => { gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0); };
   const from = Math.random() * 600; // a different sky each time
   let running = true;
   const t0 = performance.now();
   (function frame(now) {
     if (!running) return;
     const t = from + (now - t0) / 1000;
-    both.forEach((s, i) => {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, i ? null : fb);
-      gl.viewport(0, 0, s.w, s.h);
-      gl.useProgram(s.pr);
-      gl.enableVertexAttribArray(s.aPos);
-      gl.vertexAttribPointer(s.aPos, 2, gl.FLOAT, false, 0, 0);
-      gl.uniform1f(s.uTime, t);
+    // The rays, added up. Looking north, a little up, turning slowly to and fro.
+    gl.bindFramebuffer(gl.FRAMEBUFFER, light.fb);
+    gl.viewport(0, 0, light.w, light.h);
+    gl.clearColor(0, 0, 0, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.useProgram(rays);
+    gl.bindBuffer(gl.ARRAY_BUFFER, rayBuf);
+    gl.enableVertexAttribArray(aRay);
+    gl.vertexAttribPointer(aRay, 2, gl.FLOAT, false, 0, 0);
+    gl.uniform1f(rTime, t);
+    gl.uniform4f(rView, 0.18 * Math.sin(0.025 * t), 0.26, 0.577, DEV && window.__auroraStorm != null ? window.__auroraStorm : -1); // __auroraStorm: dev tools
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, orderBuf);
+    gl.drawElements(gl.TRIANGLES, N * 6, gl.UNSIGNED_SHORT, 0);
+    gl.disableVertexAttribArray(aRay);
+    gl.disable(gl.BLEND);
+    // Their glow.
+    gl.useProgram(blur);
+    quadIn(bPos);
+    [[light, glow1], [glow1, glow2]].forEach(([src, dst]) => {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fb);
+      gl.viewport(0, 0, dst.w, dst.h);
+      bind(0, src.tx);
+      gl.uniform2f(bRes, dst.w, dst.h);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     });
+    // The screen.
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.useProgram(prog);
+    quadIn(sPos);
+    bind(0, light.tx); bind(1, glow1.tx); bind(2, glow2.tx);
+    gl.uniform1f(sTime, t);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     requestAnimationFrame(frame);
   })(t0);
-  return () => { running = false; gl.deleteProgram(cols); gl.deleteFramebuffer(fb); gl.deleteTexture(tex); g.dispose(); };
+  return () => {
+    running = false;
+    [rays, blur].forEach(p => gl.deleteProgram(p));
+    [rayBuf, orderBuf].forEach(b => gl.deleteBuffer(b));
+    made.forEach(([tx, fb]) => { gl.deleteTexture(tx); gl.deleteFramebuffer(fb); });
+    g.dispose();
+  };
 }

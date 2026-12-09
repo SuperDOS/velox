@@ -3,6 +3,7 @@
 // can never queue up work and the UI stops the instant the key is released.
 // While a key is held, <html> gets .fast which shortens transitions.
 import { actionFor } from './platform/tizen.js';
+import { playSound } from './ui/sounds.js';
 
 const NAV = { left: 1, right: 1, up: 1, down: 1 };
 const LONG_MS = 600; // holding OK this long is 'menu' instead of 'enter'
@@ -49,6 +50,7 @@ document.addEventListener('keydown', e => {
   if (tag === 'INPUT' && e.keyCode === 8) return;
   e.preventDefault();
   stats.keyAt = performance.now();
+  if (!e.repeat || NAV[action]) playSound(action);
 
   if (NAV[action]) {
     const now = performance.now();

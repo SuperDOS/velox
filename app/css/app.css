@@ -352,6 +352,24 @@ html.no-glow .ring { box-shadow: none; } /* Settings → Border glow off */
   margin-top: 14px; font: 600 22px var(--body); color: var(--cream);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+/* A cut-off title on the focused tile scrolls in a loop (ui/focusfx.js), only
+   in the row or grid in use; elsewhere it's the plain title with its "…". */
+.tile-cap .mq-a { padding-right: 48px; } /* the gap before it comes round again (ui/focusfx.js measures it) */
+.tile-cap .mq-b { display: none; }
+.row.active .tile.mag0 .tile-cap .mq, .grid .tile.mag0 .tile-cap .mq {
+  display: inline-block; -webkit-animation: mq-run linear infinite; animation: mq-run linear infinite; will-change: transform;
+}
+.row.active .tile.mag0 .tile-cap .mq-b, .grid .tile.mag0 .tile-cap .mq-b { display: inline; }
+html.no-anim .tile-cap .mq { -webkit-animation: none; animation: none; }
+html.no-anim .tile-cap .mq-b { display: none; }
+/* Other cut-off lines that loop (a menu's title: ui/focusfx.js loopText). */
+.mq-loop { text-overflow: clip; }
+.mq-loop .mq { display: inline-block; -webkit-animation: mq-run linear infinite; animation: mq-run linear infinite; will-change: transform; }
+.mq-loop .mq-a { padding-right: 48px; }
+html.no-anim .mq-loop .mq { -webkit-animation: none; animation: none; }
+html.no-anim .mq-loop .mq-b { display: none; }
+@-webkit-keyframes mq-run { 0% { -webkit-transform: translateX(0); } 100% { -webkit-transform: translateX(var(--mq)); } }
+@keyframes mq-run { 0% { transform: translateX(0); } 100% { transform: translateX(var(--mq)); } }
 .tile-sub {
   margin-top: 4px; font: 400 19px var(--body); color: var(--dim);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -381,10 +399,13 @@ html.fast .row-track, html.fast .rows-track, html.fast .grid-track, html.fast .r
 .btn.btn-sm svg { width: 24px; height: 24px; margin-right: 10px; }
 .library.in-tools .ring { opacity: 0; }
 .lib-focus {
-  position: absolute; top: 146px; left: 96px; width: 1300px;
+  position: absolute; top: 146px; left: 96px; width: 1180px; /* clear of the count at the right */
   font: 500 26px var(--body); color: var(--cream);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+.lib-focus { display: flex; }
+.lib-focus .lf-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lib-focus .lf-meta { flex-shrink: 0; margin-left: 26px; color: var(--dim); }
 .lib-hint { position: absolute; top: 150px; right: 96px; font: 500 22px var(--body); color: var(--dim); }
 .lib-hint .lib-count { display: inline; margin: 0 28px 0 0; font: inherit; }
 .lib-tight .lib-tabs { margin-left: 16px; }
@@ -434,6 +455,11 @@ html.fast .row-track, html.fast .rows-track, html.fast .grid-track, html.fast .r
   font: 700 70px/1.1 var(--display); max-width: 1300px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+/* A long title split at its colon (util/dom.js fitTitle): the rest under it. */
+/* Long with nowhere to split: two lines, then … (util/dom.js fitTitle). */
+.detail-title.title-wrap { white-space: normal; }
+.detail-title.title-clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.title-rest { margin-top: 8px; font: 600 34px/1.2 var(--body); color: var(--dim); overflow: hidden; text-overflow: ellipsis; }
 .detail-sub { margin-top: 18px; font: 600 30px var(--body); min-height: 36px; }
 .detail-meta { margin-top: 12px; font: 500 calc(23px * var(--ts, 1)) var(--body); color: var(--dim); }
 .ratings { display: block; margin: 10px 0 0; white-space: nowrap; }
@@ -446,22 +472,12 @@ html.fast .row-track, html.fast .rows-track, html.fast .grid-track, html.fast .r
 .rating-oscar svg { width: calc(13px * var(--ts, 1)); } /* the figure is narrow: its viewBox is cropped to it */
 html.mono-ratings .rating-oscar svg { -webkit-filter: grayscale(1) brightness(1.5); filter: grayscale(1) brightness(1.5); } /* grey like the logos */
 .detail-tags { margin-top: 10px; font: 400 calc(21px * var(--ts, 1)) var(--body); color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 1100px; }
-/* Settings → Library → Hide spoilers: the summary's space keeps its usual
-   size but shows placeholder lines instead of text, with an eye in the middle
-   (a Reveal button on the episode page). */
+/* Settings → Title pages → Hide spoilers: the summary keeps its place but is
+   hidden; ui/spoilertext.js draws it blurred in a canvas over it. */
 .summary-wrap { position: relative; }
-.summary-wrap.spoiler .detail-summary, .summary-wrap.spoiler .hero-summary {
-  color: transparent; text-shadow: none; width: 780px;
-}
+.summary-wrap.spoiler .detail-summary, .summary-wrap.spoiler .hero-summary { visibility: hidden; }
 .summary-wrap.spoiler .hero-summary { height: calc(105px * var(--ts, 1)); }
-.summary-wrap.spoiler::before {
-  content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 780px; border-radius: 18px;
-  background:
-    linear-gradient(rgba(var(--cream-rgb), 0.13), rgba(var(--cream-rgb), 0.13)) 24px 22% / calc(100% - 48px) 12px no-repeat,
-    linear-gradient(rgba(var(--cream-rgb), 0.13), rgba(var(--cream-rgb), 0.13)) 24px 48% / calc(92% - 48px) 12px no-repeat,
-    linear-gradient(rgba(var(--cream-rgb), 0.13), rgba(var(--cream-rgb), 0.13)) 24px 74% / calc(58% - 48px) 12px no-repeat,
-    rgba(var(--cream-rgb), 0.05);
-}
+.spoiler-canvas { position: absolute; pointer-events: none; }
 .summary-wrap .reveal-btn { display: none; }
 .summary-wrap.spoiler .reveal-btn {
   display: flex; align-items: center; justify-content: center; position: absolute; left: 390px; top: 50%;
@@ -669,6 +685,10 @@ html.btn-icons-only .detail-buttons .btn span { display: none; }
 .osd-sum-paused:not(.paused) .osd-top.with-poster .osd-poster { display: none; }
 .osd-sum-paused:not(.paused) .osd-top.with-poster .osd-title { max-width: calc(var(--W) - 192px); }
 .osd-sub { margin-top: 12px; font: 500 28px var(--body); color: var(--dim); }
+.osd-tags { display: flex; flex-wrap: wrap; margin-top: 14px; }
+.osd-tag { margin-right: 12px; padding: 4px 14px; border-radius: 10px; font: 600 20px var(--body); color: var(--cream);
+  background: rgba(0, 0, 0, 0.35); box-shadow: inset 0 0 0 1px rgba(var(--cream-rgb), 0.25); }
+.osd-tag.conv { color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .osd-bottom {
   position: absolute; bottom: 0; left: 0; width: var(--W); height: 320px;
   background: linear-gradient(0deg, rgba(0, 0, 0, 0.85), transparent);
@@ -913,8 +933,9 @@ html.no-glow .whos-user.focus .whos-pic { box-shadow: 0 0 0 6px var(--accent); }
 .settings-eyebrow { height: 26px; font: 700 20px/26px var(--body); letter-spacing: 0.09em; text-transform: uppercase; color: var(--dim); }
 .settings-title { margin-top: 6px; font: 700 52px/1.1 var(--display); color: var(--cream); }
 .settings-side { position: absolute; left: 60px; top: 300px; width: 700px; text-align: center; }
-.settings-icon { height: 300px; color: rgba(var(--cream-rgb), 0.85); }
-.settings-icon svg { display: inline-block; width: 260px; height: 260px; margin-top: 20px; }
+.settings-icon { height: 300px; color: rgb(var(--cream-rgb)); }
+/* See-through as a whole: an rgba colour would draw crossing lines twice (darker where they overlap). */
+.settings-icon svg { display: inline-block; width: 260px; height: 260px; margin-top: 20px; opacity: 0.85; }
 .settings-preview {
   position: relative; width: 534px; height: 300px; margin: 0 auto; overflow: hidden; border-radius: 14px; background: #000;
   box-shadow: inset 0 0 0 2px rgba(var(--cream-rgb), 0.15);
@@ -924,7 +945,7 @@ html.no-glow .whos-user.focus .whos-pic { box-shadow: 0 0 0 6px var(--accent); }
 /* About: a code to scan, on white with its quiet zone, as phones read it best. */
 .settings-qr { width: 260px; height: 260px; margin: 20px auto 0; padding: 20px; border-radius: 16px; background: #fff; }
 .settings-qr svg { width: 100%; height: 100%; display: block; }
-.settings-side-text { width: 560px; margin: 40px auto 0; font: 500 24px/1.45 var(--body); color: var(--dim); }
+.settings-side-text { width: 560px; margin: 40px auto 0; font: 500 24px/1.45 var(--body); color: var(--dim); white-space: pre-line; overflow-wrap: break-word; }
 .settings-side-text:empty { display: none; }
 .settings-foot { position: absolute; left: 90px; bottom: 64px; width: 640px; text-align: center; font: 500 18px var(--body); color: rgba(var(--cream-rgb), 0.45); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .settings-clip {
@@ -1058,7 +1079,87 @@ html.no-glow .whos-user.focus .whos-pic { box-shadow: 0 0 0 6px var(--accent); }
 .pi-row { display: flex; }
 .pi-k { flex: 0 0 170px; color: var(--dim); }
 .pi-v { flex: 1; min-width: 0; color: var(--cream); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Posters screensaver: three rows of posters drifting sideways (ui/screensaver.js). */
+.saver-pw { position: absolute; left: 0; top: 0; width: var(--W); height: var(--H); overflow: hidden; background: #000; }
+.saver-pw-rows { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); }
+.saver-pw-row { height: 320px; margin-bottom: 28px; white-space: nowrap; }
+.saver-pw-row:last-child { margin-bottom: 0; }
+.saver-pw-strip { display: inline-block; will-change: transform; }
+/* One set of posters: 12 × (214 + 28) px. */
+@keyframes saver-pw { from { transform: translateX(0); } to { transform: translateX(-2904px); } }
+.saver-pw-img { display: inline-block; vertical-align: top; width: 214px; height: 320px; margin-right: 28px; border-radius: 10px; object-fit: cover; background: #151515; opacity: 0; transition: opacity 1200ms ease; }
+.saver-pw-img.on { opacity: 0.85; }
+.saver-pw::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 300px; background: linear-gradient(0deg, rgba(0, 0, 0, 0.85), transparent); }
+.saver-pw .saver-bd-clock { bottom: 60px; }
+.saver-pw.bare .saver-bd-clock, .saver-pw.bare::after { display: none; }
+/* Poster wall screensaver (ui/posterwall.js). */
+.saver-wall { position: absolute; left: 0; top: 0; width: var(--W); height: var(--H); overflow: hidden; background: #0c0b0a; }
+.pwall { position: absolute; left: 0; top: 0; width: var(--W); height: var(--H); overflow: hidden; }
+.pwall-collage { background: radial-gradient(ellipse 70% 60% at 50% 40%, #24211e, #0c0b0a 75%); }
+.pwall-bg { position: absolute; left: 0; top: 0; width: var(--W); height: var(--H); }
+.pwall-baked { position: absolute; left: 0; top: 0; width: var(--W); height: var(--H); }
+.pwall-board { position: absolute; left: 0; top: 0; }
+.pwall-place { position: absolute; left: 0; top: 0; }
+.pwall-p { position: absolute; left: 0; top: 0; right: 0; bottom: 0; animation: pwall-paste 650ms cubic-bezier(0.2, 0.7, 0.3, 1) both; }
+.pwall-img { display: block; width: 100%; height: 100%; object-fit: cover; }
+@keyframes pwall-paste { from { opacity: 0; transform: translateY(-20px) scale(1.06); } 50% { opacity: 1; } to { opacity: 1; transform: none; } }
+/* Collage: glossy prints with real shadows. */
+.pwall-collage .pwall-p { box-shadow: 0 10px 26px rgba(0, 0, 0, 0.7), 0 2px 5px rgba(0, 0, 0, 0.5); }
+.pwall-collage .pwall-p::after { content: ''; position: absolute; left: 0; top: 0; right: 0; bottom: 0;
+  background: linear-gradient(115deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0) 40%, rgba(0, 0, 0, 0.14)); }
+/* Brick wall: paper pasted flat on brick; torn edges show the white paper
+   (the picture is clipped further in than its sheet). */
+.pwall-street .pwall-p { background: #e9e3d4; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45); }
+.pwall-street .pwall-p::after { content: ''; position: absolute; left: 0; top: 0; right: 0; bottom: 0;
+  background: linear-gradient(170deg, rgba(255, 255, 255, 0.07), rgba(0, 0, 0, 0) 30%, rgba(0, 0, 0, 0.08) 60%, rgba(255, 255, 255, 0.05)); }
+.pwall-grime { position: absolute; left: 0; top: 0; width: var(--W); height: var(--H); opacity: 0.12; pointer-events: none; }
+.saver-wall::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 300px; background: linear-gradient(0deg, rgba(0, 0, 0, 0.75), transparent); z-index: 1; }
+.saver-wall .saver-bd-clock { bottom: 60px; z-index: 2; }
+.saver-wall.bare .saver-bd-clock, .saver-wall.bare::after { display: none; }
+/* Poster spotlight screensaver (ui/posterspot.js). */
+.saver-spot { position: absolute; left: 0; top: 0; width: var(--W); height: var(--H); overflow: hidden; background: #000; }
+.pspot { position: absolute; left: 0; top: 0; width: var(--W); height: var(--H); opacity: 0; transition: opacity 1200ms ease; }
+.pspot.on { opacity: 1; }
+.pspot-bg { position: absolute; left: -2%; top: -2%; width: 104%; height: 104%; object-fit: cover; opacity: 0; transition: opacity 1500ms ease; will-change: opacity, transform; }
+.pspot-bg.on { opacity: 1; }
+.pspot-bg.kb { animation: pspot-drift 30s linear both; }
+@keyframes pspot-drift { from { transform: scale(1.02); } to { transform: scale(1.1) translate(-1.5%, -1%); } }
+.pspot-shade { position: absolute; left: 0; top: 0; width: var(--W); height: var(--H);
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.45) 0%, rgba(0, 0, 0, 0.55) 35%, rgba(0, 0, 0, 0.8) 100%); }
+.pspot-stage { position: absolute; left: 0; top: 0; width: var(--W); height: var(--H); transition: transform 1500ms ease; }
+.pspot-card { position: absolute; left: 170px; top: 150px; width: 520px; height: 780px; perspective: 1600px; }
+.pspot-poster { display: block; width: 520px; height: 780px; object-fit: cover; border-radius: 10px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7), 0 4px 12px rgba(0, 0, 0, 0.5);
+  transform: rotateY(0deg); transition: transform 380ms cubic-bezier(0.3, 0, 0.2, 1); }
+.pspot-card.flip-out .pspot-poster { transform: rotateY(90deg); transition-timing-function: cubic-bezier(0.6, 0, 1, 0.6); }
+.pspot-card.flip-in .pspot-poster { transform: rotateY(-90deg); transition: none; }
+.pspot-text { position: absolute; left: 800px; top: 50%; width: 960px; transform: translateY(-50%); transition: opacity 380ms ease, transform 600ms ease; }
+.pspot-text.out { opacity: 0; transform: translateY(calc(-50% + 16px)); }
+.pspot-title { font: 700 76px/1.08 var(--display); color: var(--cream); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; padding-bottom: 0.08em; }
+.pspot-meta { margin-top: 18px; font: 500 30px var(--body); color: rgba(var(--cream-rgb), 0.75); }
+.pspot-tagline { margin-top: 30px; font: italic 500 34px/1.3 var(--body); color: var(--cream); }
+.pspot-tagline:empty { display: none; }
+.pspot-summary { margin-top: 22px; font: 400 28px/1.5 var(--body); color: rgba(var(--cream-rgb), 0.82); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.pspot-credit { margin-top: 22px; font: 500 26px var(--body); color: rgba(var(--cream-rgb), 0.6); }
+.pspot-credit:empty { display: none; }
+.pspot-mine { display: inline-block; margin-top: 34px; padding: 10px 22px; border-radius: 999px; font: 600 28px var(--body); color: var(--cream);
+  background: rgba(var(--cream-rgb), 0.12); border: 1.5px solid rgba(var(--cream-rgb), 0.22); }
+.pspot-mine:empty { display: none; }
+.saver-spot .saver-bd-clock { z-index: 2; }
+.saver-spot.bare .saver-bd-clock { display: none; }
+/* Poster spotlight's Pan look (ui/posterone.js). */
+.pone { position: absolute; left: 0; top: 0; width: var(--W); height: var(--H); overflow: hidden; opacity: 0; transition: opacity 1200ms ease; }
+.pone.on { opacity: 1; }
+/* Pan: a big picture moved and scaled by the GPU; pulled back, the title beside it. */
+.pan-bg { position: absolute; left: -2%; top: -2%; width: 104%; height: 104%; object-fit: cover; opacity: 0; transition: opacity 1500ms ease; }
+.pone-pan.wide .pan-bg { opacity: 1; }
+.pone-pan .pspot-shade { opacity: 0; transition: opacity 1500ms ease; }
+.pone-pan.wide .pspot-shade { opacity: 1; }
+.pan-img { position: absolute; left: 0; top: 0; width: 1440px; height: 2160px; transform-origin: 0 0; will-change: transform; border-radius: 0; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7); }
+.pan-text { position: absolute; left: 920px; top: 50%; width: 880px; transform: translateY(calc(-50% + 16px)); opacity: 0; transition: opacity 800ms ease, transform 800ms ease; }
+.pone-pan.wide .pan-text { opacity: 1; transform: translateY(-50%); transition-delay: 1400ms; }
 /* Backdrops with Settings → Screensaver title and clock off: just the pictures. */
+
 .saver-bd.bare .saver-bd-cap, .saver-bd.bare .saver-bd-clock, .saver-bd.bare::after { display: none; }
 
 /* Media flags on detail pages: 4K, HDR, Atmos, 5.1… */
@@ -1180,6 +1281,12 @@ html.focus-pop .row.active .tile.mag2 .tile-cap, html.focus-pop .row.active .til
 html.focus-pop .row.active .tile.mag0 .tile-frame, html.focus-pop .grid:not(.grid-list) .tile.mag0 .tile-frame { box-shadow: 0 0 0 3px var(--accent); }
 html.focus-pop .row-person.active .tile.mag0 .tile-frame { box-shadow: 0 0 0 3px var(--accent); }
 html.focus-pop .season:not(.in-grid) .grid .tile.mag0 .tile-frame, html.focus-pop .library.in-tools .grid .tile.mag0 .tile-frame { box-shadow: none; }
+/* The focused frame's own background in the border's colour: its soft edge
+   lets the background through, which was a thin dark line between the
+   border and a light poster. */
+html.focus-pop .row.active .tile.mag0 .tile-frame, html.focus-pop .grid:not(.grid-list) .tile.mag0 .tile-frame,
+html.focus-pop .row-person.active .tile.mag0 .tile-frame { background: var(--accent); }
+html.focus-pop .season:not(.in-grid) .grid .tile.mag0 .tile-frame, html.focus-pop .library.in-tools .grid .tile.mag0 .tile-frame { background: var(--raised); }
 
 /* Settings → Appearance → Focus animation off: every style jumps (after the rules above, to win). */
 html.no-anim .tile-list, html.no-anim .tile-list::before,
@@ -1368,9 +1475,10 @@ html.no-anim .osd-face, html.no-anim .osd-person { transition: none; }
 .lib-empty .grid .ring, .lib-empty .grid .ring-pos { display: none; }
 
 /* ---------- YouTube recap player (ui/youtube.js) ---------- */
-.yt-overlay { position: fixed; inset: 0; z-index: 900; background: #000; }
-.yt-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; pointer-events: none; }
-.yt-cover { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.25s ease;
+/* No inset or flex gap: Tizen 6's Chrome 76 has neither. */
+.yt-overlay { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 900; background: #000; }
+.yt-frame { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0; pointer-events: none; }
+.yt-cover { position: absolute; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none; opacity: 0; transition: opacity 0.25s ease;
   background: linear-gradient(#000 0, #000 110px, rgba(0, 0, 0, 0) 170px); }
 .yt-overlay.yt-starting .yt-cover { opacity: 1; }
 .yt-overlay.yt-paused .yt-cover { opacity: 1; background: rgba(0, 0, 0, 0.88); }
@@ -1379,7 +1487,8 @@ html.no-anim .osd-face, html.no-anim .osd-person { transition: none; }
 .yt-title { font: 700 34px var(--body); color: var(--cream); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 22px; }
 .yt-line { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.25); overflow: hidden; }
 .yt-fill { height: 100%; width: 0; background: var(--cream); }
-.yt-row { display: flex; align-items: center; gap: 28px; margin-top: 16px; font: 600 22px var(--body); color: var(--cream); }
+.yt-row { display: flex; align-items: center; margin-top: 16px; font: 600 22px var(--body); color: var(--cream); }
+.yt-state, .yt-time { margin-right: 28px; }
 .yt-time { font-variant-numeric: tabular-nums; }
 .yt-state:empty { display: none; }
 .yt-keys { margin-left: auto; opacity: 0.6; }
@@ -1434,6 +1543,13 @@ html.no-anim .diary-track, html.no-anim .diary-row::before { transition: none; }
 .rate-star svg { position: absolute; top: 0; left: 0; width: 76px; height: 76px; fill: rgba(var(--cream-rgb), 0.16); }
 .rate-fill { position: absolute; top: 0; left: 0; height: 76px; overflow: hidden; transition: width 0.12s ease-out; }
 .rate-fill svg { fill: var(--accent); }
+.date-cols { display: flex; justify-content: center; margin: 30px 0 4px; }
+.date-col { width: 140px; margin: 0 8px; padding: 6px 0 10px; border-radius: 18px; text-align: center; color: var(--dim); }
+.date-col.focus { background: rgba(var(--cream-rgb), 0.12); color: var(--cream); }
+.date-up, .date-down { font-size: 16px; line-height: 26px; opacity: 0; }
+.date-col.focus .date-up, .date-col.focus .date-down { opacity: 0.7; }
+.date-val { font: 700 40px/1.2 var(--display); color: var(--cream); font-variant-numeric: tabular-nums; }
+.date-name { margin-top: 2px; font: 500 18px var(--body); }
 .rate-label { text-align: center; font: 600 28px var(--body); color: var(--cream); margin-top: 8px; }
 .rate-hint { white-space: pre; text-align: center; font: 500 20px var(--body); color: var(--dim); margin-top: 18px; }
 

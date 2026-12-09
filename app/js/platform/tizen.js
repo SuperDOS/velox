@@ -49,9 +49,26 @@ export function supports4K() {
 }
 
 // Keep the screen saver from kicking in during playback.
-export function setScreenSaver(on) {
+// The TV's own screensaver: the player turns it off while it plays; Settings
+// → Screensaver → Instead of the TV's keeps it off everywhere, Velox's
+// taking its place (useOwnSaver, from prefs.js).
+let tvSaverWanted = true;
+let ownSaver = false;
+
+function applyTvSaver() {
+  const on = tvSaverWanted && !ownSaver;
   try {
     webapis.appcommon.setScreenSaver(on ? webapis.appcommon.AppCommonScreenSaverState.SCREEN_SAVER_ON
       : webapis.appcommon.AppCommonScreenSaverState.SCREEN_SAVER_OFF);
   } catch (e) {}
+}
+
+export function setScreenSaver(on) {
+  tvSaverWanted = on;
+  applyTvSaver();
+}
+
+export function useOwnSaver(on) {
+  ownSaver = on;
+  applyTvSaver();
 }

@@ -8,7 +8,8 @@
 // Focus animation off makes every style jump instead (for TVs that struggle).
 // All of it is CSS keyed on classes: focus-*, dim-others, no-anim on <html> (prefs.js), and mag0/1/2
 // on tiles, which rows and grids set by distance from the focused one.
-import { toggleClass } from '../util/dom.js';
+import { h, toggleClass, overflows } from '../util/dom.js';
+import { pref } from '../util/prefs.js';
 
 export const FOCUS_STYLES = { slide: 'Border', spotlight: 'Spotlight', magnify: 'Magnify', pop: 'Pop' };
 
@@ -25,4 +26,49 @@ export function magnify(tile, level) {
   toggleClass(tile.el, 'mag0', level === 0);
   toggleClass(tile.el, 'mag1', level === 1);
   toggleClass(tile.el, 'mag2', level === 2);
+  if (tile.cap) { if (level === 0) marqueeSoon(tile); else marqueeOff(tile); }
+}
+
+// A focused title too long for its tile scrolls round in a loop after a
+// moment, so it can be read; only in the row or grid in use (CSS). The text
+// twice in a line, moved left by one copy and its gap, then round again.
+const MARQUEE_WAIT = 900;    // ms on the tile before it starts
+const MARQUEE_SPEED = 70;    // px a second
+function marqueeSoon(tile) {
+  clearTimeout(tile._mqTimer);
+  tile._mqTimer = setTimeout(() => {
+    const cap = tile.cap;
+    if (!pref('scrollTitles') || tile._mag !== 0 || cap.querySelector('.mq') || !overflows(cap)) return;
+    const text = cap._text != null ? cap._text : cap.textContent;
+    cap.textContent = '';
+    const run = h('span', 'mq', cap);
+    h('span', 'mq-a', run).textContent = text;
+    h('span', 'mq-b', run).textContent = text;
+    const step = run.firstChild.offsetWidth;
+    run.style.setProperty('--mq', -step + 'px');
+    run.style.animationDuration = Math.max(3, step / MARQUEE_SPEED).toFixed(1) + 's'; // steady, no stop
+    cap._mqText = text;
+  }, MARQUEE_WAIT);
+}
+// Any other one-line text that's cut off (a menu's title): the same loop,
+// for as long as it's shown.
+export function loopText(el, wait = MARQUEE_WAIT) {
+  setTimeout(() => {
+    if (!pref('scrollTitles') || !el.isConnected || el.querySelector('.mq') || !overflows(el)) return;
+    const text = el.textContent;
+    el.textContent = '';
+    el.classList.add('mq-loop');
+    const run = h('span', 'mq', el);
+    h('span', 'mq-a', run).textContent = text;
+    h('span', 'mq-b', run).textContent = text;
+    const step = run.firstChild.offsetWidth;
+    run.style.setProperty('--mq', -step + 'px');
+    run.style.animationDuration = Math.max(3, step / MARQUEE_SPEED).toFixed(1) + 's';
+  }, wait);
+}
+function marqueeOff(tile) {
+  clearTimeout(tile._mqTimer);
+  const cap = tile.cap;
+  // Back to the plain title, unless a new one was set meanwhile (setText).
+  if (cap.querySelector('.mq')) cap.textContent = cap._text != null ? cap._text : cap._mqText || '';
 }

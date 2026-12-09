@@ -20,6 +20,7 @@ import { SUB_SIZES, SUB_COLOURS, SUB_POSITIONS, SUB_BACKS, SUB_BACK_CLASS, SUB_F
 import * as store from '../util/store.js';
 import { pref, setPref, overChannelLimit, AUDIO_CHANNELS } from '../util/prefs.js';
 import { showFileInfo } from '../ui/fileinfo.js';
+import { spoiler, spoilerPicture, spoilerBlur, episodeTitle } from '../ui/tile.js';
 import { W } from '../util/screen.js';
 import { stopTheme } from '../ui/themeMusic.js';
 import { lastKeyAt } from '../ui/screensaver.js';
@@ -77,6 +78,8 @@ let autoRun = { count: 0, keyAt: -1 };
 // The file's gone from the server though Plex still lists it.
 const MISSING_FILE = 'The file is missing on the server. Plex still lists it, but it may have been replaced or deleted; a library scan or emptying the trash will tidy it up.';
 const MARKER_PREFS = { intro: 'introSkip', credits: 'credits', recap: 'recapSkip', commercial: 'adSkip' };
+// No credits mark: the up-next card this long before the end.
+const UPNEXT_LEAD = 30000;
 const SKIP_LABELS = { intro: 'Skip Intro', credits: 'Skip Credits', recap: 'Skip Recap', commercial: 'Skip Ad' };
 
 function setSleep(step) {
@@ -216,6 +219,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   osdLogo.style.display = 'none';
   const osdTitle = h('div', 'osd-title', osdText);
   const osdSub = h('div', 'osd-sub', osdText);
+  const osdTags = h('div', 'osd-tags hidden', osdText); // Settings → Stream tags
   const osdSummary = h('div', 'osd-summary', osdText);
   // Settings → Playback → Cast when paused: who's starring, under the title
   // while paused; ▲ from the seek bar focuses a face, OK
@@ -383,6 +387,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   function showOsd(sticky) {
     toggleClass(el, 'osd-on', true);
     renderControls();
+    renderTags();
     clearTimeout(osdTimer);
     if (!sticky && !paused) osdTimer = setTimeout(hideOsd, OSD_HIDE_MS);
   }
@@ -514,12 +519,11 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     const name = item.type === 'episode' ? item.grandparentTitle : item.title;
     const logoPath = art === 'logo' ? clearLogo(item) : '';
     showLogo(osdLogo, osdTitle, logoPath ? srv().image(logoPath, 640, 200, { format: 'png' }) : '', name, () => fitText(osdTitle, 50, 32));
-    setText(osdSub, item.type === 'episode' ? episodeLabel(item) + '   ' + item.title : item.year || '');
+    setText(osdSub, item.type === 'episode' ? episodeLabel(item) + '   ' + episodeTitle(item) : item.year || '');
     const summaryWhen = pref('osdSummary');
-    // Settings → Hide summaries of unwatched episodes: an episode on its first
-    // watch keeps its summary to itself here too, even partway in (it can tell
-    // what's still to come). A rewatch shows it.
-    const hideIt = pref('hideSpoilers') && item.type === 'episode' && !item.viewCount;
+    // Settings → Hide spoilers (ui/tile.js spoiler): an episode on its
+    // first watch keeps its summary to itself, even partway in.
+    const hideIt = spoiler(item);
     setText(osdSummary, summaryWhen !== 'off' && !hideIt ? item.summary || '' : '');
     toggleClass(el, 'osd-sum-paused', summaryWhen === 'paused');
     const poster = art === 'poster' ? (item.type === 'episode' ? item.grandparentThumb || item.parentThumb || item.thumb : item.thumb) : '';
@@ -668,11 +672,23 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
 
   // A seek, track or quality change can start a new open while one is still
   // waiting on the server or AVPlay; only the latest may touch the player.
+  // How long each step before the picture takes, logged once it plays:
+  // { at: when the last step ended, list: ['metadata 840ms', …] }.
+  let steps = null;
+  function step(name) {
+    if (!steps) return;
+    const now = Date.now();
+    steps.list.push(name + ' ' + (now - steps.at) + 'ms');
+    steps.at = now;
+  }
+
   async function open(atMs) {
+    tagAt = 0; // stream tags: ask the server again
     const gen = ++openGen;
     try {
       await openStream(atMs, gen);
     } catch (e) {
+      steps = null;
       if (gen === openGen) throw e;
     }
   }
@@ -680,6 +696,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   async function openStream(atMs, gen) {
     const server = srv();
     const t0 = Date.now();
+    if (!steps) steps = { at: t0, list: [] }; // a seek or a new track: from here
     started = false;
     toggleClass(spinner, 'on', true);
     const p = partAt(atMs);
@@ -724,6 +741,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       url = hlsUrl(local);
       let decision = await server.transcodeDecision(url);
       if (!alive || gen !== openGen) return;
+      step('decision');
       // Plex's playlist always spans the whole file, the part before the
       // offset as empty segments, and AVPlay fetches those one by one before
       // it plays (blocking the page meanwhile). Copied video comes in 10 s
@@ -739,6 +757,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
           url = hlsUrl(0);
           decision = await server.transcodeDecision(url);
           if (!alive || gen !== openGen) return;
+          step('decision from 0');
         }
       }
       const mc = decision.MediaContainer || {};
@@ -750,10 +769,12 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     player.open(url, { uhd, aspect: mode === 'direct' ? displayAspect() : 0, display: pref('displayMode') });
     await player.prepare();
     if (!alive || gen !== openGen) return;
+    step('prepare');
     if (mode === 'direct' && !applyTracks()) throw new Error('subtitle is past the TV\'s track limit');
     if (seekTo > 0) {
       await player.seek(seekTo);
       if (!alive || gen !== openGen) return;
+      step('seek');
     }
     applySync();
     if (textSub) streamSubs(url); else syncSidecar();
@@ -767,6 +788,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     toggleClass(spinner, 'on', false);
     errorEl.classList.add('hidden');
     log('playing after ' + (Date.now() - t0) + 'ms (' + mode + ')');
+    if (steps) { step('rest'); log('start steps: ' + steps.list.join(' · ')); steps = null; }
     retriedHls = false; // playing again: a later failure gets its own retry
     report('playing');
     startTimeline();
@@ -939,6 +961,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   }
 
   async function start() {
+    steps = { at: Date.now(), list: [] };
     try {
       // A trailer from Plex's catalogue (a title not in the library): its
       // link as is, nothing asked of or reported to the server.
@@ -960,6 +983,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       if (!preroll && !afterTrailers && count > 0 && initial.type === 'movie' && offset === 0 && !queue.length) {
         const before = await srv().prerolls(initial.ratingKey, count).catch(e => { warn('prerolls failed', e); return []; });
         if (!alive) return;
+        step('prerolls');
         if (before.length) {
           log('player: ' + before.length + ' before the movie');
           router.replace(PlayerScreen(before[0], { offset: 0, preroll: { list: before, index: 0, feature: initial, mediaIndex } }));
@@ -968,6 +992,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       }
       const full = await srv().metadata(item.ratingKey, { markers: true, chapters: true, checkFiles: true });
       if (!alive) return;
+      step('metadata');
       item = full;
       duration = item.duration || duration;
       markers = markersFor(item);
@@ -995,6 +1020,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       // Your audio and subtitles for the show or movie, else its library's rule.
       await applyTrackChoice(item, part).catch(e => warn('track choice failed', e));
       if (!alive) return;
+      step('tracks');
       const audios = streamsOf(part, 2);
       audioStream = audios.find(s => s.selected) || audios[0] || null;
       subStream = streamsOf(part, 3).find(s => s.selected) || null;
@@ -1195,14 +1221,28 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     marks.innerHTML = '';
     if (!duration) return;
     const w = W - 192;
+    // Labels over their stretch; one that would run into the label before it
+    // (a recap straight before the intro) joins that one: "Recap · Intro".
+    const CHAR = 10; // about one letter of the 18 px label
+    let last = null;
     markers.forEach(m => {
       const from = Math.max(0, m.startTimeOffset) / duration;
       const to = Math.min(duration, m.endTimeOffset) / duration;
       if (!(to > from)) return;
       const s = h('i', 'mark-' + m.type, marks);
-      s.style.left = Math.round(from * w) + 'px';
+      const left = Math.round(from * w);
+      s.style.left = left + 'px';
       s.style.width = Math.max(4, Math.round((to - from) * w)) + 'px';
-      if ((to - from) * w > 36) h('span', '', s).textContent = MARK_NAMES[m.type] || '';
+      const name = MARK_NAMES[m.type] || '';
+      if (!name || (to - from) * w <= 36) return;
+      if (last && left < last.end + 12) {
+        if (last.el.textContent.indexOf(name) === -1) last.el.textContent += ' \u00b7 ' + name;
+        last.end = last.left + last.el.textContent.length * CHAR;
+        return;
+      }
+      const label = h('span', '', s);
+      label.textContent = name;
+      last = { el: label, left, end: left + name.length * CHAR };
     });
   }
 
@@ -1297,8 +1337,8 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
         img.alt = '';
         const ep = it.type === 'episode';
         const art = ep ? it.thumb : it.art || it.thumb;
-        if (art) img.src = srv().image(art, 352, 198);
-        h('div', 'chapter-name', t).textContent = ep ? episodeLabel(it) + '  ' + it.title : it.title;
+        if (art) img.src = srv().image(art, 352, 198, ep && spoilerPicture(it) ? spoilerBlur(352) : undefined);
+        h('div', 'chapter-name', t).textContent = ep ? episodeLabel(it) + '  ' + episodeTitle(it) : it.title;
         h('div', 'chapter-time', t).textContent = ep ? it.grandparentTitle || '' : String(it.year || '');
         return t;
       });
@@ -1355,7 +1395,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   // --- Skip intro / credits ---------------------------------------------
 
   // The server's intro and credits markers, plus (Settings → Playback →
-  // Chapter markers) chapters whose names match the intro / credits patterns:
+  // Chapter markers) chapters whose names match the intro / recap / credits patterns:
   // when the server has none of that kind, or always.
   function markersFor(it) {
     const want = type => markerMode(type) !== 'off';
@@ -1364,10 +1404,10 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     const chs = it.Chapter || [];
     if (mode === 'off' || chs.length < 2) return list;
     const used = new Set(); // "Opening Credits" matches both: it counts as the intro
-    ['intro', 'credits'].forEach(type => {
+    ['intro', 'recap', 'credits'].forEach(type => {
       if (!want(type) || (mode === 'missing' && list.some(m => m.type === type))) return;
       let re;
-      try { re = new RegExp(pref(type === 'intro' ? 'introPattern' : 'creditsPattern'), 'i'); } catch (e) { return; }
+      try { re = new RegExp(pref(type + 'Pattern'), 'i'); } catch (e) { return; }
       chs.forEach((c, i) => {
         if (used.has(i) || !re.test((c.tag || '').trim())) return;
         used.add(i);
@@ -1399,10 +1439,13 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
 
   function updateSkip(ms) {
     // The final credits bring up the up-next card instead of Skip Credits
-    // (unless credits are auto-skipped, or there's nothing next).
+    // (unless credits are auto-skipped, or there's nothing next). Without a
+    // credits mark (Plex often has none), the card comes up UPNEXT_LEAD
+    // before the end rather than only once the video has ended.
     const fc = markers.find(x => x.type === 'credits' && x.endTimeOffset >= duration - 60000);
-    const inFinal = !!fc && ms >= fc.startTimeOffset && (item.type === 'episode' || queue.length > 0)
-      && markerMode('credits') !== 'auto' && !noNext;
+    const from = fc ? (markerMode('credits') === 'auto' ? Infinity : fc.startTimeOffset)
+      : duration > 2 * UPNEXT_LEAD ? duration - UPNEXT_LEAD : Infinity;
+    const inFinal = ms >= from && (item.type === 'episode' || queue.length > 0) && !noNext;
     if (inFinal && upnextState === 'none' && !upnextDismissed) showUpnext(false);
     else if (!inFinal && upnextState === 'credits') hideUpnext();
     let m = markers.find(x => !x.dismissed && ms >= x.startTimeOffset && ms < x.endTimeOffset - 1000) || null;
@@ -1556,6 +1599,56 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   function previewSubs(on) {
     if (on && !shownCues.length) showCues([{ text: SAMPLE }]);
     else if (!on && shownCues.length === 1 && shownCues[0].text === SAMPLE) clearSubs();
+  }
+
+  // --- Stream tags (Settings → Stream tags): what plays, under the title.
+  // Converting, the server's session says what each stream became; asked at
+  // most every 5 s while the controls show.
+  const VCODECS = { hevc: 'HEVC', h264: 'H.264', av1: 'AV1', vp9: 'VP9', mpeg2video: 'MPEG-2', mpeg4: 'MPEG-4', vc1: 'VC-1' };
+  const ACODECS = { eac3: 'Dolby Digital+', ac3: 'Dolby Digital', truehd: 'TrueHD', dca: 'DTS', dts: 'DTS', aac: 'AAC', flac: 'FLAC', opus: 'Opus', mp3: 'MP3', pcm: 'PCM', vorbis: 'Vorbis' };
+  const resName = h => (!h ? '' : h >= 1600 ? '4K' : h >= 900 ? '1080p' : h >= 650 ? '720p' : 'SD');
+  const chName = n => ({ 1: 'Mono', 2: 'Stereo', 6: '5.1', 7: '6.1', 8: '7.1' }[n] || (n ? n + ' ch' : ''));
+  const vName = (codec, height, extra) => [resName(height), VCODECS[codec] || String(codec || '').toUpperCase(), extra].filter(Boolean).join(' · ');
+  const aName = a => {
+    if (!a) return '';
+    const codec = a.codec === 'dca' && /ma|hd/i.test(a.profile || '') ? 'DTS-HD MA' : ACODECS[a.codec] || String(a.codec || '').toUpperCase();
+    const atmos = /atmos/i.test((a.displayTitle || '') + ' ' + (a.extendedDisplayTitle || '')) ? ' Atmos' : '';
+    return codec + atmos + ' ' + chName(a.channels);
+  };
+  let tagSession = null;
+  let tagAt = 0;
+
+  async function renderTags() {
+    const on = pref('streamTags') && media && part;
+    toggleClass(osdTags, 'hidden', !on);
+    if (!on) return;
+    const v = streamsOf(part, 1)[0] || {};
+    const hdr = v.DOVIPresent ? 'Dolby Vision' : /pq|hlg|smpte2084/i.test(v.colorTrc || '') ? 'HDR' : '';
+    const fileVideo = vName(v.codec || media.videoCodec, v.height || media.height, hdr);
+    let video = { text: fileVideo };
+    let audio = { text: aName(mode === 'direct' ? playedAudio() : audioStream) };
+    if (mode === 'hls') {
+      if (Date.now() - tagAt > 5000) {
+        tagAt = Date.now();
+        const mc = await srv().get('/transcode/sessions').catch(() => ({}));
+        tagSession = (mc.TranscodeSession || []).find(s => s.key && s.key.indexOf(playSession) !== -1) || null;
+        if (!alive) return;
+      }
+      const t = tagSession;
+      // The session may not say the new size: the quality it was asked for, no bigger than the file.
+      const asked = +String(limitNow().resolution || '').split('x')[1] || 0;
+      const height = t && (+t.height || Math.min(asked || Infinity, v.height || media.height || Infinity));
+      if (t && t.videoDecision === 'transcode') video = { text: vName(t.videoCodec, isFinite(height) ? height : 0, ''), conv: fileVideo };
+      if (t && t.audioDecision === 'transcode') {
+        audio = { text: aName({ codec: t.audioCodec, channels: t.audioChannels }), conv: aName(audioStream) };
+      }
+    }
+    osdTags.innerHTML = '';
+    [video, audio].forEach(x => {
+      if (!x.text) return;
+      const tag = h('span', 'osd-tag' + (x.conv ? ' conv' : ''), osdTags);
+      tag.textContent = x.text + (x.conv ? '  ·  converted from ' + x.conv : '');
+    });
   }
 
   // --- Playback info: what's actually playing (direct or converted, codecs,
@@ -1796,7 +1889,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     if (col === 1) endRewindSubs(true); // your pick stands
     if (col === 0) audioStream = opt.stream;
     else subStream = opt.stream;
-    recordChoice(item, col === 0 ? { audio: opt.stream } : { subtitle: opt.stream || null });
+    recordChoice(item); // this episode keeps it, whatever the show's choice
     server.selectStreams(part.id, {
       audioStreamID: audioStream ? audioStream.id : undefined,
       subtitleStreamID: subStream ? subStream.id : 0,
@@ -1918,11 +2011,11 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     const img = h('img', 'upnext-img', upnext);
     img.alt = '';
     const art = ep ? nextItem.thumb : nextItem.art || nextItem.thumb;
-    if (art) img.src = srv().image(art, 384, 216);
+    if (art) img.src = srv().image(art, 384, 216, ep && spoilerPicture(nextItem) ? spoilerBlur(384) : undefined);
     const text = h('div', 'upnext-text', upnext);
     const label = h('div', 'upnext-label', text);
     h('div', 'upnext-title', text).textContent = ep ? nextItem.grandparentTitle || nextItem.title : nextItem.title;
-    h('div', 'upnext-sub', text).textContent = ep ? episodeLabel(nextItem) + '  ' + nextItem.title : String(nextItem.year || '');
+    h('div', 'upnext-sub', text).textContent = ep ? episodeLabel(nextItem) + '  ' + episodeTitle(nextItem) : String(nextItem.year || '');
     h('div', 'upnext-hint', text).textContent = asleep ? 'Still watching? OK to keep going · Back to stop'
       : 'OK to play now · Back to ' + (ending ? 'stop' : 'keep watching');
     const fill = h('i', '', h('div', 'upnext-bar', upnext));

@@ -1,11 +1,12 @@
 // Detail page for a movie, show or episode (seasons have their own page, season.js).
 import { addClock } from '../ui/clock.js';
 import { showLogo } from '../ui/logo.js';
-import { h, setText, setTransform, toggleClass, fitText } from '../util/dom.js';
+import { h, setText, setTransform, toggleClass, fitTitle } from '../util/dom.js';
 import { useAmbience, HeroArt } from '../ui/backdrop.js';
 import { Row } from '../ui/row.js';
 import { session, serverOf } from '../session.js';
 import { otherCopies, serverDot, setWatchedEverywhere } from '../plex/shared.js';
+import { logLibraryWatched, unwatchLibrary } from '../ui/watchlog.js';
 import { metaLine, clock, episodeLabel, mediaFlags, duration, edition } from '../util/format.js';
 import { clearLogo } from './home.js';
 import { renderRatings } from '../ui/ratings.js';
@@ -19,12 +20,14 @@ import { openRequest, requestLabel } from '../ui/request.js';
 import { warm as warmDiscover, discoverId, onWatchlist, setWatchlisted, cachedDetails, loadDetails, reviewsFor, reviewComments, activity as activityOf, missing as missingIn, merged } from '../plex/discover.js';
 import { error } from '../util/log.js';
 import { playTheme, leaveTheme } from '../ui/themeMusic.js';
-import { spoiler, ago } from '../ui/tile.js';
+import { spoiler, ago, episodeTitle } from '../ui/tile.js';
+import { blurSummary } from '../ui/spoilertext.js';
 import { showMenu } from '../ui/menu.js';
 import { pref, hidesWatched, isWatched, originalTitleMode } from '../util/prefs.js';
 import { latinTitle, cachedLatin } from '../plex/latin.js';
 import { H } from '../util/screen.js';
-import { recordChoice } from '../player/tracks.js';
+import { recordChoice, showTracks, setShowTracks, showLanguages, languageName } from '../player/tracks.js';
+import { trackSettings, cachedTrackSettings, tagName } from '../plex/tracklangs.js';
 import { onTitleChange } from '../plex/events.js';
 import { fixStills } from '../plex/stills.js';
 
@@ -119,12 +122,15 @@ export function DetailScreen(initial, { autoplay = false } = {}) {
     latinTitle(item).then(latin => { if (item === asked) show(latin); });
   }
 
+  // Hide spoilers with titles: "Episode 3" until Reveal shows the summary (and the title).
+  const subText = () => item.type === 'episode' ? episodeLabel(item) + '   ' + (revealed ? item.title : episodeTitle(item)) + (item.missing ? '   ·   Not in your library' : '') : (item.tagline || '');
+
   function renderHeader() {
     const server = srv;
     const logoPath = clearLogo(item);
     const showTitle = item.type === 'episode' ? item.grandparentTitle : item.title;
-    showLogo(logo, title, logoPath ? server.image(logoPath, 720, 240, { format: 'png' }) : '', showTitle, () => fitText(title, 70, 42));
-    setText(sub, item.type === 'episode' ? episodeLabel(item) + '   ' + item.title + (item.missing ? '   ·   Not in your library' : '') : (item.tagline || ''));
+    showLogo(logo, title, logoPath ? server.image(logoPath, 720, 240, { format: 'png' }) : '', showTitle, () => fitTitle(title, 70, 42));
+    setText(sub, subText());
     renderOriginal();
     setText(meta, metaLine(item, { score: false, edition: false }));
     renderRatings(ratingsEl, item);
@@ -155,10 +161,10 @@ export function DetailScreen(initial, { autoplay = false } = {}) {
       .concat((item.Role || []).length ? ['Starring ' + item.Role.slice(0, 3).map(r => r.tag).join(', ')] : []);
     setText(tags, genres.concat(people).join('   ·   '));
     renderAdvisory();
-    // Settings → Library → Hide spoilers: an unwatched episode's summary is
+    // Settings → Title pages → Hide spoilers: an unwatched episode's summary is
     // blurred until Show summary is pressed.
     setText(summary, item.summary || '');
-    toggleClass(summaryWrap, 'spoiler', hidden());
+    blurSummary(summaryWrap, summary, hidden());
     ambience.set(item.UltraBlurColors);
     toggleClass(el, 'episode-page', item.type === 'episode');
     const artPath = item.type === 'episode' ? (item.grandparentArt || item.art) : item.art;
@@ -363,7 +369,7 @@ export function DetailScreen(initial, { autoplay = false } = {}) {
     // ⋯: everything else (the same menu as holding OK), with audio and
     // subtitles first.
     if (!item.missing) {
-      add(icons.dots, '', moreMenu);
+      add(icons.dots, '', () => moreMenu());
       buttons[buttons.length - 1].el.classList.add('btn-icon');
     }
     buttonIndex = Math.max(0, Math.min(buttonIndex, buttons.length - 1));
@@ -399,22 +405,26 @@ export function DetailScreen(initial, { autoplay = false } = {}) {
   }
 
   // Picking a track saves it on the server, so the player (and any other
-  // Plex app) starts with it.
+  // Plex app) starts with it; for this episode only, whatever the show's
+  // choice. Back (or a pick) returns to ⋯.
   function pickStream(type) {
     const part = playablePart();
     const list = streamsOf(part, type);
     const cur = list.find(s => s.selected);
     const choose = s => () => {
       list.forEach(x => { x.selected = x === s; });
-      recordChoice(item, type === 2 ? { audio: s } : { subtitle: s }); // the next episodes start with it too
+      recordChoice(item);
       const ids = type === 2 ? { audioStreamID: s.id } : { subtitleStreamID: s ? s.id : 0 };
       srv.selectStreams(part.id, ids).then(() => srv.invalidate());
       renderHeader();
     };
     const items = list.map(s => ({ label: streamName(s), on: s === cur, run: choose(s) }));
     if (type === 3) items.unshift({ label: 'Off', on: !cur, run: choose(null) });
-    showMenu({ title: type === 2 ? 'Audio' : 'Subtitles', subtitle: item.title, items });
+    const row = type === 2 || streamsOf(part, 2).length < 2 ? 0 : 1;
+    showMenu({ title: type === 2 ? 'Audio' : 'Subtitles', subtitle: item.title, items, onClose: () => backToMore(row) });
   }
+  // After a list closes (and its pick has run): ⋯ again, on the row it came from.
+  const backToMore = row => setTimeout(() => { if (el.isConnected) moreMenu(row); }, 0);
 
   function streamItems() {
     const part = playablePart();
@@ -427,8 +437,41 @@ export function DetailScreen(initial, { autoplay = false } = {}) {
     return out;
   }
 
-  function moreMenu() {
-    itemMenu(item, { onPage: true, onChange: load, extra: streamItems() });
+  // A show's audio and subtitles for every episode (those you haven't picked
+  // tracks for yourself): its languages, else your Plex account's.
+  function showDefault(kind) {
+    const a = cachedTrackSettings();
+    if (!a) return 'Default';
+    if (kind === 'audio') return 'Default (' + tagName(a.defaultAudioLanguage) + ')';
+    const lang = tagName(a.defaultSubtitleLanguage);
+    return 'Default (' + (a.autoSelectSubtitle === 2 ? lang : a.autoSelectSubtitle === 1 ? lang + ' for other languages' : 'off') + ')';
+  }
+  function showTrackItems() {
+    if (item.type !== 'show') return [];
+    const t = showTracks(item);
+    const sub = t.subtitle === 'off' ? 'Off' : t.subtitle ? languageName(t.subtitle) : showDefault('subtitles');
+    return [
+      { icon: icons.audio, label: 'Show audio: ' + (t.audio ? languageName(t.audio) : showDefault('audio')), run: () => pickShowTrack('audio') },
+      { icon: icons.subtitles, label: 'Show subtitles: ' + sub, run: () => pickShowTrack('subtitle') },
+    ];
+  }
+  async function pickShowTrack(kind) {
+    const row = kind === 'audio' ? 0 : 1;
+    const langs = await showLanguages(item).catch(() => ({ audio: [], subtitles: [] }));
+    const t = showTracks(item);
+    const now = t[kind];
+    const list = (kind === 'audio' ? langs.audio : langs.subtitles).slice();
+    if (now && now !== 'off' && list.indexOf(now) === -1) list.push(now);
+    const set = v => () => { t[kind] = v; setShowTracks(item, t); };
+    const items = [{ label: showDefault(kind === 'audio' ? 'audio' : 'subtitles'), on: !now, run: set('') }];
+    if (kind === 'subtitle') items.push({ label: 'Off', on: now === 'off', run: set('off') });
+    list.forEach(l => items.push({ label: languageName(l), on: now === l, run: set(l) }));
+    showMenu({ title: kind === 'audio' ? 'Show audio' : 'Show subtitles', subtitle: 'Every episode, unless you pick others for one', items, onClose: () => backToMore(row) });
+  }
+
+  function moreMenu(focus = null) {
+    trackSettings().catch(() => {}); // for "Default (English)"
+    itemMenu(item, { onPage: true, onChange: load, extra: streamItems().concat(showTrackItems()), focus });
   }
 
   // Season posters, like the official app; OK opens the season's own page. A
@@ -452,7 +495,8 @@ export function DetailScreen(initial, { autoplay = false } = {}) {
   const hidden = () => !!(spoiler(item) && !revealed && item.summary);
   function revealSummary() {
     revealed = true;
-    toggleClass(summaryWrap, 'spoiler', false);
+    blurSummary(summaryWrap, summary, false);
+    setText(sub, subText()); // its title too
     zone = 'buttons';
     renderButtons(); // More may fit now
   }
@@ -533,7 +577,7 @@ export function DetailScreen(initial, { autoplay = false } = {}) {
   }
 
   function openMore() {
-    setText(moreTitle, item.type === 'episode' ? item.grandparentTitle + '  ·  ' + episodeLabel(item) + '  ' + item.title : item.title);
+    setText(moreTitle, item.type === 'episode' ? item.grandparentTitle + '  ·  ' + episodeLabel(item) + '  ' + (revealed ? item.title : episodeTitle(item)) : item.title);
     setText(moreText, item.summary || '');
     moreText.scrollTop = 0;
     more.classList.remove('hidden');
@@ -802,6 +846,13 @@ export function DetailScreen(initial, { autoplay = false } = {}) {
   async function toggleWatched() {
     const server = srv;
     const watched = isShowLike() ? item.viewedLeafCount >= item.leafCount : !!item.viewCount;
+    // A film: on the day you pick (then rated), or out of your plex.tv watch
+    // history too when unwatched (ui/watchlog.js).
+    if (item.type === 'movie') {
+      const reload = () => { server.invalidate(); load().catch(e => error('reload failed', e)); };
+      if (watched) unwatchLibrary(item, reload); else logLibraryWatched(item, reload);
+      return;
+    }
     try {
       // Every copy on your other servers too (the ones this page found).
       const known = copiesFor === item ? copies.map(c => ({ server: c.server, ratingKey: c.item.ratingKey })) : null;
@@ -850,7 +901,7 @@ export function DetailScreen(initial, { autoplay = false } = {}) {
       visible = true;
       if (item.ratingKey && (item.theme || item.grandparentTheme || shown)) playTheme(item);
       ambience.restore();
-      if (title.style.display !== 'none') fitText(title, 70, 42);
+      if (title.style.display !== 'none') fitTitle(title, 70, 42);
       // Back from the player (maybe via a season page): refresh resume
       // points and watched state.
       if (shown && router.pushCount('player') !== plays) {

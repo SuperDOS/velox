@@ -75,14 +75,15 @@ function artFor(item, kind) {
 
 function titleFor(item, kind) {
   if (item.type === 'episode' && kind !== 'episode') return item.grandparentTitle || item.title;
+  if (item.type === 'episode') return episodeTitle(item);
   return item.title;
 }
 
 function subFor(item, kind) {
   if (item.sub != null) return item.sub; // e.g. a person's role, a credit's "role · year"
   if (item.type === 'episode') {
-    return kind === 'episode' ? episodeLabel(item).replace(' · ', '') + '  ' + item.title
-      : episodeLabel(item) + '  ' + item.title;
+    return kind === 'episode' ? episodeLabel(item).replace(' · ', '') + '  ' + episodeTitle(item)
+      : episodeLabel(item) + '  ' + episodeTitle(item);
   }
   if (item.type === 'season') return item.leafCount ? item.leafCount + ' episodes' : '';
   return item.year || '';
@@ -94,10 +95,25 @@ export function airDate(iso) {
   return t ? 'Aired ' + new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
 }
 
-// An unwatched episode whose summary is hidden (Settings → Library).
+// Settings → Title pages → Hide spoilers: an episode not yet watched to
+// the end (one partway in too: the rest is still to come), its summary hidden.
+// A rewatch shows it. The player's controls go by the same rule.
 export function spoiler(item) {
-  return item.type === 'episode' && !item.viewCount && !item.viewOffset && pref('hideSpoilers');
+  return item.type === 'episode' && !item.viewCount && pref('hideSpoilers');
 }
+
+// ...and its own picture blurred too (Hide spoilers: Summaries and pictures).
+export const spoilerPicture = item => !!item && spoiler(item) && pref('spoilerPictures');
+
+// ...and its title "Episode 3" too (Hide spoilers: Summaries, pictures and titles).
+export const spoilerTitle = item => spoilerPicture(item) && pref('spoilerTitles');
+export function episodeTitle(item) {
+  if (!item) return '';
+  return spoilerTitle(item) ? 'Episode ' + (item.index || '') : item.title || '';
+}
+
+// The server blurs it (no filter on the TV's GPU), about as strongly at any size.
+export const spoilerBlur = width => ({ blur: Math.max(8, Math.round(width / 16)) });
 
 // A review card: avatar (or Rotten Tomatoes' mark for a critic), name and
 // date, stars, and the start of the text. item: { author, avatar, date,
@@ -177,7 +193,9 @@ export function fillTile(tile, item) {
   const server = serverOf(item);
   const path = artFor(item, kind);
   // The web layer is 1920x1080, so tile size is exactly the pixels we need.
-  load(tile.img, server ? server.image(path, tile.pic.w, tile.pic.h) : '');
+  // An unwatched episode's own picture (not its show's poster) blurred.
+  const blurred = !!path && path === item.thumb && spoilerPicture(item);
+  load(tile.img, server ? server.image(path, tile.pic.w, tile.pic.h, blurred ? spoilerBlur(tile.pic.w) : undefined) : '');
   setText(tile.ph, titleFor(item, kind));
   mosaic(tile, item, server);
 
@@ -235,7 +253,7 @@ export function fillTile(tile, item) {
     setText(tile.sub, item.type === 'collection' ? (item.childCount || 0) + ' items' : metaLine(item));
     setText(tile.text, spoiler(item) ? '' : item.summary || '');
   } else if (tile.cap) {
-    setText(tile.cap, kind === 'episode' ? item.title : titleFor(item, kind));
+    setText(tile.cap, kind === 'episode' ? episodeTitle(item) : titleFor(item, kind));
     setText(tile.sub, kind === 'episode' && item.missing ? episodeLabel(item) + (item.originallyAvailableAt ? '  ·  ' + airDate(item.originallyAvailableAt) : '')
       : kind === 'episode' ? episodeLabel(item) + (item.duration ? '  ·  ' + Math.round(item.duration / 60000) + 'm' : '') : subFor(item, kind));
   }

@@ -1,5 +1,6 @@
 // Playback preferences (Settings → Playback), saved on this TV.
 import * as store from './store.js';
+import { useOwnSaver } from '../platform/tizen.js';
 
 const DEFAULTS = {
   updateCheck: true,
@@ -13,12 +14,17 @@ const DEFAULTS = {
   homeShuffle: 'unwatched', // home Shuffle button: 'unwatched', 'all' or { shows: [{ key, title }] }
   quality: 'auto',       // streaming quality, see util/quality.js
   screensaver: 5,        // minutes without a key press (may be fractional); 0 = off
-  screensaverLogo: 'logo', // 'logo', 'dvd', 'backdrops', 'pipes', 'starfield', 'beziers' or 'scenes'
+  screensaverLogo: 'logo', // 'logo', 'dvd', 'backdrops', 'posters', 'wall', 'spot', 'pipes', 'starfield', 'beziers' or 'scenes'
   screensaverScene: 'random', // scenes: 'random', 'aurora', 'nebula', 'plasma' (shown as Silk), 'fireflies', 'lava', 'waves', 'pool' or 'blackhole'
   nightSky: 'auto',        // Fireflies' stars: 'auto' (the time zone's), 'far', 'north', 'tropics' or 'south' (ui/nightsky.js)
-  screensaverText: true,  // backdrops: title and clock over the pictures
+  spotLook: 'spotlight',   // Poster spotlight: 'spotlight' or 'pan' (ui/posterspot.js, ui/posterone.js)
+  wallLook: 'collage',    // Poster wall: 'collage' or 'street' (ui/posterwall.js)
+  ownScreensaver: false,  // keep the TV's own screensaver off in Velox, Velox's taking its place (platform/tizen.js)
+  screensaverText: true,  // backdrops: title and clock over the pictures; posters: the clock
   textSize: 'medium',    // overview text on Home and the detail pages: 'small', 'medium' or 'large'
   themeMusic: true,      // a show's theme tune on its pages
+  themeVolume: 35,       // theme music volume, percent of the TV's (ui/themeMusic.js THEME_VOLUMES)
+  uiSounds: 'off',       // navigation sounds: 'off', 'soft' or 'normal' (ui/sounds.js)
   startupAnimation: true, // Velox logo animation while the app starts
   autoShutdown: true,
   homeLogo: true,        // Velox logo at the left of the home top bar
@@ -45,7 +51,7 @@ const DEFAULTS = {
   gridSpacing: 'normal', // library grid gaps: 'tight', 'normal' or 'spacious'
   episodeArt: 'series',  // episodes in poster rows: 'series' poster, 'season' poster or 'thumb' (wide rows with the episode's own picture)
   showEpisodeNumber: true, // "S1 · E2" chip on episode tiles
-  preferredLanguage: 'eng', // Settings → Playback → Audio and subtitles: the language the library rules mean (player/tracks.js)
+  preferredLanguage: 'eng', // your Plex account's subtitle language (plex/tracklangs.js), for subtitles while rewinding and recap captions
   cinemaTrailers: 0,    // trailers before a movie played from the start (Plex's Cinema Trailers, with the server's pre-roll video): 0–5
   rewindSubs: true,     // player: with subtitles off, a rewind shows them until it's back where it was
   allowDelete: false,   // the admin's item menu: Delete…, files and all (nav.js)
@@ -57,12 +63,15 @@ const DEFAULTS = {
   showActivity: true,   // title pages: you and your friends who watched it or put it on their Watchlist (Plex's activity feed)
   showMissing: true,    // title pages: aired seasons and episodes the library hasn't, greyed in their places (from plex.tv)
   hideSpoilers: false,   // unwatched episodes: summaries hidden until revealed
+  spoilerPictures: false, // with hideSpoilers: their pictures blurred too (by the server's photo transcoder)
+  spoilerTitles: false,   // with spoilerPictures: their titles as "Episode 3" too
   showWatched: true,     // check badge on watched items
   showUnwatchedCount: true, // unwatched-episode count on shows and seasons
   uiSize: 100,           // interface size in percent (util/screen.js): 100 for across the room, down to 70 up close
   focusStyle: 'pop',     // how focus shows on tiles: 'slide' (border), 'spotlight' or 'magnify' (ui/focusfx.js)
   rowFocus: 'middle',    // a row's focused tile: 'left' (fixed in the first place, the row slides, as Plex) or 'middle'
   focusAnimation: true,  // off: focus and rows jump instead of sliding or fading
+  scrollTitles: true,    // a cut-off title (focused tile, menu title) scrolls round in a loop (ui/focusfx.js); off: it ends in "…"
   focusGlow: true,       // the soft glow around the focus border
   ratingLogos: 'colour', // rating source logos: 'colour' or 'mono' (one colour)
   showOscars: true,
@@ -81,6 +90,7 @@ const DEFAULTS = {
   audioChannels: 'original', // most audio channels sent to the TV: 'original', '6' (5.1) or '2' (stereo); more is converted
   osdSummary: 'off',     // the player's controls: the summary under the title: 'off', 'paused' (only while paused) or 'always'
   osdArt: 'off',         // ...and beside it the poster ('poster'), or the title's logo in place of its name ('logo')
+  streamTags: false,     // the player's controls tag what plays (4K · HEVC · Dolby Vision, EAC3 5.1), and what Plex converts
   castOnPause: false,    // ...and while paused, who's starring (▲ focuses a face, OK opens their page)
   displayMode: 'fit',    // video: 'fit' (whole picture, black bars) or 'stretch' (fills the screen)
   recapButton: true,    // YouTube recaps (plex/recap.js): Recap… in a show's menu, Recap of the season before in a season's
@@ -89,8 +99,11 @@ const DEFAULTS = {
   recapSubLanguage: '', // ...in this language (ISO 639-2); '': Velox's preferred language. English if the video hasn't it
   introDb: false,         // fill in missing intro/recap/credits markers from IntroDB (sends the show's IMDb id there)
   chapterMarkers: 'missing', // intro/credits from chapter names: 'missing' (when Plex has none), 'always' or 'off'
-  introPattern: '(?:^|\\b)(?:intro(?:duction)?|opening)(?:\\b|$)|^op(?:\\s?\\d+)?$',
-  creditsPattern: '(?:^|\\b)(?:outro|credits?|ending)(?:\\b|$)|^ed(?:\\s?\\d+)?$',
+  // Chapter names: "Opening" and "Ending" only as the whole name (not "Opening
+  // Night", "The Ending"); mid- and post-credits scenes aren't credits.
+  introPattern: '\\bintro(?:duction)?\\b|^opening(?: (?:titles?|credits?|theme|song|sequence))?$|\\bmain titles?\\b|^op(?:\\s?\\d+)?$',
+  recapPattern: '\\brecap\\b|^previously\\b|^(?:last time|the story so far)\\b',
+  creditsPattern: '^(?!.*\\b(?:mid|post)[- ]?credits?\\b)(?:.*\\b(?:credits?|outro|end titles?)\\b|(?:ending(?: (?:theme|song))?|ed(?:\\s?\\d+)?)$)',
 };
 // Focus style replaced three test-build settings (focusAnim, dimOthers, focusRing).
 if (store.get('pref:focusStyle') === undefined && store.get('pref:focusAnim') !== undefined) {
@@ -160,6 +173,12 @@ export function setPref(key, value) {
   version++;
   if (key === 'badgeStyle' || key === 'tileCorners' || key === 'castShape' || key === 'focusStyle' || key === 'focusAnimation' || key === 'focusGlow' || key === 'ratingLogos' || key === 'buttonLabels') applyBadgeStyle();
   if (key === 'textSize') applyTextSize();
+  if (key === 'ownScreensaver' || key === 'screensaver') applyOwnSaver();
+}
+
+// Velox's screensaver instead of the TV's: only while Velox's is on.
+export function applyOwnSaver() {
+  useOwnSaver(!!pref('ownScreensaver') && pref('screensaver') > 0);
 }
 
 // Tile looks set by classes on <html>: the watched-badge style and square corners.
