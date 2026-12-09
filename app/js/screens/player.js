@@ -672,12 +672,23 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
 
   // A seek, track or quality change can start a new open while one is still
   // waiting on the server or AVPlay; only the latest may touch the player.
+  // How long each step before the picture takes, logged once it plays:
+  // { at: when the last step ended, list: ['metadata 840ms', …] }.
+  let steps = null;
+  function step(name) {
+    if (!steps) return;
+    const now = Date.now();
+    steps.list.push(name + ' ' + (now - steps.at) + 'ms');
+    steps.at = now;
+  }
+
   async function open(atMs) {
     tagAt = 0; // stream tags: ask the server again
     const gen = ++openGen;
     try {
       await openStream(atMs, gen);
     } catch (e) {
+      steps = null;
       if (gen === openGen) throw e;
     }
   }
@@ -685,6 +696,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   async function openStream(atMs, gen) {
     const server = srv();
     const t0 = Date.now();
+    if (!steps) steps = { at: t0, list: [] }; // a seek or a new track: from here
     started = false;
     toggleClass(spinner, 'on', true);
     const p = partAt(atMs);
@@ -729,6 +741,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       url = hlsUrl(local);
       let decision = await server.transcodeDecision(url);
       if (!alive || gen !== openGen) return;
+      step('decision');
       // Plex's playlist always spans the whole file, the part before the
       // offset as empty segments, and AVPlay fetches those one by one before
       // it plays (blocking the page meanwhile). Copied video comes in 10 s
@@ -744,6 +757,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
           url = hlsUrl(0);
           decision = await server.transcodeDecision(url);
           if (!alive || gen !== openGen) return;
+          step('decision from 0');
         }
       }
       const mc = decision.MediaContainer || {};
@@ -755,10 +769,12 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     player.open(url, { uhd, aspect: mode === 'direct' ? displayAspect() : 0, display: pref('displayMode') });
     await player.prepare();
     if (!alive || gen !== openGen) return;
+    step('prepare');
     if (mode === 'direct' && !applyTracks()) throw new Error('subtitle is past the TV\'s track limit');
     if (seekTo > 0) {
       await player.seek(seekTo);
       if (!alive || gen !== openGen) return;
+      step('seek');
     }
     applySync();
     if (textSub) streamSubs(url); else syncSidecar();
@@ -772,6 +788,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     toggleClass(spinner, 'on', false);
     errorEl.classList.add('hidden');
     log('playing after ' + (Date.now() - t0) + 'ms (' + mode + ')');
+    if (steps) { step('rest'); log('start steps: ' + steps.list.join(' · ')); steps = null; }
     retriedHls = false; // playing again: a later failure gets its own retry
     report('playing');
     startTimeline();
@@ -944,6 +961,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   }
 
   async function start() {
+    steps = { at: Date.now(), list: [] };
     try {
       // A trailer from Plex's catalogue (a title not in the library): its
       // link as is, nothing asked of or reported to the server.
@@ -965,6 +983,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       if (!preroll && !afterTrailers && count > 0 && initial.type === 'movie' && offset === 0 && !queue.length) {
         const before = await srv().prerolls(initial.ratingKey, count).catch(e => { warn('prerolls failed', e); return []; });
         if (!alive) return;
+        step('prerolls');
         if (before.length) {
           log('player: ' + before.length + ' before the movie');
           router.replace(PlayerScreen(before[0], { offset: 0, preroll: { list: before, index: 0, feature: initial, mediaIndex } }));
@@ -973,6 +992,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       }
       const full = await srv().metadata(item.ratingKey, { markers: true, chapters: true, checkFiles: true });
       if (!alive) return;
+      step('metadata');
       item = full;
       duration = item.duration || duration;
       markers = markersFor(item);
@@ -1000,6 +1020,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       // Your audio and subtitles for the show or movie, else its library's rule.
       await applyTrackChoice(item, part).catch(e => warn('track choice failed', e));
       if (!alive) return;
+      step('tracks');
       const audios = streamsOf(part, 2);
       audioStream = audios.find(s => s.selected) || audios[0] || null;
       subStream = streamsOf(part, 3).find(s => s.selected) || null;

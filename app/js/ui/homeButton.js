@@ -1,5 +1,5 @@
-// The way back to Home from deep in the app (two pages in or more; one page
-// in, Back is the way): ▲ from the top of a page shows Home and Settings
+// The way back to Home without a Back key (not every remote has one, and
+// libraries open in place): ▲ from the top of any page but Home shows Home and Settings
 // (◀▶ between them). OK on Home goes Home; on Settings, it opens over the page, so Back comes back to it.
 // ▼ or Back returns to the page. Settings itself offers only Home.
 import { h, toggleClass } from '../util/dom.js';

@@ -1079,7 +1079,87 @@ html.no-glow .whos-user.focus .whos-pic { box-shadow: 0 0 0 6px var(--accent); }
 .pi-row { display: flex; }
 .pi-k { flex: 0 0 170px; color: var(--dim); }
 .pi-v { flex: 1; min-width: 0; color: var(--cream); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Posters screensaver: three rows of posters drifting sideways (ui/screensaver.js). */
+.saver-pw { position: absolute; left: 0; top: 0; width: var(--W); height: var(--H); overflow: hidden; background: #000; }
+.saver-pw-rows { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); }
+.saver-pw-row { height: 320px; margin-bottom: 28px; white-space: nowrap; }
+.saver-pw-row:last-child { margin-bottom: 0; }
+.saver-pw-strip { display: inline-block; will-change: transform; }
+/* One set of posters: 12 × (214 + 28) px. */
+@keyframes saver-pw { from { transform: translateX(0); } to { transform: translateX(-2904px); } }
+.saver-pw-img { display: inline-block; vertical-align: top; width: 214px; height: 320px; margin-right: 28px; border-radius: 10px; object-fit: cover; background: #151515; opacity: 0; transition: opacity 1200ms ease; }
+.saver-pw-img.on { opacity: 0.85; }
+.saver-pw::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 300px; background: linear-gradient(0deg, rgba(0, 0, 0, 0.85), transparent); }
+.saver-pw .saver-bd-clock { bottom: 60px; }
+.saver-pw.bare .saver-bd-clock, .saver-pw.bare::after { display: none; }
+/* Poster wall screensaver (ui/posterwall.js). */
+.saver-wall { position: absolute; left: 0; top: 0; width: var(--W); height: var(--H); overflow: hidden; background: #0c0b0a; }
+.pwall { position: absolute; left: 0; top: 0; width: var(--W); height: var(--H); overflow: hidden; }
+.pwall-collage { background: radial-gradient(ellipse 70% 60% at 50% 40%, #24211e, #0c0b0a 75%); }
+.pwall-bg { position: absolute; left: 0; top: 0; width: var(--W); height: var(--H); }
+.pwall-baked { position: absolute; left: 0; top: 0; width: var(--W); height: var(--H); }
+.pwall-board { position: absolute; left: 0; top: 0; }
+.pwall-place { position: absolute; left: 0; top: 0; }
+.pwall-p { position: absolute; left: 0; top: 0; right: 0; bottom: 0; animation: pwall-paste 650ms cubic-bezier(0.2, 0.7, 0.3, 1) both; }
+.pwall-img { display: block; width: 100%; height: 100%; object-fit: cover; }
+@keyframes pwall-paste { from { opacity: 0; transform: translateY(-20px) scale(1.06); } 50% { opacity: 1; } to { opacity: 1; transform: none; } }
+/* Collage: glossy prints with real shadows. */
+.pwall-collage .pwall-p { box-shadow: 0 10px 26px rgba(0, 0, 0, 0.7), 0 2px 5px rgba(0, 0, 0, 0.5); }
+.pwall-collage .pwall-p::after { content: ''; position: absolute; left: 0; top: 0; right: 0; bottom: 0;
+  background: linear-gradient(115deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0) 40%, rgba(0, 0, 0, 0.14)); }
+/* Brick wall: paper pasted flat on brick; torn edges show the white paper
+   (the picture is clipped further in than its sheet). */
+.pwall-street .pwall-p { background: #e9e3d4; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45); }
+.pwall-street .pwall-p::after { content: ''; position: absolute; left: 0; top: 0; right: 0; bottom: 0;
+  background: linear-gradient(170deg, rgba(255, 255, 255, 0.07), rgba(0, 0, 0, 0) 30%, rgba(0, 0, 0, 0.08) 60%, rgba(255, 255, 255, 0.05)); }
+.pwall-grime { position: absolute; left: 0; top: 0; width: var(--W); height: var(--H); opacity: 0.12; pointer-events: none; }
+.saver-wall::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 300px; background: linear-gradient(0deg, rgba(0, 0, 0, 0.75), transparent); z-index: 1; }
+.saver-wall .saver-bd-clock { bottom: 60px; z-index: 2; }
+.saver-wall.bare .saver-bd-clock, .saver-wall.bare::after { display: none; }
+/* Poster spotlight screensaver (ui/posterspot.js). */
+.saver-spot { position: absolute; left: 0; top: 0; width: var(--W); height: var(--H); overflow: hidden; background: #000; }
+.pspot { position: absolute; left: 0; top: 0; width: var(--W); height: var(--H); opacity: 0; transition: opacity 1200ms ease; }
+.pspot.on { opacity: 1; }
+.pspot-bg { position: absolute; left: -2%; top: -2%; width: 104%; height: 104%; object-fit: cover; opacity: 0; transition: opacity 1500ms ease; will-change: opacity, transform; }
+.pspot-bg.on { opacity: 1; }
+.pspot-bg.kb { animation: pspot-drift 30s linear both; }
+@keyframes pspot-drift { from { transform: scale(1.02); } to { transform: scale(1.1) translate(-1.5%, -1%); } }
+.pspot-shade { position: absolute; left: 0; top: 0; width: var(--W); height: var(--H);
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.45) 0%, rgba(0, 0, 0, 0.55) 35%, rgba(0, 0, 0, 0.8) 100%); }
+.pspot-stage { position: absolute; left: 0; top: 0; width: var(--W); height: var(--H); transition: transform 1500ms ease; }
+.pspot-card { position: absolute; left: 170px; top: 150px; width: 520px; height: 780px; perspective: 1600px; }
+.pspot-poster { display: block; width: 520px; height: 780px; object-fit: cover; border-radius: 10px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7), 0 4px 12px rgba(0, 0, 0, 0.5);
+  transform: rotateY(0deg); transition: transform 380ms cubic-bezier(0.3, 0, 0.2, 1); }
+.pspot-card.flip-out .pspot-poster { transform: rotateY(90deg); transition-timing-function: cubic-bezier(0.6, 0, 1, 0.6); }
+.pspot-card.flip-in .pspot-poster { transform: rotateY(-90deg); transition: none; }
+.pspot-text { position: absolute; left: 800px; top: 50%; width: 960px; transform: translateY(-50%); transition: opacity 380ms ease, transform 600ms ease; }
+.pspot-text.out { opacity: 0; transform: translateY(calc(-50% + 16px)); }
+.pspot-title { font: 700 76px/1.08 var(--display); color: var(--cream); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; padding-bottom: 0.08em; }
+.pspot-meta { margin-top: 18px; font: 500 30px var(--body); color: rgba(var(--cream-rgb), 0.75); }
+.pspot-tagline { margin-top: 30px; font: italic 500 34px/1.3 var(--body); color: var(--cream); }
+.pspot-tagline:empty { display: none; }
+.pspot-summary { margin-top: 22px; font: 400 28px/1.5 var(--body); color: rgba(var(--cream-rgb), 0.82); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.pspot-credit { margin-top: 22px; font: 500 26px var(--body); color: rgba(var(--cream-rgb), 0.6); }
+.pspot-credit:empty { display: none; }
+.pspot-mine { display: inline-block; margin-top: 34px; padding: 10px 22px; border-radius: 999px; font: 600 28px var(--body); color: var(--cream);
+  background: rgba(var(--cream-rgb), 0.12); border: 1.5px solid rgba(var(--cream-rgb), 0.22); }
+.pspot-mine:empty { display: none; }
+.saver-spot .saver-bd-clock { z-index: 2; }
+.saver-spot.bare .saver-bd-clock { display: none; }
+/* Poster spotlight's Pan look (ui/posterone.js). */
+.pone { position: absolute; left: 0; top: 0; width: var(--W); height: var(--H); overflow: hidden; opacity: 0; transition: opacity 1200ms ease; }
+.pone.on { opacity: 1; }
+/* Pan: a big picture moved and scaled by the GPU; pulled back, the title beside it. */
+.pan-bg { position: absolute; left: -2%; top: -2%; width: 104%; height: 104%; object-fit: cover; opacity: 0; transition: opacity 1500ms ease; }
+.pone-pan.wide .pan-bg { opacity: 1; }
+.pone-pan .pspot-shade { opacity: 0; transition: opacity 1500ms ease; }
+.pone-pan.wide .pspot-shade { opacity: 1; }
+.pan-img { position: absolute; left: 0; top: 0; width: 1440px; height: 2160px; transform-origin: 0 0; will-change: transform; border-radius: 0; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7); }
+.pan-text { position: absolute; left: 920px; top: 50%; width: 880px; transform: translateY(calc(-50% + 16px)); opacity: 0; transition: opacity 800ms ease, transform 800ms ease; }
+.pone-pan.wide .pan-text { opacity: 1; transform: translateY(-50%); transition-delay: 1400ms; }
 /* Backdrops with Settings → Screensaver title and clock off: just the pictures. */
+
 .saver-bd.bare .saver-bd-cap, .saver-bd.bare .saver-bd-clock, .saver-bd.bare::after { display: none; }
 
 /* Media flags on detail pages: 4K, HDR, Atmos, 5.1… */

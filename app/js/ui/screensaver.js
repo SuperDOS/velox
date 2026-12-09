@@ -14,6 +14,9 @@ import { startStarfield } from './starfield.js';
 import { startBeziers } from './beziers.js';
 import { startAurora, startNebula, startPlasma, startFireflies, startLava, startWaves, startPool } from './scenes.js';
 import { startBlackHole } from './blackhole.js';
+import { startPosterWall } from './posterwall.js';
+import { startPosterSpot } from './posterspot.js';
+import { startPan } from './posterone.js';
 
 // The full-screen styles; each returns a stop function (the WebGL ones null without WebGL).
 const GL_STYLES = { pipes: startPipes, starfield: startStarfield, beziers: startBeziers, scenes: startScenes };
@@ -117,6 +120,9 @@ function start() {
   running = true;
   screensaverRunning(true);
   if (pref('screensaverLogo') === 'backdrops') { startBackdrops(); return; }
+  if (pref('screensaverLogo') === 'posters') { startPosters(); return; }
+  if (pref('screensaverLogo') === 'wall') { startWall(); return; }
+  if (pref('screensaverLogo') === 'spot') { startSpot(); return; }
   const glStyle = GL_STYLES[pref('screensaverLogo')];
   if (glStyle) {
     moverX.style.display = 'none';
@@ -138,6 +144,9 @@ function stop() {
   el.classList.add('hidden');
   stopBounce();
   stopBackdrops();
+  stopPosters();
+  stopWall();
+  stopSpot();
   if (stopPipes) { stopPipes(); stopPipes = null; }
 }
 
@@ -146,8 +155,16 @@ function stop() {
 
 const SLIDE_MS = 12000;
 let bd = null;
-let slides = [];
-let slidesFrom = ''; // the server id the slides came from
+let slides = [];      // the titles with a backdrop
+let titles = [];      // every title loaded (Posters uses those with a poster)
+let slidesFrom = ''; // whose they are: the server and the profile (whereFrom())
+
+// Each profile gets its own server token, so Plex lists only the libraries
+// that profile can see (and a kid's rating limits apply): what's loaded for
+// one profile is never shown to the next.
+function whereFrom() {
+  return session.server ? session.server.id + '|' + ((session.user && session.user.uuid) || '') : '';
+}
 let slideIndex = 0;
 let slideTimer = 0;
 
@@ -164,18 +181,20 @@ function buildBackdrops() {
 
 async function loadSlides() {
   const server = session.server;
+  const from = whereFrom(); // before the wait: a profile switch meanwhile loads again
   const sections = (await server.sections()).filter(s => s.type === 'movie' || s.type === 'show');
   const lists = await Promise.all(sections.map(s => server.get('/library/sections/' + s.key + '/all', {
     type: s.type === 'movie' ? 1 : 2, sort: 'random', 'X-Plex-Container-Size': 30, excludeFields: 'summary',
   }).then(mc => mc.Metadata || []).catch(() => [])));
-  const list = [].concat.apply([], lists).filter(m => m.art);
+  const list = [].concat.apply([], lists);
   for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = list[i]; list[i] = list[j]; list[j] = t; }
-  slides = list;
-  slidesFrom = server.id;
+  titles = list;
+  slides = list.filter(m => m.art);
+  slidesFrom = from;
 }
 
 function showSlide() {
-  if (!running || !slides.length || !session.server || session.server.id !== slidesFrom) return;
+  if (!running || !slides.length || !session.server || whereFrom() !== slidesFrom) return;
   const it = slides[slideIndex++ % slides.length];
   const back = bd.layers[1 - bd.front];
   back.onload = () => {
@@ -203,7 +222,7 @@ async function startBackdrops() {
   el.classList.remove('hidden');
   tickClock();
   const server = session.server;
-  if (server && (!slides.length || slidesFrom !== server.id)) { try { await loadSlides(); } catch (e) { /* stays black */ } }
+  if (server && (!slides.length || slidesFrom !== whereFrom())) { try { await loadSlides(); } catch (e) { /* stays black */ } }
   if (!running) return;
   showSlide();
   clearInterval(slideTimer);
@@ -213,6 +232,148 @@ async function startBackdrops() {
 function stopBackdrops() {
   clearInterval(slideTimer);
   if (bd) { bd.style.display = 'none'; bd.layers.forEach(i => i.classList.remove('on', 'kb')); }
+}
+
+// --- Posters: a wall of the library's posters in three rows, each drifting
+// sideways (the middle one the other way), with the time. A row is its
+// posters twice over, slid one set's width and round again, so it never
+// ends; one CSS animation a row, run by the GPU.
+
+const POSTER_W = 214;
+const POSTER_H = 320;
+const POSTER_GAP = 28;
+const PER_ROW = 12;
+const ROW_SPEEDS = [34, 26, 38]; // px per second
+let pw = null;
+
+function buildPosters() {
+  pw = h('div', 'saver-pw', el);
+  pw.rows = h('div', 'saver-pw-rows', pw);
+  pw.clock = h('div', 'saver-bd-clock', pw);
+}
+
+function fillPosters() {
+  const server = session.server;
+  const list = titles.filter(m => m.thumb);
+  pw.rows.textContent = '';
+  if (!list.length) return;
+  const span = PER_ROW * (POSTER_W + POSTER_GAP);
+  for (let r = 0; r < 3; r++) {
+    const row = h('div', 'saver-pw-row', pw.rows);
+    const strip = h('div', 'saver-pw-strip', row);
+    // Different titles in each row while there are enough of them.
+    const own = [];
+    for (let i = 0; i < PER_ROW; i++) own.push(list[(r * PER_ROW + i) % list.length]);
+    own.concat(own).forEach(m => {
+      const img = h('img', 'saver-pw-img', strip);
+      img.alt = '';
+      img.onload = () => img.classList.add('on');
+      img.src = server.image(m.thumb, POSTER_W, POSTER_H);
+    });
+    const secs = span / ROW_SPEEDS[r];
+    strip.style.animation = 'saver-pw ' + secs + 's linear ' + (-Math.random() * secs) + 's infinite' + (r === 1 ? ' reverse' : '');
+  }
+}
+
+let posterTimer = 0;
+
+async function startPosters() {
+  if (!pw) buildPosters();
+  moverX.style.display = 'none';
+  pw.style.display = '';
+  pw.classList.toggle('bare', !pref('screensaverText'));
+  el.classList.remove('hidden');
+  const tick = () => setClock(pw.clock);
+  tick();
+  const server = session.server;
+  if (server && (!titles.length || slidesFrom !== whereFrom())) { try { await loadSlides(); } catch (e) { /* stays black */ } }
+  if (!running || pref('screensaverLogo') !== 'posters') return;
+  if (!pw.rows.firstChild || pw.from !== slidesFrom) { fillPosters(); pw.from = slidesFrom; }
+  clearInterval(posterTimer);
+  posterTimer = setInterval(tick, 10000);
+}
+
+function stopPosters() {
+  clearInterval(posterTimer);
+  if (pw) pw.style.display = 'none';
+}
+
+// The time, a few pixels off each time it changes (once a minute), so its
+// strokes don't sit on the same pixels for hours (OLED).
+function setClock(clock) {
+  const t = clockMode() === 'off' ? '' : timeOfDay(new Date());
+  if (t === clock.textContent) return;
+  clock.textContent = t;
+  clock.style.transform = 'translate(' + Math.round(Math.random() * 8 - 4) + 'px, ' + Math.round(Math.random() * 6 - 3) + 'px)';
+}
+
+// --- Poster wall (ui/posterwall.js), with the time.
+
+let wall = null;
+let stopPosterWall = null;
+let wallClock = 0;
+
+async function startWall() {
+  if (!wall) {
+    wall = h('div', 'saver-wall', el);
+    wall.clock = h('div', 'saver-bd-clock', wall);
+  }
+  moverX.style.display = 'none';
+  wall.style.display = '';
+  wall.classList.toggle('bare', !pref('screensaverText'));
+  el.classList.remove('hidden');
+  setClock(wall.clock);
+  const server = session.server;
+  if (server && (!titles.length || slidesFrom !== whereFrom())) { try { await loadSlides(); } catch (e) { /* a bare wall */ } }
+  if (!running || pref('screensaverLogo') !== 'wall' || stopPosterWall) return;
+  const list = titles.filter(m => m.thumb);
+  if (list.length) {
+    stopPosterWall = startPosterWall(wall, list, (thumb, w, ht) => server.image(thumb, w, ht), pref('wallLook'));
+    wall.appendChild(wall.clock); // over the posters
+  }
+  clearInterval(wallClock);
+  wallClock = setInterval(() => setClock(wall.clock), 10000);
+}
+
+function stopWall() {
+  clearInterval(wallClock);
+  if (stopPosterWall) { stopPosterWall(); stopPosterWall = null; }
+  if (wall) wall.style.display = 'none';
+}
+
+// --- Poster spotlight (ui/posterspot.js), with the time.
+
+let spot = null;
+let stopPosterSpot = null;
+let spotClock = 0;
+
+async function startSpot() {
+  if (!spot) {
+    spot = h('div', 'saver-spot', el);
+    spot.clock = h('div', 'saver-bd-clock', spot);
+  }
+  moverX.style.display = 'none';
+  spot.style.display = '';
+  spot.classList.toggle('bare', !pref('screensaverText'));
+  el.classList.remove('hidden');
+  setClock(spot.clock);
+  const server = session.server;
+  if (server && (!titles.length || slidesFrom !== whereFrom())) { try { await loadSlides(); } catch (e) { /* stays dark */ } }
+  if (!running || pref('screensaverLogo') !== 'spot' || stopPosterSpot) return;
+  const list = titles.filter(m => m.thumb && m.art);
+  if (list.length) {
+    const look = pref('spotLook') === 'pan' ? startPan : startPosterSpot;
+    stopPosterSpot = look(spot, list, server);
+    spot.appendChild(spot.clock); // over it
+  }
+  clearInterval(spotClock);
+  spotClock = setInterval(() => setClock(spot.clock), 10000);
+}
+
+function stopSpot() {
+  clearInterval(spotClock);
+  if (stopPosterSpot) { stopPosterSpot(); stopPosterSpot = null; }
+  if (spot) spot.style.display = 'none';
 }
 
 function idle() {
@@ -237,6 +398,11 @@ export function initScreensaver() {
     if (watching()) { lastActivity = Date.now(); return; }
     if (Date.now() - lastActivity >= minutes * 60000) start();
   }, 5000);
+}
+
+// Showing now (a key press only wakes it).
+export function saverUp() {
+  return running;
 }
 
 // When the remote was last used (the player's "Still watching?" check).

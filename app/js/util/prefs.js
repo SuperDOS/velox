@@ -1,5 +1,6 @@
 // Playback preferences (Settings → Playback), saved on this TV.
 import * as store from './store.js';
+import { useOwnSaver } from '../platform/tizen.js';
 
 const DEFAULTS = {
   updateCheck: true,
@@ -13,12 +14,17 @@ const DEFAULTS = {
   homeShuffle: 'unwatched', // home Shuffle button: 'unwatched', 'all' or { shows: [{ key, title }] }
   quality: 'auto',       // streaming quality, see util/quality.js
   screensaver: 5,        // minutes without a key press (may be fractional); 0 = off
-  screensaverLogo: 'logo', // 'logo', 'dvd', 'backdrops', 'pipes', 'starfield', 'beziers' or 'scenes'
+  screensaverLogo: 'logo', // 'logo', 'dvd', 'backdrops', 'posters', 'wall', 'spot', 'pipes', 'starfield', 'beziers' or 'scenes'
   screensaverScene: 'random', // scenes: 'random', 'aurora', 'nebula', 'plasma' (shown as Silk), 'fireflies', 'lava', 'waves', 'pool' or 'blackhole'
   nightSky: 'auto',        // Fireflies' stars: 'auto' (the time zone's), 'far', 'north', 'tropics' or 'south' (ui/nightsky.js)
-  screensaverText: true,  // backdrops: title and clock over the pictures
+  spotLook: 'spotlight',   // Poster spotlight: 'spotlight' or 'pan' (ui/posterspot.js, ui/posterone.js)
+  wallLook: 'collage',    // Poster wall: 'collage' or 'street' (ui/posterwall.js)
+  ownScreensaver: false,  // keep the TV's own screensaver off in Velox, Velox's taking its place (platform/tizen.js)
+  screensaverText: true,  // backdrops: title and clock over the pictures; posters: the clock
   textSize: 'medium',    // overview text on Home and the detail pages: 'small', 'medium' or 'large'
   themeMusic: true,      // a show's theme tune on its pages
+  themeVolume: 35,       // theme music volume, percent of the TV's (ui/themeMusic.js THEME_VOLUMES)
+  uiSounds: 'off',       // navigation sounds: 'off', 'soft' or 'normal' (ui/sounds.js)
   startupAnimation: true, // Velox logo animation while the app starts
   homeLogo: true,        // Velox logo at the left of the home top bar
   stillWatching: 2,      // hours of autoplay with no key press before asking "Still watching?"; 0 = never
@@ -166,6 +172,12 @@ export function setPref(key, value) {
   version++;
   if (key === 'badgeStyle' || key === 'tileCorners' || key === 'castShape' || key === 'focusStyle' || key === 'focusAnimation' || key === 'focusGlow' || key === 'ratingLogos' || key === 'buttonLabels') applyBadgeStyle();
   if (key === 'textSize') applyTextSize();
+  if (key === 'ownScreensaver' || key === 'screensaver') applyOwnSaver();
+}
+
+// Velox's screensaver instead of the TV's: only while Velox's is on.
+export function applyOwnSaver() {
+  useOwnSaver(!!pref('ownScreensaver') && pref('screensaver') > 0);
 }
 
 // Tile looks set by classes on <html>: the watched-badge style and square corners.

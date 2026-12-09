@@ -20,6 +20,8 @@ import { accentName, nextAccent, accents, setAccent, accentIndex, THEMES, ROLES,
 import { useAmbience } from '../ui/backdrop.js';
 import { republishPreview, previewChoices, PREVIEW_MAX } from '../platform/preview.js';
 import { showMenu, showPrompt } from '../ui/menu.js';
+import { SOUND_LEVELS, previewSound } from '../ui/sounds.js';
+import { THEME_VOLUMES, themeVolumeChanged } from '../ui/themeMusic.js';
 import { UI_SIZES } from '../util/screen.js';
 import { showScreensaver } from '../ui/screensaver.js';
 import { FOCUS_STYLES } from '../ui/focusfx.js';
@@ -38,7 +40,9 @@ import { SKY_BANDS, zoneBand } from '../ui/nightsky.js';
 const SKIPS = { button: 'Show a button', auto: 'Skip automatically', off: 'Off' };
 const DISPLAYS = { fit: 'Fit (whole picture)', stretch: 'Stretch (fill the screen)' };
 const CHAPTER_MARKERS = { missing: 'When Plex has none', always: 'Always', off: 'Off' };
-const SAVER_STYLES = { logo: 'Velox logo', dvd: 'DVD logo', backdrops: 'Backdrops', pipes: '3D Pipes', starfield: 'Starfield', beziers: 'Bezier curves', scenes: 'Ambient scenes' };
+const SPOT_LOOKS = { spotlight: 'Spotlight', pan: 'Pan' };
+const WALL_LOOKS = { collage: 'Clean wall', street: 'Brick wall' };
+const SAVER_STYLES = { logo: 'Velox logo', dvd: 'DVD logo', backdrops: 'Backdrops', posters: 'Poster rows', wall: 'Poster wall', spot: 'Poster spotlight', pipes: '3D Pipes', starfield: 'Starfield', beziers: 'Bezier curves', scenes: 'Ambient scenes' };
 // A setting with more values than this: OK opens a list of them to pick from.
 const LIST_FROM = 5;
 // Night sky: Auto names the band the time zone gives.
@@ -239,8 +243,10 @@ export function SettingsScreen() {
         run: () => { setPref('castShape', pref('castShape') === 'rounded' ? 'round' : 'rounded'); build(); } }, 'The shape of cast and crew photos.'),
       tip(toggleRow('Activity from you and friends', 'showActivity'), 'Who of you and your Plex friends watched a title or put it on their Watchlist.'),
       tip(toggleRow('Theme music', 'themeMusic'), 'A show\'s theme tune plays quietly on its pages.'),
+      ...(pref('themeMusic') ? [tip({ label: 'Theme music volume', value: THEME_VOLUMES[pref('themeVolume')] || '35%', run: () => moveThemeVolume(1), adjust: moveThemeVolume },
+        'How loud theme tunes play, as a share of the TV\'s volume. ◀▶ changes it.')] : []),
     ] },
-    { name: 'Look', icon: icons.palette, blurb: 'Colours, size and text, focus, posters and badges.', rows: () => themeRows().concat([
+    { name: 'Look', icon: icons.palette, blurb: 'Colours, size and text, focus, posters and badges, sounds.', rows: () => themeRows().concat([
       { heading: 'Size and text' },
       // Takes a restart to lay everything out again; OK applies the choice.
       tip({ label: 'Interface size', value: UI_SIZES[pendingSize] + (pendingSize !== Number(pref('uiSize')) ? '  ·  OK restarts the app' : ''),
@@ -265,13 +271,20 @@ export function SettingsScreen() {
         run: () => { setPref('badgeStyle', pref('badgeStyle') === 'box' ? 'pill' : 'box'); build(); } }, 'The look of counts and episode numbers on posters.'),
       tip(cycleRow('Episode artwork', 'episodeArt', EPISODE_ART), 'What an episode shows in rows: its show\'s or season\'s poster, or its own picture (wide rows).'),
       tip(toggleRow('Episode numbers', 'showEpisodeNumber'), 'S1 · E3 on episode posters.'),
+      { heading: 'Sounds' },
+      tip({ label: 'Navigation sounds', value: SOUND_LEVELS[pref('uiSounds')] || 'Off', run: () => moveSound('uiSounds', SOUND_LEVELS, 1), adjust: dir => moveSound('uiSounds', SOUND_LEVELS, dir) },
+        'A soft tick as you move, and a sound for OK and Back. Not while a video plays.'),
       { heading: 'Starting up' },
       tip(toggleRow('Startup animation', 'startupAnimation'), 'The Velox animation when the app opens.'),
     ]) },
     { name: 'Screensaver', icon: icons.saverTv, blurb: 'Velox\'s own screensaver.', single: true, rows: () => [
       tip(screensaverRow(), 'How long Velox waits without a key press before its screensaver.'),
+      ...(pref('screensaver') ? [tip(toggleRow('Instead of the TV\'s', 'ownScreensaver'), 'Keep the TV\'s own screensaver from coming up over Velox, so Velox\'s always comes instead. Its pictures keep moving, which protects an OLED screen the same way.')] : []),
       tip({ label: 'Style', value: SAVER_STYLES[pref('screensaverLogo')] || 'Velox logo', run: () => pickFrom('Style', 'screensaverLogo', SAVER_STYLES), adjust: moveSaverStyle }, 'What the screensaver shows.'),
       ...(pref('screensaverLogo') === 'backdrops' ? [tip(toggleRow('Title and clock', 'screensaverText'), 'The title and the time over the backdrops.')] : []),
+      ...(pref('screensaverLogo') === 'spot' ? [tip(cycleRow('Look', 'spotLook', SPOT_LOOKS), 'Spotlight: the poster beside its story and your history with it. Pan: close up across the poster, then the whole of it beside its title.')] : []),
+      ...(pref('screensaverLogo') === 'wall' ? [tip(cycleRow('Wall', 'wallLook', WALL_LOOKS), 'Clean wall: a dense, crooked wall of posters with shadows. Brick wall: fly-posted on old brick, torn and fading.')] : []),
+      ...(/^(posters|wall|spot)$/.test(pref('screensaverLogo')) ? [tip(toggleRow('Clock', 'screensaverText'), 'The time under the posters.')] : []),
       ...(pref('screensaverLogo') === 'scenes' ? [{ label: 'Scene', value: SAVER_SCENES[pref('screensaverScene')] || 'Random', run: () => pickFrom('Scene', 'screensaverScene', SAVER_SCENES), adjust: moveSaverScene }] : []),
       ...(pref('screensaverLogo') === 'scenes' && /^(random|fireflies)$/.test(pref('screensaverScene'))
         ? [tip(cycleRow('Night sky', 'nightSky', nightSkies()), 'The stars over the Fireflies meadow, as they are tonight where you are: by the TV\'s time zone, or a part of the world.')] : []),
@@ -559,6 +572,18 @@ export function SettingsScreen() {
     showMenu({ title, items: Object.keys(map).map(k => ({ label: map[k], on: k === now,
       run: () => { setPref(key, k); build(); } })) });
   }
+  // Navigation sounds: a change plays OK's sound at the new level.
+  const moveSound = (key, map, dir) => {
+    cycle(key, map, dir);
+    if (pref('uiSounds') !== 'off') setTimeout(() => previewSound('select'), 150);
+  };
+  const moveThemeVolume = dir => {
+    const k = Object.keys(THEME_VOLUMES).map(Number);
+    const i = Math.max(0, k.indexOf(Number(pref('themeVolume'))));
+    setPref('themeVolume', k[Math.max(0, Math.min(k.length - 1, i + dir))]);
+    themeVolumeChanged();
+    build();
+  };
   const moveSaverScene = dir => cycle('screensaverScene', SAVER_SCENES, dir);
   const moveSaverStyle = dir => cycle('screensaverLogo', SAVER_STYLES, dir);
 
