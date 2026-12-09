@@ -1281,6 +1281,12 @@ html.focus-pop .row.active .tile.mag2 .tile-cap, html.focus-pop .row.active .til
 html.focus-pop .row.active .tile.mag0 .tile-frame, html.focus-pop .grid:not(.grid-list) .tile.mag0 .tile-frame { box-shadow: 0 0 0 3px var(--accent); }
 html.focus-pop .row-person.active .tile.mag0 .tile-frame { box-shadow: 0 0 0 3px var(--accent); }
 html.focus-pop .season:not(.in-grid) .grid .tile.mag0 .tile-frame, html.focus-pop .library.in-tools .grid .tile.mag0 .tile-frame { box-shadow: none; }
+/* The focused frame's own background in the border's colour: its soft edge
+   lets the background through, which was a thin dark line between the
+   border and a light poster. */
+html.focus-pop .row.active .tile.mag0 .tile-frame, html.focus-pop .grid:not(.grid-list) .tile.mag0 .tile-frame,
+html.focus-pop .row-person.active .tile.mag0 .tile-frame { background: var(--accent); }
+html.focus-pop .season:not(.in-grid) .grid .tile.mag0 .tile-frame, html.focus-pop .library.in-tools .grid .tile.mag0 .tile-frame { background: var(--raised); }
 
 /* Settings → Appearance → Focus animation off: every style jumps (after the rules above, to win). */
 html.no-anim .tile-list, html.no-anim .tile-list::before,

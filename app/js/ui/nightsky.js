@@ -75,7 +75,8 @@ const FOCAL = 0.6;   // in screen heights
 const HORIZON = 0.2; // of the height, from the bottom
 
 // prelude: GLSL with skyTop(x), the height (0..1) of the land at x (0..16/9),
-// and moonAt, the moon's centre; uTime comes with it.
+// moonAt, the moon's centre, and moonUp, 1.0 if it's in the sky (the stars
+// behind it hidden); uTime comes with it.
 function vertexShader(prelude) {
   return prelude
     + 'attribute vec4 aStar; uniform float uLat, uLst, uFace, uTilt;'
@@ -88,7 +89,7 @@ function vertexShader(prelude) {
     + '  float z = dot(v, fwd);'
     + '  vec2 s = ' + FOCAL.toFixed(3) + ' * vec2(dot(v, right), dot(v, up)) / max(z, 0.001);'
     + '  float x = s.x + 0.8889, y = s.y + 0.5;'
-    + '  bool hidden = z <= 0.05 || v.z < 0.0 || abs(s.x) > 0.9 || y > 1.01 || y < skyTop(x) + 0.006 || length(vec2(x, y) - moonAt) < 0.05;'
+    + '  bool hidden = z <= 0.05 || v.z < 0.0 || abs(s.x) > 0.9 || y > 1.01 || y < skyTop(x) + 0.006 || (moonUp > 0.5 && length(vec2(x, y) - moonAt) < 0.05);'
     + '  gl_Position = hidden ? vec4(2.0, 2.0, 2.0, 1.0) : vec4(s.x / 0.8889, s.y * 2.0, 0.0, 1.0);'
     + '  float low = 1.0 - clamp(v.z / 0.5, 0.0, 1.0);' // 1 at the horizon, 0 from 30° up
     + '  float seed = fract(aStar.x * 13.7 + aStar.y * 7.3);'
