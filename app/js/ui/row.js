@@ -78,7 +78,9 @@ export class Row {
     } else {
       this.index = Math.min(this.index, Math.max(0, this.count() - 1));
     }
-    for (const t of this.pool) { t.index = -1; t.item = undefined; }
+    // Refilled (gen), keeping what each tile showed: the same title at a new
+    // picture address swaps its picture in place (ui/tile.js fillTile).
+    for (const t of this.pool) { t.index = -1; t.gen = -1; }
     this.render();
   }
 

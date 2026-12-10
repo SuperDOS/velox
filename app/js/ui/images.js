@@ -28,7 +28,42 @@ function picIn(img, on) {
   if (frame && frame.classList) frame.classList.toggle('pic-in', on);
 }
 
+// The same title's picture at a new address (keep): the new one fades in on
+// top while the old stays solid under it, then takes its place. The same
+// picture at a new address (Plex changes both a title's addresses when
+// either changes) so shows nothing; a new poster fades over the old.
+const CROSS_MS = 600;
+function crossfade(img, url) {
+  const parent = img.parentNode;
+  if (!parent) { attach(img, url, true); return; }
+  dropCross(img);
+  const ov = document.createElement('img');
+  ov.alt = '';
+  ov.className = img.className.replace(/\b(in|now)\b/g, ' ').trim();
+  ov.src = url;
+  ov.style.transition = 'opacity ' + CROSS_MS + 'ms ease'; // as Home's background (app.css .hero-img)
+  // Over the picture and its placeholder (.tile-img.in + .tile-ph), under badges.
+  const ph = img.nextSibling && img.nextSibling.classList && img.nextSibling.classList.contains('tile-ph') ? img.nextSibling : img;
+  parent.insertBefore(ov, ph.nextSibling);
+  img._cross = ov;
+  requestAnimationFrame(() => requestAnimationFrame(() => ov.classList.add('in'))); // from opacity 0
+  setTimeout(() => {
+    if (img._cross !== ov) return;
+    img.src = url;
+    img.classList.add('in', 'now');
+    setTimeout(() => { if (img._cross === ov) dropCross(img); }, 100);
+  }, CROSS_MS + 40);
+}
+
+function dropCross(img) {
+  if (img._cross) {
+    if (img._cross.parentNode) img._cross.parentNode.removeChild(img._cross);
+    img._cross = null;
+  }
+}
+
 function attach(img, url, instant) {
+  if (instant === 'cross') { crossfade(img, url); return; }
   img.src = url;
   if (instant) {
     img.classList.add('in', 'now');
@@ -52,7 +87,7 @@ function pump() {
       active--;
       if (ok) {
         remember(job.url);
-        if (job.img._want === job.url) attach(job.img, job.url, !!job.keep);
+        if (job.img._want === job.url) attach(job.img, job.url, job.keep ? 'cross' : false);
       } else if ((job.tries || 0) < RETRIES) {
         // A poster that failed (the server busy making it) is tried again
         // rather than staying blank, as long as it's still wanted.
@@ -70,12 +105,12 @@ function pump() {
 }
 
 // Point an <img> at a URL. Empty url clears it. keep: the same title's
-// picture at a new address (Plex changes a title's poster and background
-// addresses together when either changes): the old one stays up until the
-// new one is ready, then it swaps in without a fade.
+// picture at a new address: the old one stays up until the new one is
+// ready, which then fades in over it (crossfade).
 export function load(img, url, keep) {
   if (img._want === url) return;
   img._want = url;
+  if (img._cross) dropCross(img);
   keep = !!keep && !!url && img.classList.contains('in');
   if (!keep) picIn(img, false);
   if (!url) {
@@ -84,7 +119,7 @@ export function load(img, url, keep) {
     return;
   }
   if (loaded.has(url)) {
-    attach(img, url, true);
+    attach(img, url, keep ? 'cross' : true);
     return;
   }
   if (!keep) img.classList.remove('in');
