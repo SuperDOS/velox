@@ -825,6 +825,15 @@ export function itemMenu(item, { continueWatching = false, onPage = false, onCha
     state.push({ icon: icons.film, label: 'Change poster…', run: () => router.push(ArtworkScreen(item, 'poster', { onDone: changed })) });
     if (item.type !== 'season') state.push({ icon: icons.film, label: 'Change background…', run: () => router.push(ArtworkScreen(item, 'background', { onDone: changed })) });
   }
+  // An episode: its show's and season's pictures, met mostly through episodes
+  // (Continue Watching). Seasons have the show's background.
+  if (item.type === 'episode' && admin && item.grandparentRatingKey) {
+    const show = { ratingKey: item.grandparentRatingKey, type: 'show', title: item.grandparentTitle };
+    const season = { ratingKey: item.parentRatingKey, type: 'season', title: item.parentTitle || 'Season ' + item.parentIndex, parentTitle: item.grandparentTitle };
+    state.push({ icon: icons.film, label: 'Change show poster…', run: () => router.push(ArtworkScreen(show, 'poster', { onDone: changed })) });
+    if (item.parentRatingKey) state.push({ icon: icons.film, label: 'Change season poster…', run: () => router.push(ArtworkScreen(season, 'poster', { onDone: changed })) });
+    state.push({ icon: icons.film, label: 'Change show background…', run: () => router.push(ArtworkScreen(show, 'background', { onDone: changed })) });
+  }
   // Skipping for this show on this TV: its intro, credits and recaps, over Settings.
   if ((item.type === 'show' || item.type === 'season' || item.type === 'episode') && showKey(item)) {
     state.push({ icon: icons.forward, label: 'Skipping…', run: () => showSkipMenu(item) });

@@ -451,6 +451,11 @@ export function HomeScreen() {
         publishPreview(server, plain.map(hb => Object.assign({}, hb, { Metadata: hb.Metadata.filter(m => serverOf(m) === server && !m.missing) })).filter(hb => hb.Metadata.length));
         store.set('homeCache', { server: server.id, sections, hubs: plain.map(slimHub) });
       };
+      // Episodes and seasons carry their show's and season's pictures at the
+      // addresses those had when Plex last touched the episode: a new
+      // background or poster showed the old one (the server keeps each
+      // address's picture). Their current addresses, in one request.
+      await freshShowArt(server, hubs.concat(shelfHubs, early, late));
       // Theirs not here yet: the last ones meanwhile, so Home keeps its rows
       // (rows that came and went made it rebuild twice, jumping focus).
       if (mine !== loads) return;
@@ -460,6 +465,30 @@ export function HomeScreen() {
       error('home load failed', e);
       if (!rows.length) setText(empty, 'Couldn\'t load from ' + server.name + '. Press OK to retry.');
     }
+  }
+
+  async function freshShowArt(server, list) {
+    const ids = new Set();
+    const items = [];
+    list.forEach(hb => (hb.Metadata || []).forEach(m => {
+      // An episode's show and season (Settings → Library → Episode artwork: Season), a season's show.
+      const keys = m.type === 'episode' ? [m.grandparentRatingKey, m.parentRatingKey] : m.type === 'season' ? [m.parentRatingKey] : [];
+      if (!keys[0] || serverOf(m) !== server) return;
+      keys.forEach(k => { if (k) ids.add(String(k)); });
+      items.push(m);
+    }));
+    if (!ids.size) return;
+    const res = await Promise.race([
+      server.get('/library/metadata/' + [...ids].join(',')).catch(() => null),
+      new Promise(r => setTimeout(() => r(null), 1500)),
+    ]);
+    const now = new Map(((res && res.Metadata) || []).map(sh => [String(sh.ratingKey), sh]));
+    const old = /^\/library\/metadata\/(\d+)\/(art|thumb)\/\d+$/;
+    items.forEach(m => ['art', 'thumb', 'grandparentArt', 'grandparentThumb', 'parentArt', 'parentThumb'].forEach(k => {
+      const hit = old.exec(m[k] || '');
+      const sh = hit && now.get(hit[1]);
+      if (sh && sh[hit[2]]) m[k] = sh[hit[2]];
+    }));
   }
 
   // The Home-row shelves' items, as hubs.
