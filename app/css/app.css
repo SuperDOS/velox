@@ -117,7 +117,7 @@ html.playing .ambience { display: none; }
 .amb-layer { opacity: 0; transition: opacity 700ms ease; }
 .amb-layer.on { opacity: 1; }
 
-.hero-art { position: absolute; overflow: hidden; }
+.hero-art { position: absolute; overflow: hidden; z-index: 0; } /* its own stack: the pictures' z-index stays inside */
 .hero-img {
   position: absolute; top: 0; left: 0; width: 100%; height: 100%;
   object-fit: cover; opacity: 0;
@@ -133,7 +133,7 @@ html.playing .ambience { display: none; }
 /* Hidden, loading: only under where the picture is solid (its mask fades it left of 42% and below 55%). */
 .hero-trailer-clip.loading { left: calc(var(--W) - 1344px + 600px); top: 40px; width: 700px; height: 380px; }
 .hero-art.trailer-on .hero-img { transition: opacity 900ms ease; opacity: 0; }
-.hero-fade { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+.hero-fade { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 2; } /* over the pictures, which stack 0/1 (ui/backdrop.js) */
 
 .home-art {
   left: calc(var(--W) - 1344px); top: 0; width: 1344px; height: 756px;
@@ -144,7 +144,7 @@ html.painted-edges .home-art { -webkit-mask-image: none; } /* see ui/backdrop.js
 /* Tizen 6 redraws a soft shadow round every letter each time the summary
    changes: at 14 px that halved Home's frame rate there. */
 html.painted-edges .hero-summary, html.painted-edges .detail-summary { text-shadow: 0 2px 6px rgba(0, 0, 0, 0.7); }
-.hero-edges { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.hero-edges { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: 2; }
 .home-art .hero-fade { background: linear-gradient(180deg, rgba(var(--bg-rgb), 0.55) 0%, transparent 22%), linear-gradient(90deg, rgba(var(--bg-rgb), 0.78) 0%, rgba(var(--bg-rgb), 0.5) 38%, transparent 72%), linear-gradient(0deg, rgba(var(--bg-rgb), 0.5) 0%, transparent 45%); }
 
 .detail-art {
@@ -1286,9 +1286,9 @@ html.focus-pop .season:not(.in-grid) .grid .tile.mag0 .tile-frame, html.focus-po
 /* The focused frame's own background in the border's colour: its soft edge
    lets the background through, which was a thin dark line between the
    border and a light poster. */
-html.focus-pop .row.active .tile.mag0 .tile-frame, html.focus-pop .grid:not(.grid-list) .tile.mag0 .tile-frame,
-html.focus-pop .row-person.active .tile.mag0 .tile-frame { background: var(--accent); }
-html.focus-pop .season:not(.in-grid) .grid .tile.mag0 .tile-frame, html.focus-pop .library.in-tools .grid .tile.mag0 .tile-frame { background: var(--raised); }
+html.focus-pop .row.active .tile.mag0 .tile-frame.pic-in, html.focus-pop .grid:not(.grid-list) .tile.mag0 .tile-frame.pic-in,
+html.focus-pop .row-person.active .tile.mag0 .tile-frame.pic-in { background: var(--accent); } /* .pic-in: ui/images.js */
+html.focus-pop .season:not(.in-grid) .grid .tile.mag0 .tile-frame.pic-in, html.focus-pop .library.in-tools .grid .tile.mag0 .tile-frame.pic-in { background: var(--raised); }
 
 /* Settings → Appearance → Focus animation off: every style jumps (after the rules above, to win). */
 html.no-anim .tile-list, html.no-anim .tile-list::before,

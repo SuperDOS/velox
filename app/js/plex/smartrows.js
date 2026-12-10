@@ -30,6 +30,32 @@ export function smartRows(server, sections, onReady) {
   return mine ? mine.hubs : [];
 }
 
+// Titles changed on the server (new poster or background, edited details):
+// their entries in the kept rows get the fresh fields, or Home shows the
+// old pictures until the rows are rebuilt (four hours). Resolves true if
+// any were in them.
+const FRESH = ['title', 'thumb', 'art', 'summary', 'year', 'originallyAvailableAt', 'contentRating', 'audienceRating',
+  'rating', 'ratingImage', 'audienceRatingImage', 'UltraBlurColors', 'Image', 'editionTitle'];
+export async function refreshSmartTitles(server, ids) {
+  const cached = store.get('smartRows', null);
+  if (!ours(cached, server)) return false;
+  const want = new Set([...ids].map(String));
+  const hits = [];
+  cached.hubs.forEach(hb => hb.Metadata.forEach(m => { if (want.has(String(m.ratingKey))) hits.push(m); }));
+  if (!hits.length) return false;
+  const fresh = new Map();
+  await Promise.all([...new Set(hits.map(m => String(m.ratingKey)))].map(id =>
+    server.metadata(id).then(f => { if (f) fresh.set(id, f); }, () => {})));
+  const now = store.get('smartRows', null); // rebuilt meanwhile: leave the new one
+  if (!now || now.at !== cached.at) return true;
+  hits.forEach(m => {
+    const f = fresh.get(String(m.ratingKey));
+    if (f) FRESH.forEach(k => { if (f[k] !== undefined) m[k] = f[k]; });
+  });
+  store.set('smartRows', cached);
+  return true;
+}
+
 // Every row this server could have, for Settings → Home → Rows.
 export function smartRowList(server) {
   const cached = store.get('smartRows', null);

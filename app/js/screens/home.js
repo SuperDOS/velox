@@ -19,7 +19,7 @@ import { pref, shuffleShows, prefsVersion } from '../util/prefs.js';
 import * as icons from '../ui/icons.js';
 import { openItem, playItem, selectEpisode, openLibrary, openSearch, openSettings, openWatchlist, openExplore, openInsights, openHub, homeShuffle, itemMenu, removedFromContinueWatching, openShelf, openPlaylists, openAllCollections, openMergedLibrary } from '../nav.js';
 import { shelves, barShelves, arrangeHubs, withShelfRows, shelvesVersion, slimHub } from '../util/shelves.js';
-import { smartRows, EARLY } from '../plex/smartrows.js';
+import { smartRows, EARLY, refreshSmartTitles } from '../plex/smartrows.js';
 import { airingRows } from '../plex/airing.js';
 import { homeRow as seerrRow, onRowChange as onSeerrRow, ROW_ID as SEERR_ROW } from '../plex/seerr.js';
 import { arrangeNav, topBarVersion } from '../util/topbar.js';
@@ -355,7 +355,7 @@ export function HomeScreen() {
           else openItem(item);
         };
         const kind = kindFor(hb);
-        const menu = item => itemMenu(item, { continueWatching: resumable, onChange: load });
+        const menu = item => itemMenu(item, { continueWatching: resumable, onChange: reloadFor(item) });
         // Plex says there's more than the row holds: a View all tile at the end.
         const more = hb.more && hb.key
           ? { onSelect: () => openHub({ title: hb.title, key: hb.key, $srv: hb.$srv }, { select, menu, play: item => playItem(item) }) }
@@ -395,6 +395,11 @@ export function HomeScreen() {
   }
 
   let loads = 0; // the latest load(): an older one finishing late draws nothing
+  // After the item menu changed item: its entry in Velox's kept rows too.
+  function reloadFor(item) {
+    return () => refreshSmartTitles(session.server, [item.ratingKey]).catch(() => {}).then(() => { if (!dead) load(); });
+  }
+
   async function load() {
     const server = session.server, mine = ++loads;
     loadedAt = Date.now();
@@ -496,7 +501,8 @@ export function HomeScreen() {
   const onHome = id => rows.some(r => r.items.some(m => m && (String(m.ratingKey) === id || String(m.grandparentRatingKey) === id || String(m.parentRatingKey) === id)));
   const unwatchTitles = onTitleChange(ids => {
     if (![...ids].some(onHome)) return;
-    if (visible) load(); else loadedAt = 0;
+    const server = session.server;
+    refreshSmartTitles(server, ids).catch(() => {}).then(() => { if (dead || server !== session.server) return; if (visible) load(); else loadedAt = 0; });
   });
   // Inter swaps in after first paint and changes the label widths.
   if (document.fonts) document.fonts.ready.then(refitNav);
@@ -583,7 +589,7 @@ export function HomeScreen() {
           case 'enter': case 'play': case 'playpause': if (item) playItem(item, { offset: item.viewOffset || 0 }); return true;
           case 'info': if (item) openItem(item); return true;
           // Hold OK: the item's menu, with Not interested first (out of the carousel for good).
-          case 'menu': if (item) itemMenu(item, { onChange: load, extra: [{ icon: icons.close, label: 'Not interested', run: () => { notInterested(item); load(); } }] }); return true;
+          case 'menu': if (item) itemMenu(item, { onChange: reloadFor(item), extra: [{ icon: icons.close, label: 'Not interested', run: () => { notInterested(item); load(); } }] }); return true;
         }
         return false;
       }
@@ -606,7 +612,7 @@ export function HomeScreen() {
           return true;
         case 'enter': row.select(); return true;
         case 'play': case 'playpause': if (row.current()) playItem(row.current()); return true;
-        case 'menu': if (row.current()) itemMenu(row.current(), { continueWatching: /continue|ondeck/i.test(row.hubId), onChange: load }); return true;
+        case 'menu': if (row.current()) itemMenu(row.current(), { continueWatching: /continue|ondeck/i.test(row.hubId), onChange: reloadFor(row.current()) }); return true;
         case 'back':
           // Back from deep in the rows returns to the top first.
           if (rowIndex > 0 || row.index > 0) {

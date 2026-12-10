@@ -176,6 +176,7 @@ function mosaic(tile, item, server) {
 export function fillTile(tile, item) {
   // A settings change (prefsVersion) re-fills the same item.
   if (tile.item === item && tile.gen === prefsVersion()) return;
+  const same = !!item && !!tile.item && tile.item.ratingKey === item.ratingKey && tile.item.$srv === item.$srv; // reloaded
   tile.item = item;
   tile.gen = prefsVersion();
   if (tile.kind === 'review') { fillReview(tile, item); return; }
@@ -195,7 +196,7 @@ export function fillTile(tile, item) {
   // The web layer is 1920x1080, so tile size is exactly the pixels we need.
   // An unwatched episode's own picture (not its show's poster) blurred.
   const blurred = !!path && path === item.thumb && spoilerPicture(item);
-  load(tile.img, server ? server.image(path, tile.pic.w, tile.pic.h, blurred ? spoilerBlur(tile.pic.w) : undefined) : '');
+  load(tile.img, server ? server.image(path, tile.pic.w, tile.pic.h, blurred ? spoilerBlur(tile.pic.w) : undefined) : '', same);
   setText(tile.ph, titleFor(item, kind));
   mosaic(tile, item, server);
 

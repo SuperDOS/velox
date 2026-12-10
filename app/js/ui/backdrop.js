@@ -187,10 +187,17 @@ export class HeroArt {
     loader.src = url;
     const swap = () => {
       if (token !== this.token) return;
+      // The new one fades in over the old, which stays solid until it's
+      // covered: crossfading both let the background through halfway (a dip,
+      // even when a reload brought the same picture at a new address).
+      const old = this.imgs[this.front];
+      back.classList.remove('on');
       back.src = url;
-      back.classList.add('on');
-      this.imgs[this.front].classList.remove('on');
+      back.style.zIndex = 1;
+      old.style.zIndex = 0;
       this.front = 1 - this.front;
+      requestAnimationFrame(() => { if (token === this.token) back.classList.add('on'); }); // from opacity 0
+      setTimeout(() => { if (this.imgs[this.front] !== old) old.classList.remove('on'); }, 650); // app.css .hero-img: 600 ms
     };
     if (loader.decode) loader.decode().then(swap, () => {});
     else loader.onload = swap;

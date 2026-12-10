@@ -20,13 +20,24 @@ function remember(url) {
   if (loaded.size > LOADED_MAX) loaded.delete(loaded.keys().next().value);
 }
 
+// The picture's frame gets .pic-in once it's fully in (after its fade): the
+// focused tile's frame is filled in the focus colour (app.css, Pop), which
+// would flash through a picture still loading or fading in.
+function picIn(img, on) {
+  const frame = img.parentNode;
+  if (frame && frame.classList) frame.classList.toggle('pic-in', on);
+}
+
 function attach(img, url, instant) {
   img.src = url;
   if (instant) {
     img.classList.add('in', 'now');
+    picIn(img, true);
   } else {
     img.classList.remove('now');
     img.classList.add('in');
+    picIn(img, false);
+    setTimeout(() => { if (img._want === url) picIn(img, true); }, 240); // app.css .tile-img: 220 ms
   }
 }
 
@@ -41,13 +52,13 @@ function pump() {
       active--;
       if (ok) {
         remember(job.url);
-        if (job.img._want === job.url) attach(job.img, job.url, false);
+        if (job.img._want === job.url) attach(job.img, job.url, !!job.keep);
       } else if ((job.tries || 0) < RETRIES) {
         // A poster that failed (the server busy making it) is tried again
         // rather than staying blank, as long as it's still wanted.
         setTimeout(() => {
           if (job.img._want !== job.url) return;
-          queue.push({ img: job.img, url: job.url, tries: (job.tries || 0) + 1 });
+          queue.push({ img: job.img, url: job.url, tries: (job.tries || 0) + 1, keep: job.keep });
           pump();
         }, RETRY_MS * ((job.tries || 0) + 1));
       }
@@ -58,10 +69,15 @@ function pump() {
   }
 }
 
-// Point an <img> at a URL. Empty url clears it.
-export function load(img, url) {
+// Point an <img> at a URL. Empty url clears it. keep: the same title's
+// picture at a new address (Plex changes a title's poster and background
+// addresses together when either changes): the old one stays up until the
+// new one is ready, then it swaps in without a fade.
+export function load(img, url, keep) {
   if (img._want === url) return;
   img._want = url;
+  keep = !!keep && !!url && img.classList.contains('in');
+  if (!keep) picIn(img, false);
   if (!url) {
     img.classList.remove('in');
     img.removeAttribute('src');
@@ -71,8 +87,8 @@ export function load(img, url) {
     attach(img, url, true);
     return;
   }
-  img.classList.remove('in');
-  queue.push({ img, url });
+  if (!keep) img.classList.remove('in');
+  queue.push({ img, url, keep });
   if (queue.length > 200) queue.splice(0, queue.length - 200);
   pump();
 }
