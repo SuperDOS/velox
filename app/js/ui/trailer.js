@@ -17,7 +17,7 @@ import { h } from '../util/dom.js';
 import { pref } from '../util/prefs.js';
 import { session, onUserChange, serverOf } from '../session.js';
 import { log, warn } from '../util/log.js';
-import { ambienceAt } from './backdrop.js';
+import { ambienceAt, PAINTED_EDGES } from './backdrop.js';
 import { W, H } from '../util/screen.js';
 
 const REST_MS = 1500;  // the focus rests this long before it starts
@@ -73,12 +73,14 @@ export class Trailer {
     // played once it has rested.
     this.timer = setTimeout(() => {
       lookUp(key, rk, server).then(t => {
-        if (token === this.token && t) return this.start(t, token, at + REST_MS);
+        if (token === this.token && t) return this.start(t, token, at + REST_MS, at);
       }).catch(fail);
     }, found.has(key) ? 0 : LOOK_MS);
   }
 
-  async start(t, token, playAt) {
+  async start(t, token, playAt, wantAt) {
+    const since = () => ((Date.now() - wantAt) / 1000).toFixed(1) + ' s';
+    const times = ['looked up ' + since()];
     const server = serverOf(t);
     this.server = server;
     const full = { title: t.parentTitle || t.title };
@@ -94,12 +96,16 @@ export class Trailer {
       await server.transcodeDecision(url);
       if (token !== this.token) { server.stopTranscode(sessionId); return; }
       this.session = sessionId;
+      times.push('converted, ready ' + since());
     }
     // While it plays hidden it lies only under the solid middle of the
     // picture: the picture's soft edges would show it through (.loading).
     const clip = this.clip || (this.clip = h('div', 'hero-trailer-clip'));
     clip.appendChild(v);
-    clip.classList.add('loading');
+    // Where the edges are painted (PAINTED_EDGES) the picture is solid to
+    // its edges, so it loads at full size: resizing it as it shows left a
+    // black hole with hard edges for a moment, until the TV's video caught up.
+    clip.classList.toggle('loading', !PAINTED_EDGES);
     parent.insertBefore(clip, this.art);
     // The TV fits the whole picture into the element, with black bars; so
     // the element is made as big as filling the backdrop takes, at the
@@ -126,8 +132,8 @@ export class Trailer {
     let shown = false;
     const show = () => {
       shown = true;
-      log('home: trailer playing for ' + full.title);
-      paintEdges(edges);
+      log('home: trailer playing for ' + full.title + ' at ' + since() + ' (' + times.join(', ') + ')');
+      paintEdges(edges, { sides: !PAINTED_EDGES }); // painted there over the backdrop already
       if (this.art.parentNode) this.art.parentNode.insertBefore(edges, this.art);
       clip.classList.remove('loading');
       fit();
@@ -151,6 +157,8 @@ export class Trailer {
       if (v.duration > 0 && v.currentTime > v.duration - 0.25) atEnd();
     };
     v.onerror = () => { if (token === this.token) { warn('home trailer didn\'t play', v.error && v.error.code); this.stop(); } };
+    v.oncanplay = () => { if (times.length < 4) times.push('can play ' + since()); };
+    v.onplaying = () => { if (times.length < 5) times.push('playing ' + since()); };
     v.preload = 'auto';
     v.src = url;
     v.load();
@@ -202,9 +210,12 @@ export class Trailer {
 // tell those from ones with bars). One layer does both: covering the video at
 // alpha A in colour C gives video·(1−A) + C·A, so for video·r·s + ambience·(1−s)
 // (r the right's fade to black, s the others') A = 1 − r·s and C = ambience·(1−s)/A.
-// Painted small; the TV stretches it smoothly.
+// Painted small; the TV stretches it smoothly. opts: false for any of sides
+// (left and bottom), top and right leaves that one out.
 const EW = 168, EH = 95;
-function paintEdges(canvas) {
+export function paintEdges(canvas, opts) {
+  const o = opts || {};
+  const sides = o.sides !== false, soft = o.top !== false, right = o.right !== false;
   canvas.width = EW;
   canvas.height = EH;
   const ctx = canvas.getContext('2d');
@@ -212,12 +223,12 @@ function paintEdges(canvas) {
   const clamp = v => v < 0 ? 0 : v > 1 ? 1 : v;
   for (let y = 0; y < EH; y++) {
     const fy = (y + 0.5) / EH;
-    const bottom = clamp((1 - fy) / 0.45);
-    const top = clamp(fy / 0.12);
+    const bottom = sides ? clamp((1 - fy) / 0.45) : 1;
+    const top = soft ? clamp(fy / 0.12) : 1;
     for (let x = 0; x < EW; x++) {
       const fx = (x + 0.5) / EW;
-      const s = clamp(fx / 0.42) * bottom * top;
-      const e = clamp((1 - fx) / 0.07);
+      const s = (sides ? clamp(fx / 0.42) : 1) * bottom * top;
+      const e = right ? clamp((1 - fx) / 0.07) : 1;
       const r = e * e * (3 - 2 * e); // smoothstep: black at the edge, quickly clear
       const a = 1 - r * s;
       const k = a > 0 ? (1 - s) / a : 0;

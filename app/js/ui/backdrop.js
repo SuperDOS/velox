@@ -8,6 +8,15 @@
 // One shared instance sits behind every screen; two layers cross-fade.
 import { h } from '../util/dom.js';
 import { Trailer } from './trailer.js';
+import { W, H } from '../util/screen.js';
+
+// Tizen 6's browser drops a mask from anything on its own graphics layer,
+// which the backdrop's picture is while it fades in: its soft left and
+// bottom edges showed sharp. There the fade is painted instead, in the
+// ambience's colours, over the picture (as for trailers, ui/trailer.js).
+export const PAINTED_EDGES = /Tizen [1-6]\./.test(navigator.userAgent);
+if (PAINTED_EDGES) document.documentElement.classList.add('painted-edges');
+const ambienceChanged = new Set();
 
 const FALLBACK = { topLeft: '1b1f2b', topRight: '0f1118', bottomLeft: '2a2112', bottomRight: '0b0d12' };
 const DIM = 0.78; // keep text readable on bright posters
@@ -35,10 +44,15 @@ function createLayer(parent, className) {
   return canvas;
 }
 
-function paint(canvas, colors) {
+function corners(colors) {
   const c = colors || FALLBACK;
-  const px = themeBg ? [lift(themeBg, 0.06), lift(themeBg, 0.025), lift(themeBg, 0.025), lift(themeBg, 0)]
+  return themeBg ? [lift(themeBg, 0.06), lift(themeBg, 0.025), lift(themeBg, 0.025), lift(themeBg, 0)]
     : [c.topLeft, c.topRight, c.bottomLeft, c.bottomRight].map(rgb);
+}
+
+function paint(canvas, colors) { paintPx(canvas, corners(colors)); }
+
+function paintPx(canvas, px) {
   const gl = canvas._gl;
   if (gl) {
     gl.enable(gl.SCISSOR_TEST);
@@ -59,9 +73,11 @@ class Ambience {
   constructor(parent) {
     this.el = h('div', 'ambience', parent);
     this.layers = [createLayer(this.el, 'amb-layer on'), createLayer(this.el, 'amb-layer')];
-    paint(this.layers[0], null);
+    this.px = corners(null);
+    paintPx(this.layers[0], this.px);
     this.front = 0;
     this.key = '';
+    this.token = 0;
   }
 
   set(colors) {
@@ -69,6 +85,24 @@ class Ambience {
     if (key === this.key) return;
     this.key = key;
     this.colors = colors;
+    if (PAINTED_EDGES) {
+      // One layer, its colours blended here frame by frame, and the painted
+      // edges given the same colours in the same frame: two blends running
+      // apart (the compositor's crossfade and this) showed the backdrop's
+      // edge as a box while the TV was busy with the next title.
+      const from = this.px, to = corners(colors), t0 = performance.now(), token = ++this.token;
+      const step = now => {
+        if (token !== this.token) return;
+        const k = Math.min(1, Math.max(0, now - t0) / 700);
+        const q = k * k * (3 - 2 * k);
+        this.px = to.map((c, i) => c.map((v, j) => from[i][j] + (v - from[i][j]) * q));
+        paintPx(this.layers[0], this.px);
+        ambienceChanged.forEach(fn => fn(this.px));
+        if (k < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+      return;
+    }
     const back = 1 - this.front;
     paint(this.layers[back], colors);
     this.layers[back].classList.add('on');
@@ -88,9 +122,7 @@ export function setAmbienceTheme(bgHex) {
 // The ambience's colour at a point of the screen (fx, fy from 0 to 1), as
 // 'r,g,b': what the trailer's edges blend into (ui/trailer.js).
 export function ambienceAt(fx, fy) {
-  const c = (shared && shared.colors) || FALLBACK;
-  const px = themeBg ? [lift(themeBg, 0.06), lift(themeBg, 0.025), lift(themeBg, 0.025), lift(themeBg, 0)]
-    : [c.topLeft, c.topRight, c.bottomLeft, c.bottomRight].map(rgb);
+  const px = corners(shared && shared.colors);
   const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
   // As the GPU stretches the 2×2 canvas: each colour at its pixel's centre
   // (a quarter in), blended between, flat beyond.
@@ -118,6 +150,13 @@ export class HeroArt {
     this.token = 0;
     this.fade = h('div', 'hero-fade', this.el);
     this.trailer = null;
+    if (PAINTED_EDGES && /home-art/.test(className || '')) {
+      this.edges = edgeLayer(this.el, 'hero-edges');
+      this.repaintEdges = px => paintEdgeLayer(this.edges, px || (shared ? shared.px : corners(null)));
+      this.offAmbience = () => ambienceChanged.delete(this.repaintEdges);
+      this.repaintEdges();
+      ambienceChanged.add(this.repaintEdges);
+    }
   }
 
   // Settings → Home → Trailers on Home: item's trailer over the picture once
@@ -128,7 +167,10 @@ export class HeroArt {
   }
 
   stopTrailer() { if (this.trailer) this.trailer.stop(); }
-  destroy() { if (this.trailer) this.trailer.destroy(); }
+  destroy() {
+    if (this.trailer) this.trailer.destroy();
+    if (this.offAmbience) this.offAmbience();
+  }
 
   set(url) {
     if (url === this.url) return;
@@ -153,4 +195,52 @@ export class HeroArt {
     if (loader.decode) loader.decode().then(swap, () => {});
     else loader.onload = swap;
   }
+}
+
+// The backdrop's soft left and bottom edges where masks don't work
+// (PAINTED_EDGES): the ambience as it is at each point, see-through where the
+// picture shows, drawn by WebGL so it stays on the GPU (a 2D canvas, redrawn
+// for every title, cost the TV 150 ms a step). Over .home-art: 1344 × 756 at
+// the screen's top right.
+const EDGE_VS = 'attribute vec2 p; varying vec2 uv; void main() { uv = vec2(p.x, -p.y) * 0.5 + 0.5; gl_Position = vec4(p, 0.0, 1.0); }';
+const EDGE_FS = `precision mediump float;
+varying vec2 uv;
+uniform vec3 c0, c1, c2, c3; // the ambience's corners, as its 2x2 canvas has them
+uniform vec4 box;            // the art on the screen: x, y, width, height (0 to 1)
+void main() {
+  vec2 f = box.xy + uv * box.zw;
+  vec2 t = clamp((f - 0.25) * 2.0, 0.0, 1.0);
+  vec3 amb = mix(mix(c0, c1, t.x), mix(c2, c3, t.x), t.y) / 255.0;
+  float s = clamp(uv.x / 0.42, 0.0, 1.0) * clamp((1.0 - uv.y) / 0.45, 0.0, 1.0);
+  float a = 1.0 - s;
+  gl_FragColor = vec4(amb * a, a);
+}`;
+
+function edgeLayer(parent, className) {
+  const canvas = h('canvas', className, parent);
+  canvas.width = 168;
+  canvas.height = 95;
+  const gl = canvas.getContext('webgl', { preserveDrawingBuffer: true, antialias: false, depth: false, stencil: false });
+  if (!gl) return canvas;
+  const sh = (type, src) => { const o = gl.createShader(type); gl.shaderSource(o, src); gl.compileShader(o); return o; };
+  const prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, EDGE_VS));
+  gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, EDGE_FS));
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, 'p');
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  gl.uniform4f(gl.getUniformLocation(prog, 'box'), (W - 1344) / W, 0, 1344 / W, 756 / H);
+  canvas._edge = { gl, at: ['c0', 'c1', 'c2', 'c3'].map(n => gl.getUniformLocation(prog, n)) };
+  return canvas;
+}
+
+function paintEdgeLayer(canvas, px) {
+  const e = canvas._edge;
+  if (!e) return;
+  px.forEach((c, i) => e.gl.uniform3f(e.at[i], c[0], c[1], c[2]));
+  e.gl.drawArrays(e.gl.TRIANGLE_STRIP, 0, 4);
 }

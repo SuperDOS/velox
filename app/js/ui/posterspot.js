@@ -1,8 +1,7 @@
 // Poster spotlight screensaver (Settings → Screensaver → Poster spotlight):
 // one title at a time, its poster large on the left, its backdrop blurred and
 // drifting behind, and beside it the title, year, genres, tagline, a little of
-// the story, who made it, and a line from your own history with it ("You
-// watched this in March 2023", "Added last week, not watched yet"). Every
+// the story and who made it. Every
 // SHOW_MS the poster flips over to the next title. The whole layout shifts a
 // little each time, so nothing sits on the same pixels for long (OLED).
 import { h } from '../util/dom.js';
@@ -32,7 +31,6 @@ export function startPosterSpot(root, list, server) {
   const tagline = h('div', 'pspot-tagline', text);
   const summary = h('div', 'pspot-summary', text);
   const credit = h('div', 'pspot-credit', text);
-  const mine = h('div', 'pspot-mine', text);
 
   let next = Math.floor(Math.random() * list.length);
   let timer = 0;
@@ -103,7 +101,6 @@ export function startPosterSpot(root, list, server) {
     const dir = (item.Director || []).slice(0, 2).map(d => d.tag);
     const cast = (item.Role || []).slice(0, 3).map(r => r.tag);
     credit.textContent = dir.length ? 'Directed by ' + dir.join(' and ') : cast.length ? 'With ' + cast.join(', ') : '';
-    mine.textContent = yourLine(item);
   }
 
   step();
@@ -128,34 +125,4 @@ export function pictureReady(src) {
 // p, or false if it takes longer than ms.
 export function within(p, ms) {
   return Promise.race([p, new Promise(r => setTimeout(() => r(false), ms))]);
-}
-
-// The title in your own history: watched when (and how often), partway,
-// or how far into a show. Nothing for the rest.
-export function yourLine(m, nowMs) {
-  const now = (nowMs || Date.now()) / 1000;
-  if (m.type === 'show') {
-    const seen = m.viewedLeafCount || 0, all = m.leafCount || 0;
-    if (all && seen >= all) return 'You’ve seen all ' + all + ' episodes';
-    if (seen) return 'You’ve seen ' + seen + ' of ' + all + ' episodes';
-    return '';
-  }
-  if (m.viewOffset && m.duration) return 'You’re partway through, ' + duration(m.duration - m.viewOffset) + ' left';
-  if (m.viewCount) return 'You watched this ' + ago(m.lastViewedAt, now) + (m.viewCount > 1 ? ', ' + m.viewCount + ' times in all' : '');
-  return '';
-}
-
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-
-// "today", "yesterday", "3 days ago", "last week", "5 weeks ago", "in March", "in March 2023".
-function ago(sec, now) {
-  if (!sec) return 'once';
-  const days = (now - sec) / 86400;
-  if (days < 1) return 'today';
-  if (days < 2) return 'yesterday';
-  if (days < 7) return Math.floor(days) + ' days ago';
-  if (days < 14) return 'last week';
-  if (days < 60) return Math.round(days / 7) + ' weeks ago';
-  const d = new Date(sec * 1000);
-  return 'in ' + MONTHS[d.getMonth()] + (d.getFullYear() === new Date(now * 1000).getFullYear() ? '' : ' ' + d.getFullYear());
 }

@@ -140,6 +140,11 @@ html.playing .ambience { display: none; }
   -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 42%), linear-gradient(to top, transparent 0%, #000 45%);
   -webkit-mask-composite: source-in;
 }
+html.painted-edges .home-art { -webkit-mask-image: none; } /* see ui/backdrop.js PAINTED_EDGES */
+/* Tizen 6 redraws a soft shadow round every letter each time the summary
+   changes: at 14 px that halved Home's frame rate there. */
+html.painted-edges .hero-summary, html.painted-edges .detail-summary { text-shadow: 0 2px 6px rgba(0, 0, 0, 0.7); }
+.hero-edges { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 .home-art .hero-fade { background: linear-gradient(180deg, rgba(var(--bg-rgb), 0.55) 0%, transparent 22%), linear-gradient(90deg, rgba(var(--bg-rgb), 0.78) 0%, rgba(var(--bg-rgb), 0.5) 38%, transparent 72%), linear-gradient(0deg, rgba(var(--bg-rgb), 0.5) 0%, transparent 45%); }
 
 .detail-art {
@@ -1142,9 +1147,6 @@ html.no-glow .whos-user.focus .whos-pic { box-shadow: 0 0 0 6px var(--accent); }
 .pspot-summary { margin-top: 22px; font: 400 28px/1.5 var(--body); color: rgba(var(--cream-rgb), 0.82); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .pspot-credit { margin-top: 22px; font: 500 26px var(--body); color: rgba(var(--cream-rgb), 0.6); }
 .pspot-credit:empty { display: none; }
-.pspot-mine { display: inline-block; margin-top: 34px; padding: 10px 22px; border-radius: 999px; font: 600 28px var(--body); color: var(--cream);
-  background: rgba(var(--cream-rgb), 0.12); border: 1.5px solid rgba(var(--cream-rgb), 0.22); }
-.pspot-mine:empty { display: none; }
 .saver-spot .saver-bd-clock { z-index: 2; }
 .saver-spot.bare .saver-bd-clock { display: none; }
 /* Poster spotlight's Pan look (ui/posterone.js). */

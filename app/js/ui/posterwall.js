@@ -12,6 +12,7 @@
 // wall is least covered (a coarse grid of counts).
 import { h } from '../util/dom.js';
 import { W, H } from '../util/screen.js';
+import { pictureReady } from './posterspot.js';
 
 const CELL = 120;          // coverage grid
 const LIVE = 4;            // posters kept as elements; older ones are drawn into the canvas
@@ -76,7 +77,6 @@ export function startPosterWall(root, list, image, look) {
     const x0 = spot.x - (run * w + (run - 1) * gap) / 2; // a run is centred on the spot
     const y = spot.y - ht / 2 + (brick ? 0 : rnd(-20, 20));
     const src = image(item.thumb, w, ht);
-    const probe = new Image();
     const go = ok => {
       if (stopped) return;
       if (ok) {
@@ -92,9 +92,7 @@ export function startPosterWall(root, list, image, look) {
       const covered = spot.min > 0;
       timer = setTimeout(step, (ok ? (covered ? PASTE_MS : FILL_MS) : 100) + (run - 1) * RUN_MS);
     };
-    probe.onload = () => go(true);
-    probe.onerror = () => go(false);
-    probe.src = src;
+    pictureReady(src).then(go); // decoded first: decoding on paste stalled a frame on Tizen 6
   }
 
   function paste(x, y, w, ht, deg, src) {
@@ -141,12 +139,9 @@ export function startPosterWall(root, list, image, look) {
       sheen(g, p.w, p.h, 170, [[0, 'rgba(255,255,255,0.07)'], [0.3, 'rgba(0,0,0,0)'], [0.6, 'rgba(0,0,0,0.08)'], [1, 'rgba(255,255,255,0.05)']]);
       g.restore();
     } else {
-      g.save();
-      g.shadowColor = 'rgba(0,0,0,0.7)';
-      g.shadowBlur = 26;
-      g.shadowOffsetY = 10;
+      const s = softShadow(p.w, p.h);
+      g.drawImage(s, -s.pad, -s.pad + 10, s.width * SHADOW_Q, s.height * SHADOW_Q);
       g.drawImage(p.img, 0, 0, p.w, p.h);
-      g.restore();
       sheen(g, p.w, p.h, 115, [[0, 'rgba(255,255,255,0.12)'], [0.4, 'rgba(255,255,255,0)'], [1, 'rgba(0,0,0,0.14)']]);
     }
     g.restore();
@@ -169,6 +164,23 @@ export function startPosterWall(root, list, image, look) {
     clearTimeout(timer);
     if (wall.parentNode) wall.parentNode.removeChild(wall);
   };
+}
+
+// A poster's shadow, drawn at a quarter of the size and stretched under it:
+// a 26 px canvas shadow at full size took 110 ms a poster on Tizen 6.
+const SHADOW_Q = 4;
+function softShadow(w, h) {
+  const blur = 26 / SHADOW_Q, pad = Math.ceil(blur * 1.5);
+  const c = document.createElement('canvas');
+  c.width = Math.ceil(w / SHADOW_Q) + 2 * pad;
+  c.height = Math.ceil(h / SHADOW_Q) + 2 * pad;
+  const sg = c.getContext('2d');
+  sg.shadowColor = 'rgba(0,0,0,0.7)';
+  sg.shadowBlur = blur;
+  sg.fillStyle = 'rgba(0,0,0,0.7)';
+  sg.fillRect(pad, pad, w / SHADOW_Q, h / SHADOW_Q);
+  c.pad = pad * SHADOW_Q;
+  return c;
 }
 
 function sheen(g, w, ht, deg, stops) {
