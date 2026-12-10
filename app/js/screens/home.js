@@ -21,6 +21,7 @@ import { openItem, playItem, selectEpisode, openLibrary, openSearch, openSetting
 import { shelves, barShelves, arrangeHubs, withShelfRows, shelvesVersion, slimHub } from '../util/shelves.js';
 import { smartRows, EARLY, refreshSmartTitles } from '../plex/smartrows.js';
 import { airingRows } from '../plex/airing.js';
+import { inProgressHub, IN_PROGRESS } from '../plex/inprogress.js';
 import { homeRow as seerrRow, onRowChange as onSeerrRow, ROW_ID as SEERR_ROW } from '../plex/seerr.js';
 import { arrangeNav, topBarVersion } from '../util/topbar.js';
 import { error, log } from '../util/log.js';
@@ -346,7 +347,7 @@ export function HomeScreen() {
     } else {
       track.innerHTML = '';
       rows = hubs.map(hb => {
-        const resumable = /continue|ondeck/i.test(hb.hubIdentifier);
+        const resumable = /continue|ondeck/i.test(hb.hubIdentifier) || hb.hubIdentifier === IN_PROGRESS;
         // Settings → Continue Watching: OK can resume instead of opening the page.
         // Settings → Home → Episode: OK can play instead of opening the page.
         const select = item => {
@@ -355,7 +356,7 @@ export function HomeScreen() {
           else openItem(item);
         };
         const kind = kindFor(hb);
-        const menu = item => itemMenu(item, { continueWatching: resumable, onChange: reloadFor(item) });
+        const menu = item => itemMenu(item, { continueWatching: resumable && hb.hubIdentifier !== IN_PROGRESS, onChange: reloadFor(item) });
         // Plex says there's more than the row holds: a View all tile at the end.
         const more = hb.more && hb.key
           ? { onSelect: () => openHub({ title: hb.title, key: hb.key, $srv: hb.$srv }, { select, menu, play: item => playItem(item) }) }
@@ -429,7 +430,9 @@ export function HomeScreen() {
         store.set('hasPlaylists:' + me, hasPlaylists || undefined);
       }
       // Which libraries have collections: a count each (no items fetched).
+      const asked = inProgressHub(server, sections); // with the counts
       const counts = await Promise.all(sections.map(s => server.collections(s.key, 0, 0).then(r => r.total || 0, () => 0)));
+      const inProgress = await asked;
       collectionSections = sections.filter((s, i) => counts[i] > 0).map(s => ({ key: s.key, title: s.title, type: s.type }));
       store.set('collectionSections:' + me, collectionSections.length ? collectionSections : undefined);
       buildNav(sections);
@@ -440,7 +443,7 @@ export function HomeScreen() {
       const smart = smartRows(server, sections, () => { if (!dead) load(); });
       // Recently aired and Airing soon (Settings → Home → Airing rows) come first of them.
       const airing = airingRows(server, sections, () => { if (!dead) load(); });
-      const early = airing.concat(smart.filter(hb => EARLY.indexOf(hb.hubIdentifier) >= 0));
+      const early = (inProgress ? [inProgress] : []).concat(airing, smart.filter(hb => EARLY.indexOf(hb.hubIdentifier) >= 0));
       const late = smart.filter(hb => EARLY.indexOf(hb.hubIdentifier) < 0);
       // Seerr's Requests row (Settings → Library → Requests) goes with them.
       const requests = seerrRow();
