@@ -3,7 +3,7 @@
 //
 // A screen is { el, onKey(action) -> bool?, onShow?(), onHide?(), destroy?() }.
 import { setHandler } from './input.js';
-import { exitApp } from './platform/tizen.js';
+import { hideApp } from './platform/tizen.js';
 
 const stack = [];
 let root = null;
@@ -68,7 +68,7 @@ function destroy(screen) {
 
 export function back() {
   if (stack.length <= 1) {
-    exitApp();
+    hideApp();
     return;
   }
   destroy(stack.pop());

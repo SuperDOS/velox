@@ -31,6 +31,12 @@ export function exitApp() {
   try { tizen.application.getCurrentApplication().exit(); } catch (e) { window.close(); }
 }
 
+// Back at the top of the app: go to the TV as the Home key does, but stay open, so a
+// Back pressed once too often costs nothing and Velox comes back where it was.
+export function hideApp() {
+  try { tizen.application.getCurrentApplication().hide(); } catch (e) { exitApp(); }
+}
+
 export function deviceInfo() {
   let model = 'Browser';
   let name = 'Velox';
