@@ -92,7 +92,9 @@ are the app's own code, rendered in headless Chrome.</sub>
 - **Rows step as in Plex's app:** the focused title's details move with its row. Going down,
   the old row and its details slide up and out of frame while the new details rise from
   behind the new row; the old backdrop fades at once and the new tint and picture come
-  once the rows have landed. The same on each library's Recommended tab.
+  once the rows have landed. Moving quickly along a row (several presses, or an arrow
+  held) keeps the details where you started and leaves the picture out; the title you
+  stop on comes in with its picture fading in. The same on each library's Recommended tab.
 - **Trailers on Home** (Settings → Home, off by default): when the focus rests on a film or
   show, its trailer plays without sound in place of the backdrop, on Home and Recommended.
   It loads out of sight, then the picture fades away to show it.
@@ -102,10 +104,15 @@ are the app's own code, rendered in headless Chrome.</sub>
   set up, a **Not in your library** row shows what you could request.
 - **Start in** Home, Explore or any library.
 - **Stays fresh:** new media appears without restarting the app, and a title changed on
-  the server (new artwork, a fixed match, edited details) updates within seconds.
+  the server (new artwork, a fixed match, edited details) updates within seconds. New
+  posters and backgrounds fade in over the old ones, and episodes show their show's and
+  season's current pictures.
 - **Velox rows:** Top 10 on your server this week, Because you watched…, two mood rows
   that change each time (Feel-Good Comedies, Dark Sci-Fi…), Waiting on Your Shelf, and
   Film series, where Play starts the saga from the first film you haven't seen.
+- **In progress row** (Settings → Home, off by default): every film and episode you're
+  partway through, latest first. Continue Watching shows one episode per show, so a
+  second episode you've started of the same show has its place here.
 - **Your own rows:** each user can hide Home rows, put them in their own order, and
   turn their playlists and the collections into rows.
 - **Your own top bar:** each user can reorder the libraries, pinned items and icons (and the
@@ -227,7 +234,8 @@ are the app's own code, rendered in headless Chrome.</sub>
 - **Hide spoilers:** unwatched episodes' summaries stay hidden until you reveal them.
 - **Fix match:** find the right movie or show by comparing posters, years and summaries.
 - **For the server's owner:** change a title's poster or background (from what Plex has,
-  and your own files), a show's episode order (aired, DVD, absolute…), and, when turned on
+  and your own files; an episode's menu changes its show's poster and background and its
+  season's poster), a show's episode order (aired, DVD, absolute…), and, when turned on
   in Settings → Account, delete a title and its files.
 - **Theme music** plays quietly on a show's pages, at the volume you choose.
 
@@ -284,9 +292,9 @@ are the app's own code, rendered in headless Chrome.</sub>
   - Magnify: the focused poster grows, like the macOS Dock
   - Pop (the default): only the focused poster grows, in a blink
 - **Screensaver:** the bouncing Velox or DVD logo, a slideshow of your artwork, 3D Pipes,
-  Starfield, Bezier curves, ambient scenes (northern lights, nebula, silk,
-  fireflies over a meadow), or your posters: drifting rows, a wall they're pasted up on
-  (clean or brick), or one at a time. It can stand in for the TV's own screensaver.
+  Starfield, Bezier curves, ambient scenes (northern lights, nebula, silk, fireflies over
+  a meadow, lava lamp, wave machine, pool, black hole), or your posters: drifting rows,
+  a wall they're pasted up on (clean or brick), or one at a time. It can stand in for the TV's own screensaver.
 - **Navigation sounds:** soft tones as you move and select, if you like.
 
 ### Insights
@@ -405,7 +413,7 @@ go.
 | Play/Pause | Play whatever is focused, or pause and resume |
 | Hold OK on a tile | Item menu: resume or restart, mark watched or unwatched (also whole seasons and shows), rate, fix match, file info, add to Watchlist, remove from Continue Watching, Request… (Seerr), Recap… (YouTube) |
 | Hold an arrow | After a second, rows move five tiles at a time and library grids three rows |
-| Back | Go back (while watching, the first press hides the controls) |
+| Back | Go back (while watching, the first press hides the controls). At the top of Home, back to the TV with Velox kept open, as the Home key does |
 | ▲ at the top of a page two or more pages in | Home and Settings buttons (◀▶ between them): Home jumps straight there from however deep you are, Settings opens over the page; ▼ or Back dismisses them |
 | ◀ ▶ while watching | Seek; hold to go faster |
 | ▼ while watching | The control row: Stop, jump back, play/pause, jump forward, Chapters, Audio & Subtitles (including search), and Options (quality, playback info, subtitle look and sync) |
