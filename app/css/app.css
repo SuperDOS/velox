@@ -1074,7 +1074,8 @@ html.no-glow .whos-user.focus .whos-pic { box-shadow: 0 0 0 6px var(--accent); }
 .saver-bd-cap { position: absolute; left: 96px; bottom: 80px; z-index: 1; max-width: 1300px; }
 .saver-bd-title { font: 700 56px/1.15 var(--display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-bottom: 0.14em; margin-bottom: -0.14em; }
 .saver-bd-sub { margin-top: 8px; font: 500 28px var(--body); color: rgba(var(--cream-rgb), 0.75); }
-.saver-bd-clock { position: absolute; right: 96px; bottom: 84px; z-index: 1; font: 600 56px var(--body); font-variant-numeric: tabular-nums; }
+.saver-bd-clock { position: absolute; right: 96px; bottom: 84px; z-index: 1; font: 600 56px var(--body); font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8), 0 2px 14px rgba(0, 0, 0, 0.6); } /* readable over a light poster (Spotlight's Pan has no dark band) */
 
 /* Playback info panel (player → Options → Playback info). */
 .playback-info {
