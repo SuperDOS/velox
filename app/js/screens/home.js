@@ -6,7 +6,7 @@ import { pickCarousel, notInterested } from '../ui/carousel.js';
 import { addClock } from '../ui/clock.js';
 import { showLogo } from '../ui/logo.js';
 import { useAmbience, HeroArt } from '../ui/backdrop.js';
-import { stepDetails, stepLeft, DETAILS_H } from '../ui/stepinfo.js';
+import { stepDetails, stepLeft, DETAILS_H, focusSettle } from '../ui/stepinfo.js';
 import { session, serverOf, isShared } from '../session.js';
 import { sharedHubs, mergeHubs, onSharedChange, sharedSections, sectionLabel, serverDot } from '../plex/shared.js';
 import { metaLine } from '../util/format.js';
@@ -243,8 +243,18 @@ export function HomeScreen() {
     hero.playTrailer(visible && zone === 'rows' ? item : null);
   }
 
+  // Quick presses along a row: the details stay, the picture goes until the
+  // focus lands (ui/stepinfo.js focusSettle).
+  let along = false; // the focus is moving along a row (◀ ▶), not between rows
+  const settle = focusSettle(() => {
+    clearTimeout(heroTimer); clearTimeout(artTimer);
+    hero.set(''); hero.playTrailer(null);
+  }, item => { if (zone === 'rows') showHero(item); });
+
   function onFocusItem(item) {
     if (zone === 'hero') return; // the carousel owns the hero
+    if (!along) settle.cancel();
+    else if (settle.move(item)) return;
     clearTimeout(heroTimer);
     // While a key is held, skip the text repaint until the user settles.
     if (isFast()) heroTimer = setTimeout(() => showHero(item), 160);
@@ -575,7 +585,7 @@ export function HomeScreen() {
   return {
     el,
     name: 'home',
-    destroy() { dead = true; unwatchSeerr(); clock.stop(); clearInterval(refreshTimer); clearInterval(slideTimer); document.removeEventListener('visibilitychange', onWake); unwatch(); unwatchShared(); unwatchTitles(); hero.destroy(); },
+    destroy() { dead = true; settle.cancel(); unwatchSeerr(); clock.stop(); clearInterval(refreshTimer); clearInterval(slideTimer); document.removeEventListener('visibilitychange', onWake); unwatch(); unwatchShared(); unwatchTitles(); hero.destroy(); },
     onHide() { visible = false; armSlides(); hero.stopTrailer(); },
     onShow() {
       visible = true;
@@ -632,10 +642,9 @@ export function HomeScreen() {
         return false;
       }
       switch (action) {
-        case 'left': row.move(-1); return true;
-        case 'right': row.move(1); return true;
+        case 'left': case 'right': along = true; row.move(action === 'left' ? -1 : 1); along = false; return true;
         case 'up':
-          if (rowIndex === 0) { setZone(heroOn() ? 'hero' : 'nav'); return true; }
+          if (rowIndex === 0) { settle.cancel(); setZone(heroOn() ? 'hero' : 'nav'); return true; }
           // The old details tuck down behind their row; the new come down with theirs.
           stepDetails(info, rows[rowIndex - 1].height, -(rows[rowIndex - 1].height + DETAILS_H));
           rowIndex--; renderRows(); onFocusItem(rows[rowIndex].shown()); return true;

@@ -191,7 +191,14 @@ export class HeroArt {
       // covered: crossfading both let the background through halfway (a dip,
       // even when a reload brought the same picture at a new address).
       const old = this.imgs[this.front];
-      back.classList.remove('on');
+      // Still showing (back to a title whose picture was fading out): hide it
+      // at once, or adding .on again changes nothing and it's on top at once.
+      if (back.classList.contains('on')) {
+        back.style.transition = 'none';
+        back.classList.remove('on');
+        void back.offsetWidth; // apply opacity 0 before the fade
+        back.style.transition = '';
+      }
       back.src = url;
       back.style.zIndex = 1;
       old.style.zIndex = 0;

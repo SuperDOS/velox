@@ -44,3 +44,34 @@ export function stepDetails(info, gone, from) {
   info.style.transform = '';
   info.style.opacity = '';
 }
+
+// Moves along a row that come quickly one after another (presses in a row, an
+// arrow held) keep the details on the title last landed on and take its picture
+// away (the colours stay); once the focus stops, the title it landed on comes in,
+// its picture fading in from nothing. A single press changes them at once.
+// Without this each press started a fade the next one cut off, so the pictures
+// flicked past. onMoving(): a run starts; onLanded(item): it ended there.
+const QUICK_MS = 300; // a press this soon after the last one is part of a run
+const SETTLE_MS = 300; // no press for this long: the focus has landed
+export function focusSettle(onMoving, onLanded) {
+  let last = 0;
+  let timer = 0;
+  let moving = false;
+  return {
+    // A move along a row to item: true while in a run (don't show item yet).
+    move(item) {
+      const now = Date.now();
+      // A held arrow is a run from its first repeat, which the TV only starts
+      // after about half a second.
+      const quick = moving || now - last < QUICK_MS || isFast();
+      last = now;
+      if (!quick) return false;
+      if (!moving) { moving = true; onMoving(); }
+      clearTimeout(timer);
+      timer = setTimeout(() => { moving = false; onLanded(item); }, SETTLE_MS);
+      return true;
+    },
+    // Anything else moved the focus (another row, the carousel): no landing.
+    cancel() { clearTimeout(timer); moving = false; last = 0; },
+  };
+}

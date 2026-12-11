@@ -15,7 +15,7 @@ import { error } from '../util/log.js';
 import { LibTabs } from '../ui/libtabs.js';
 import { slimHub } from '../util/shelves.js';
 import * as store from '../util/store.js';
-import { stepDetails, stepLeft, DETAILS_H } from '../ui/stepinfo.js';
+import { stepDetails, stepLeft, DETAILS_H, focusSettle } from '../ui/stepinfo.js';
 
 const TOP = 200;
 const HERO_TOP = 600; // as Home's rows
@@ -69,9 +69,19 @@ export function RowsScreen(title, load, { tabs: tabSection = null, tab = null, h
     }, Math.max(isFast() ? 350 : 120, stepping));
     art.playTrailer(item);
   }
+  // Quick presses along a row: the details stay, the picture goes until the
+  // focus lands, as on Home (ui/stepinfo.js focusSettle).
+  let along = false;
+  const settle = focusSettle(() => {
+    clearTimeout(heroTimer); clearTimeout(artTimer);
+    art.set(''); art.playTrailer(null);
+    heroItem = null; // landing back on it brings its picture back
+  }, it => { if (alive) showHero(it); });
   function onFocusItem(it) {
     if (!it) return;
     if (!withHero) { ambience.set(it.UltraBlurColors); return; }
+    if (!along) settle.cancel();
+    else if (settle.move(it)) return;
     clearTimeout(heroTimer);
     if (isFast()) heroTimer = setTimeout(() => showHero(it), 160);
     else showHero(it);
@@ -190,8 +200,7 @@ export function RowsScreen(title, load, { tabs: tabSection = null, tab = null, h
           if (libTabs) { inTabs = true; render(); return true; }
           return false; // the Home button
         case 'down': if (rowIndex < rows.length - 1) { if (info) { const d = rows[rowIndex + 1].top - row.top; stepDetails(info, -(d + DETAILS_H), d); } rowIndex++; render(); } return true;
-        case 'left': row.move(-1); return true;
-        case 'right': row.move(1); return true;
+        case 'left': case 'right': along = true; row.move(action === 'left' ? -1 : 1); along = false; return true;
         case 'enter': row.select(); return true;
         case 'play': case 'playpause': if (row.current()) row.onPlay(row.current()); return true;
         case 'menu': if (row.current()) row.onMenu(row.current()); return true;
@@ -201,6 +210,6 @@ export function RowsScreen(title, load, { tabs: tabSection = null, tab = null, h
       }
       return false;
     },
-    destroy() { alive = false; clearTimeout(heroTimer); clearTimeout(artTimer); if (art) art.destroy(); },
+    destroy() { alive = false; settle.cancel(); clearTimeout(heroTimer); clearTimeout(artTimer); if (art) art.destroy(); },
   };
 }
