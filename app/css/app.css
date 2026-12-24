@@ -898,8 +898,8 @@ html.btn-icons-only .detail-buttons .btn span { display: none; }
 .login-art { position: absolute; left: 140px; top: 230px; }
 /* "Who's watching?" at start (screens/whoswatching.js). */
 .whos-title { position: absolute; left: 0; width: var(--W); top: 250px; text-align: center; font: 700 64px/1.1 var(--display); }
-.whos-list { position: absolute; left: 0; width: var(--W); top: 420px; display: flex; justify-content: center; }
-.whos-user { width: 260px; margin: 0 24px; text-align: center; }
+.whos-list { position: absolute; left: 0; width: var(--W); top: 420px; display: flex; justify-content: center; transition: transform 260ms var(--ease); }
+.whos-user { flex: none; width: 260px; margin: 0 24px; text-align: center; }
 .whos-pic {
   position: relative; width: 200px; height: 200px; margin: 0 auto; border-radius: 50%;
   background: var(--raised); box-shadow: 0 0 0 6px transparent; transition: box-shadow 200ms ease, transform 200ms var(--ease);

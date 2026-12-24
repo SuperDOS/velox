@@ -21,6 +21,24 @@ export async function loadHomeUsers() {
   return users;
 }
 
+// The users for "Who's watching?": in Plex's order while they all fit on the
+// screen (avatars stay where people know them), else the most recently used
+// on this TV first, then the rest in Plex's order.
+export const USERS_THAT_FIT = 6;
+export function byRecentUse(users) {
+  if (users.length <= USERS_THAT_FIT) return users;
+  const recent = recentUsers();
+  const first = recent.map(id => users.find(u => u.uuid === id)).filter(Boolean);
+  return first.concat(users.filter(u => first.indexOf(u) < 0));
+}
+
+// uuids, the signed-in user first, then the ones before them.
+function recentUsers() {
+  const me = session.user && session.user.uuid;
+  const saved = store.get('recentUsers') || [];
+  return me ? [me].concat(saved.filter(id => id !== me)) : saved;
+}
+
 // Becomes that user (pin when they have one) on the same server if they can
 // reach it, else their first. Throws with .status 401/403 on a wrong PIN.
 export async function switchToUser(u, pin) {
@@ -32,6 +50,7 @@ export async function switchToUser(u, pin) {
   if (!resource) throw new Error('No servers for ' + u.title);
   const uri = await connect(resource);
   store.set('homeToken', token);
+  store.set('recentUsers', [u.uuid].concat(recentUsers().filter(id => id !== u.uuid)));
   signIn(user.authToken, user);
   useServer(resource, uri);
   forgetRows();

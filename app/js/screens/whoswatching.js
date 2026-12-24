@@ -2,15 +2,20 @@
 // users as avatars when the app starts, the last one active focused. A user
 // with a PIN is always asked for it, the last one included, so picking the
 // admin's avatar can't skip their PIN.
-import { h, setText, toggleClass } from '../util/dom.js';
+import { h, setText, setTransform, toggleClass } from '../util/dom.js';
 import { session } from '../session.js';
-import { switchToUser } from '../homeUsers.js';
+import { byRecentUse, switchToUser } from '../homeUsers.js';
 import { showMenu, showPrompt } from '../ui/menu.js';
 import * as router from '../router.js';
 import * as icons from '../ui/icons.js';
 import { error } from '../util/log.js';
 
-export function WhosWatchingScreen(users, { onDone }) {
+const PITCH = 308; // one user's width with its margins (app.css .whos-user)
+const SCREEN = 1920;
+const EDGE = 60; // free space past the first and last user when the row scrolls
+
+export function WhosWatchingScreen(homeUsers, { onDone }) {
+  const users = byRecentUse(homeUsers);
   const el = h('div', 'screen whos');
   h('h1', 'whos-title', el).textContent = 'Who\'s watching?';
   const list = h('div', 'whos-list', el);
@@ -36,6 +41,12 @@ export function WhosWatchingScreen(users, { onDone }) {
 
   function render() {
     tiles.forEach((t, i) => toggleClass(t, 'focus', i === index));
+    // More users than fit: the focused one moves to the middle, but the row
+    // never goes further than its ends. (It's centred, so it overflows evenly.)
+    const width = tiles.length * PITCH;
+    const max = width > SCREEN ? (width - SCREEN) / 2 + EDGE : 0;
+    const x = ((tiles.length - 1) / 2 - index) * PITCH;
+    setTransform(list, 'translateX(' + Math.max(-max, Math.min(max, x)) + 'px)');
   }
   render();
 
