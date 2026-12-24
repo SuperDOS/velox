@@ -28,7 +28,7 @@ import { FOCUS_STYLES } from '../ui/focusfx.js';
 import { CAROUSEL_SOURCES, MIN_SCORES, RELEASED, hiddenCount, clearHidden } from '../ui/carousel.js';
 import { shelves, barShelves, homeRows, setHomeRows, arrangeHubs, withShelfRows, setShelfOnHome, moveShelf, unpinShelf } from '../util/shelves.js';
 import * as icons from '../ui/icons.js';
-import { SUB_SIZES, SUB_COLOURS, SUB_POSITIONS, SUB_BACKS, SUB_BACK_CLASS, SUB_FONTS, SUB_WEIGHTS, loadSubStyle, saveSubStyle } from '../player/substyle.js';
+import { SUB_SIZES, SUB_COLOURS, SUB_POSITIONS, SUB_BACKS, SUB_BACK_CLASS, SUB_FONTS, SUB_WEIGHTS, SUB_CUSTOM, subColour, stepSubColour, loadSubStyle, saveSubStyle } from '../player/substyle.js';
 import { topBar, setTopBar, arrangeNav, NAV_ICONS, UNHIDEABLE } from '../util/topbar.js';
 import { smartRowList, EARLY } from '../plex/smartrows.js';
 import { airingRowList } from '../plex/airing.js';
@@ -131,7 +131,7 @@ export function SettingsScreen() {
       { heading: 'Subtitles' },
       ...trackRows('subtitles'),
       sample(subRow('Size', 'size', SUB_SIZES.map(x => x[0])), 'How big subtitles are drawn.'),
-      sample(subRow('Colour', 'colour', SUB_COLOURS.map(x => x[0])), 'The colour of the letters.'),
+      ...subColourRows().map(r => sample(r, 'The colour of the letters. Custom has its own sliders. Subtitles that are pictures, or have colours of their own, keep theirs.')),
       sample({ label: 'Font', value: SUB_FONTS[loadSubStyle().font][0], run: pickSubFont }, 'OK lists every font.'),
       sample(subRow('Weight', 'weight', SUB_WEIGHTS.map(x => x[0])), 'Thin to bold letters.'),
       tip(subRow('Position', 'position', SUB_POSITIONS.map(x => x[0])), 'How high on the screen subtitles sit.'),
@@ -452,14 +452,49 @@ export function SettingsScreen() {
     build();
   }
 
+  // Hue, Saturation and Brightness on ◀▶ for one colour (Theme's custom
+  // colours, the subtitles' custom colour); set(hex, hsb) saves a change.
+  const HSB_STEP = { h: 10, s: 5, b: 2 };
+  const HSB_MAX = { h: 360, s: 100, b: 100 };
+  function hsbRows(hsb, set) {
+    // Each slider's track shows what moving along it does to the colour.
+    const tracks = {
+      h: 'linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00)',
+      s: 'linear-gradient(90deg, ' + fromHsb({ h: hsb.h, s: 0, b: hsb.b }) + ', ' + fromHsb({ h: hsb.h, s: 100, b: hsb.b }) + ')',
+      b: 'linear-gradient(90deg, #000, ' + fromHsb({ h: hsb.h, s: hsb.s, b: 100 }) + ')',
+    };
+    return [['h', 'Hue', v => v + '°'], ['s', 'Saturation', v => v + '%'], ['b', 'Brightness', v => v + '%']].map(([k, label, fmt]) => {
+      const move = dir => {
+        const next = Object.assign({}, hsb);
+        next[k] = k === 'h' ? (hsb.h + dir * HSB_STEP.h + 360) % 360 : Math.max(0, Math.min(HSB_MAX[k], hsb[k] + dir * HSB_STEP[k]));
+        set(fromHsb(next), next);
+        build();
+      };
+      return { label, value: fmt(hsb[k]), run: () => move(1), adjust: move, slider: { pos: hsb[k] / HSB_MAX[k], track: tracks[k] } };
+    });
+  }
+
+  // Playback → Subtitles → Colour, with sliders under it for Custom.
+  const colourWas = subColour(loadSubStyle()); // what a new Custom colour starts from
+  let editingSub = { hex: '', hsb: null }; // as editing, below
+  function subColourRows() {
+    const st = loadSubStyle();
+    const step = dir => { const s = loadSubStyle(); stepSubColour(s, dir, colourWas); saveSubStyle(s); build(); };
+    const rows = [{ label: 'Colour', value: SUB_COLOURS[st.colour][0], run: () => step(1), adjust: step }];
+    if (st.colour !== SUB_CUSTOM) return rows;
+    if (editingSub.hex !== st.custom) editingSub = { hex: st.custom, hsb: toHsb(st.custom) };
+    return rows.concat(hsbRows(editingSub.hsb, (hex, hsb) => {
+      editingSub = { hex, hsb };
+      saveSubStyle(Object.assign(loadSubStyle(), { custom: hex, customSet: true }));
+    }));
+  }
+
   // Settings → Theme. Presets switch on ◀▶ (live). Custom adds an editor: pick
   // a colour with ◀▶ on "Edit", then Hue, Saturation and Brightness on ◀▶
   // (the screen itself is the preview), or copy a preset in with "Start from".
   let pendingSize = UI_SIZES[pref('uiSize')] ? Number(pref('uiSize')) : 100; // Interface size, before OK
   let editRole = 'bg';
   let copyFrom = 'velox';
-  const HSB_STEP = { h: 10, s: 5, b: 2 };
-  const HSB_MAX = { h: 360, s: 100, b: 100 };
   // The exact values being edited: re-deriving them from the rounded hex each
   // step would drift (and lose the hue of a grey).
   let editing = { role: '', hex: '', hsb: null };
@@ -485,24 +520,10 @@ export function SettingsScreen() {
     rows.push({ label: 'Edit', value: ROLES[editRole] + '  ' + c[editRole], run: () => moveRole(1), adjust: moveRole,
       swatches: roles.map(r => ({ hex: c[r], on: r === editRole })) });
     if (editing.role !== editRole || editing.hex !== c[editRole]) editing = { role: editRole, hex: c[editRole], hsb: toHsb(c[editRole]) };
-    const hsb = editing.hsb;
-    // Each slider's track shows what moving along it does to the colour.
-    const tracks = {
-      h: 'linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00)',
-      s: 'linear-gradient(90deg, ' + fromHsb({ h: hsb.h, s: 0, b: hsb.b }) + ', ' + fromHsb({ h: hsb.h, s: 100, b: hsb.b }) + ')',
-      b: 'linear-gradient(90deg, #000, ' + fromHsb({ h: hsb.h, s: hsb.s, b: 100 }) + ')',
-    };
-    [['h', 'Hue', v => v + '°'], ['s', 'Saturation', v => v + '%'], ['b', 'Brightness', v => v + '%']].forEach(([k, label, fmt]) => {
-      const move = dir => {
-        const next = Object.assign({}, hsb);
-        next[k] = k === 'h' ? (hsb.h + dir * HSB_STEP.h + 360) % 360 : Math.max(0, Math.min(HSB_MAX[k], hsb[k] + dir * HSB_STEP[k]));
-        const hex = fromHsb(next);
-        editing = { role: editRole, hex, hsb: next };
-        setCustomColor(editRole, hex);
-        build();
-      };
-      rows.push({ label, value: fmt(hsb[k]), run: () => move(1), adjust: move, slider: { pos: hsb[k] / HSB_MAX[k], track: tracks[k] } });
-    });
+    rows.push(...hsbRows(editing.hsb, (hex, next) => {
+      editing = { role: editRole, hex, hsb: next };
+      setCustomColor(editRole, hex);
+    }));
     const presets = Object.keys(THEMES);
     const moveCopy = dir => { copyFrom = presets[(presets.indexOf(copyFrom) + dir + presets.length) % presets.length]; build(); };
     rows.push({ label: 'Start from', value: THEMES[copyFrom].name, action: 'OK copies its colours', adjust: moveCopy,
@@ -1125,7 +1146,7 @@ export function SettingsScreen() {
   function showSubPreview() {
     const st = loadSubStyle();
     previewSubs.style.fontSize = SUB_SIZES[st.size][1] + 'px';
-    previewSubs.style.color = SUB_COLOURS[st.colour][1];
+    previewSubs.style.color = subColour(st);
     const pos = SUB_POSITIONS[st.position][1];
     toggleClass(previewSubs, 'subs-top', !pos);
     previewSubs.style.setProperty('--sub-bottom', (pos || 90) + 'px');

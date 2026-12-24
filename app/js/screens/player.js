@@ -16,7 +16,7 @@ import { clearLogo } from './home.js';
 import * as router from '../router.js';
 import { log, warn, error } from '../util/log.js';
 import { parseSubtitles, AssReader, assTags, CueTrack, cleanSubtitle } from '../player/subtitles.js';
-import { SUB_SIZES, SUB_COLOURS, SUB_POSITIONS, SUB_BACKS, SUB_BACK_CLASS, SUB_FONTS, SUB_WEIGHTS, loadSubStyle, saveSubStyle } from '../player/substyle.js';
+import { SUB_SIZES, SUB_COLOURS, SUB_POSITIONS, SUB_BACKS, SUB_BACK_CLASS, SUB_FONTS, SUB_WEIGHTS, subColour, stepSubColour, loadSubStyle, saveSubStyle } from '../player/substyle.js';
 import * as store from '../util/store.js';
 import { pref, setPref, overChannelLimit, AUDIO_CHANNELS } from '../util/prefs.js';
 import { showFileInfo } from '../ui/fileinfo.js';
@@ -337,6 +337,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   let convertKbps;          // what Convert automatically settled on: a cap, or 0 for the original
   let subDelay = 0;         // ms, positive = subtitles later
   const subStyle = loadSubStyle();
+  const colourWas = subColour(subStyle); // what a new Custom colour starts from
   const playSession = uuid();
 
   const listener = {
@@ -412,7 +413,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   let shownKey = '';
   function applySubStyle() {
     subs.style.fontSize = SUB_SIZES[subStyle.size][1] + 'px';
-    subs.style.color = SUB_COLOURS[subStyle.colour][1];
+    subs.style.color = subColour(subStyle);
     const pos = SUB_POSITIONS[subStyle.position][1];
     toggleClass(subs, 'subs-top', !pos);
     subs.style.setProperty('--sub-bottom', (pos || 90) + 'px');
@@ -437,7 +438,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     shownCues = list;
     setText(subsText, plain.map(c => c.text).join('\n'));
     const colour = plain.length && plain[0].colour;
-    subs.style.color = colour || SUB_COLOURS[subStyle.colour][1];
+    subs.style.color = colour || subColour(subStyle);
     subsPlaced.innerHTML = '';
     // Lines sharing a spot stack: each moves past the lines of the ones before
     // it, downwards from the top, upwards from the bottom.
@@ -457,7 +458,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       if (lift) box.style.marginTop = (lift * 1.25 * (p.v === 1 ? -1 : 1)) + 'em';
       const t = h('span', 'subs-text', box);
       t.textContent = c.text;
-      t.style.color = c.colour || SUB_COLOURS[subStyle.colour][1];
+      t.style.color = c.colour || subColour(subStyle);
       t.style.textAlign = p.h === -1 ? 'left' : p.h === 1 ? 'right' : 'center';
       setTransform(t, 'translate(' + [-0, -50, -100][p.h + 1] + '%,' + [-0, -50, -100][p.v + 1] + '%)');
     });
@@ -1551,7 +1552,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
         step: () => { setPref('displayMode', pref('displayMode') === 'stretch' ? 'fit' : 'stretch'); player.setDisplay(pref('displayMode')); } },
       { heading: 'Subtitles' },
       sub('Size', SUB_SIZES[subStyle.size][0], look('size', SUB_SIZES)),
-      sub('Colour', SUB_COLOURS[subStyle.colour][0], look('colour', SUB_COLOURS)),
+      sub('Colour', SUB_COLOURS[subStyle.colour][0], dir => { stepSubColour(subStyle, dir, colourWas); saveSubStyle(subStyle); applySubStyle(); }),
       Object.assign(sub('Font', SUB_FONTS[subStyle.font][0], look('font', SUB_FONTS)), { pick: openFonts }),
       sub('Weight', SUB_WEIGHTS[subStyle.weight][0], look('weight', SUB_WEIGHTS)),
       sub('Position', SUB_POSITIONS[subStyle.position][0], look('position', SUB_POSITIONS)),
