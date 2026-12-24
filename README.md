@@ -256,7 +256,8 @@ are the app's own code, rendered in headless Chrome.</sub>
 - **Quality:** Original, a bitrate cap, or Auto. Per video, Convert automatically measures
   your connection and picks what fits; handy on weak Wi-Fi.
 - **Subtitles:** external `.srt` files, finding missing ones (your Plex server fetches them
-  from OpenSubtitles), and size, colour, font, position, style and sync. Text subtitles
+  from OpenSubtitles), and size, colour (softer whites for HDR,
+  or your own), font, position, style and sync. Text subtitles
   inside the file stay text even when Plex converts the audio, so the picture isn't
   re-encoded for them.
 - **Subtitles after rewinding:** with subtitles off, a rewind shows them in the language
@@ -292,9 +293,10 @@ are the app's own code, rendered in headless Chrome.</sub>
   - Magnify: the focused poster grows, like the macOS Dock
   - Pop (the default): only the focused poster grows, in a blink
 - **Screensaver:** the bouncing Velox or DVD logo, a slideshow of your artwork, 3D Pipes,
-  Starfield, Matrix rain (which can uncover your backdrops as it falls), Bezier curves, ambient scenes (northern lights, nebula, silk, fireflies over
-  a meadow, lava lamp, wave machine, pool, black hole), or your posters: drifting rows,
-  a wall they're pasted up on (clean or brick), or one at a time. It can stand in for the TV's own screensaver.
+  Starfield, Matrix rain (which can uncover your backdrops as it falls), Bezier curves,
+  ambient scenes (northern lights, nebula, silk, fireflies over a meadow, lava lamp, wave
+  machine, pool, black hole), or your posters: drifting rows, a wall they're pasted up on
+  (clean or brick), or one at a time. It can stand in for the TV's own screensaver.
 - **Navigation sounds:** soft tones as you move and select, if you like.
 
 ### Insights
@@ -307,7 +309,7 @@ are the app's own code, rendered in headless Chrome.</sub>
 ### Users and settings
 
 - **Plex Home:** switch user, with a PIN on the TV's number keyboard.
-- **Who's watching?** can greet you at start to pick a user.
+- **Who's watching?** can greet you at start to pick a user, however many there are.
 - **Non-admin users** can't sign out, change server or fix matches.
 - **Reset:** put every setting back to its default, or one user's top bar and Home rows
   (Settings → Account); sign-in, what you pinned, playlists and collections stay.
