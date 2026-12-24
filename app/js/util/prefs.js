@@ -14,11 +14,17 @@ const DEFAULTS = {
   homeShuffle: 'unwatched', // home Shuffle button: 'unwatched', 'all' or { shows: [{ key, title }] }
   quality: 'auto',       // streaming quality, see util/quality.js
   screensaver: 5,        // minutes without a key press (may be fractional); 0 = off
-  screensaverLogo: 'logo', // 'logo', 'dvd', 'backdrops', 'posters', 'wall', 'spot', 'pipes', 'starfield', 'beziers' or 'scenes'
+  screensaverLogo: 'logo', // 'logo', 'dvd', 'backdrops', 'posters', 'wall', 'spot', 'pipes', 'starfield', 'matrix', 'beziers' or 'scenes'
   screensaverScene: 'random', // scenes: 'random', 'aurora', 'nebula', 'plasma' (shown as Silk), 'fireflies', 'lava', 'waves', 'pool' or 'blackhole'
   nightSky: 'auto',        // Fireflies' stars: 'auto' (the time zone's), 'far', 'north', 'tropics' or 'south' (ui/nightsky.js)
   spotLook: 'spotlight',   // Poster spotlight: 'spotlight' or 'pan' (ui/posterspot.js, ui/posterone.js)
   wallLook: 'collage',    // Poster wall: 'collage' or 'street' (ui/posterwall.js)
+  matrixColour: 'green',  // Matrix rain (ui/matrix.js): 'green', 'blue', 'amber', 'red' or 'purple'
+  matrixReveal: false,    // the rain uncovers the library's backdrops
+  matrixRain: 'normal',   // 'light', 'normal' or 'heavy'
+  matrixSpeed: 'normal',  // 'slow', 'normal' or 'fast'
+  matrixSize: 'normal',   // 'small', 'normal' or 'large'
+  matrixTrail: 'normal',  // 'short', 'normal' or 'long'
   ownScreensaver: false,  // keep the TV's own screensaver off in Velox, Velox's taking its place (platform/tizen.js)
   screensaverText: true,  // backdrops: title and clock over the pictures; posters: the clock
   textSize: 'medium',    // overview text on Home and the detail pages: 'small', 'medium' or 'large'

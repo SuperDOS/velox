@@ -292,7 +292,7 @@ are the app's own code, rendered in headless Chrome.</sub>
   - Magnify: the focused poster grows, like the macOS Dock
   - Pop (the default): only the focused poster grows, in a blink
 - **Screensaver:** the bouncing Velox or DVD logo, a slideshow of your artwork, 3D Pipes,
-  Starfield, Bezier curves, ambient scenes (northern lights, nebula, silk, fireflies over
+  Starfield, Matrix rain (which can uncover your backdrops as it falls), Bezier curves, ambient scenes (northern lights, nebula, silk, fireflies over
   a meadow, lava lamp, wave machine, pool, black hole), or your posters: drifting rows,
   a wall they're pasted up on (clean or brick), or one at a time. It can stand in for the TV's own screensaver.
 - **Navigation sounds:** soft tones as you move and select, if you like.
@@ -522,7 +522,9 @@ by [plx-native](https://github.com/GLinnik21/plx-native). Headings use
 [Open Sans](https://fonts.google.com/specimen/Open+Sans) and body text
 [Inter](https://rsms.me/inter/) (SIL Open Font License). QR codes:
 [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) by Kazuhiko Arase
-(MIT). Rating logos belong to Rotten Tomatoes, IMDb and TMDB; the DVD Video logo to
+(MIT). The Matrix rain screensaver is modelled on
+[MatrixRainWallpaper](https://github.com/FrostedxFlames/MatrixRainWallpaper) (MIT), with the
+glyph font from [Rezmason/matrix](https://github.com/Rezmason/matrix) (MIT). Rating logos belong to Rotten Tomatoes, IMDb and TMDB; the DVD Video logo to
 DVD Format/Logo Licensing Corporation; Plex and the Plex logo belong to Plex, Inc.
 
 Velox is an independent project, not affiliated with Plex or Samsung.

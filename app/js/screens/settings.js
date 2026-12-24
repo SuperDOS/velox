@@ -43,7 +43,12 @@ const DISPLAYS = { fit: 'Fit (whole picture)', stretch: 'Stretch (fill the scree
 const CHAPTER_MARKERS = { missing: 'When Plex has none', always: 'Always', off: 'Off' };
 const SPOT_LOOKS = { spotlight: 'Spotlight', pan: 'Pan' };
 const WALL_LOOKS = { collage: 'Clean wall', street: 'Brick wall' };
-const SAVER_STYLES = { logo: 'Velox logo', dvd: 'DVD logo', backdrops: 'Backdrops', posters: 'Poster rows', wall: 'Poster wall', spot: 'Poster spotlight', pipes: '3D Pipes', starfield: 'Starfield', beziers: 'Bezier curves', scenes: 'Ambient scenes' };
+const SAVER_STYLES = { logo: 'Velox logo', dvd: 'DVD logo', backdrops: 'Backdrops', posters: 'Poster rows', wall: 'Poster wall', spot: 'Poster spotlight', pipes: '3D Pipes', starfield: 'Starfield', matrix: 'Matrix rain', beziers: 'Bezier curves', scenes: 'Ambient scenes' };
+const MATRIX_COLOURS = { green: 'Green', blue: 'Blue', amber: 'Amber', red: 'Red', purple: 'Purple' };
+const MATRIX_RAIN = { light: 'Light', normal: 'Normal', heavy: 'Heavy' };
+const MATRIX_SPEEDS = { slow: 'Slow', normal: 'Normal', fast: 'Fast' };
+const MATRIX_SIZES = { small: 'Small', normal: 'Normal', large: 'Large' };
+const MATRIX_TRAILS = { short: 'Short', normal: 'Normal', long: 'Long' };
 // A setting with more values than this: OK opens a list of them to pick from.
 const LIST_FROM = 5;
 // Night sky: Auto names the band the time zone gives.
@@ -290,6 +295,14 @@ export function SettingsScreen() {
       ...(pref('screensaverLogo') === 'scenes' ? [{ label: 'Scene', value: SAVER_SCENES[pref('screensaverScene')] || 'Random', run: () => pickFrom('Scene', 'screensaverScene', SAVER_SCENES), adjust: moveSaverScene }] : []),
       ...(pref('screensaverLogo') === 'scenes' && /^(random|fireflies)$/.test(pref('screensaverScene'))
         ? [tip(cycleRow('Night sky', 'nightSky', nightSkies()), 'The stars over the Fireflies meadow, as they are tonight where you are: by the TV\'s time zone, or a part of the world.')] : []),
+      ...(pref('screensaverLogo') === 'matrix' ? [
+        tip(toggleRow('Reveal backdrops', 'matrixReveal'), 'The falling code uncovers backdrops from your library, one after another.'),
+        tip(cycleRow('Colour', 'matrixColour', MATRIX_COLOURS), 'Green as in the film, or another colour.'),
+        tip(cycleRow('Rain', 'matrixRain', MATRIX_RAIN), 'How much code falls at once.'),
+        tip(cycleRow('Speed', 'matrixSpeed', MATRIX_SPEEDS), 'How fast it falls.'),
+        tip(cycleRow('Character size', 'matrixSize', MATRIX_SIZES), 'How large the characters are.'),
+        tip(cycleRow('Trails', 'matrixTrail', MATRIX_TRAILS), 'How long a trail each stream leaves behind it.'),
+      ] : []),
       tip({ label: 'Preview', value: 'Any key to exit', run: () => showScreensaver() }, 'See it now.'),
     ] },
     { name: 'Account', icon: icons.person, blurb: 'Server, users, audio and subtitle languages, signing out and resetting.', single: true, rows: () => [

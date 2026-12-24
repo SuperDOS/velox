@@ -11,6 +11,7 @@ import { timeOfDay, clockMode } from '../util/format.js';
 import { startPipes } from './pipes.js';
 import { screensaverRunning } from './trailer.js';
 import { startStarfield } from './starfield.js';
+import { startMatrix } from './matrix.js';
 import { startBeziers } from './beziers.js';
 import { startAurora, startNebula, startPlasma, startFireflies, startLava, startWaves, startPool } from './scenes.js';
 import { startBlackHole } from './blackhole.js';
@@ -19,7 +20,7 @@ import { startPosterSpot } from './posterspot.js';
 import { startPan } from './posterone.js';
 
 // The full-screen styles; each returns a stop function (the WebGL ones null without WebGL).
-const GL_STYLES = { pipes: startPipes, starfield: startStarfield, beziers: startBeziers, scenes: startScenes };
+const GL_STYLES = { pipes: startPipes, starfield: startStarfield, matrix: el => startMatrix(el, pref('matrixReveal') ? nextBackdrop : null), beziers: startBeziers, scenes: startScenes };
 
 // Ambient scenes: the one chosen in Settings, or with Random a different one
 // each time, changing every few minutes while the screensaver stays up.
@@ -191,6 +192,15 @@ async function loadSlides() {
   titles = list;
   slides = list.filter(m => m.art);
   slidesFrom = from;
+}
+
+// Matrix rain's next backdrop to uncover: its address, or null when there's none.
+async function nextBackdrop() {
+  const server = session.server;
+  if (!server) return null;
+  if (!slides.length || slidesFrom !== whereFrom()) await loadSlides();
+  if (!slides.length || slidesFrom !== whereFrom()) return null;
+  return server.image(slides[slideIndex++ % slides.length].art, 1920, 1080);
 }
 
 function showSlide() {

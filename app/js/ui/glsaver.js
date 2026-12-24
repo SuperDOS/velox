@@ -1,4 +1,4 @@
-// Shared setup for the WebGL screensavers (pipes, starfield, bezier, scenes): a
+// Shared setup for the WebGL screensavers (pipes, starfield, matrix, bezier, scenes): a
 // full-screen canvas and a compiled program, or null without WebGL.
 import { DEV } from '../config.js';
 
