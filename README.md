@@ -234,7 +234,8 @@ are the app's own code, rendered in headless Chrome.</sub>
 - **Missing seasons and episodes:** aired ones that aren't in your library show greyed in
   their places (from Plex Discover), with their air dates and summaries. Turn it off in
   Settings → Title pages.
-- **Actor pages** with photo, bio and filmography.
+- **Actor pages** with photo, what they do, bio, what they're known for, clips they
+  feature in, what you've seen them in and their filmography.
 - **Versions:** pick which file to play when there are several, each with its HDR or
   Dolby Vision and file size.
 - **Editions:** a film's edition (Director's Cut, Extended, IMAX…, from Plex or the file

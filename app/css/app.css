@@ -730,6 +730,8 @@ html.btn-icons-only .detail-buttons .btn span { display: none; }
 .person-photo img { width: 300px; height: 300px; object-fit: cover; display: block; }
 .person-text { position: absolute; left: 456px; top: 120px; width: calc(var(--W) - 560px); }
 .person-name { font: 700 calc(64px * var(--ts, 1)) / 1.1 var(--display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.person-roles { margin-top: 8px; font: 600 30px var(--body); color: var(--cream); }
+.person-roles:empty { display: none; }
 .person-meta { margin-top: 18px; font: 500 26px var(--body); color: var(--dim); min-height: 32px; }
 .person-summary {
   margin-top: 20px; max-width: 1300px; height: 195px;

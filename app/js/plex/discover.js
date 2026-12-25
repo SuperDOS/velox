@@ -26,6 +26,28 @@ export async function credits(id) {
   return (json.MediaContainer || {}).CreditGroup || [];
 }
 
+// What Plex is known to have of a person beyond the credits: the titles
+// they're known for, and clips they feature in (interviews, behind the
+// scenes), as Plex's own person page lists them. Each resolves to Plex's
+// records ([] when there are none or it fails).
+const personList = (id, what) => request(DISCOVER + '/library/people/' + id + '/' + what, { token: session.token })
+  .then(json => (json.MediaContainer || {}).Metadata || [], () => []);
+export const personKnownFor = id => personList(id, 'person_known_for');
+export const personVideos = id => personList(id, 'featured-videos');
+
+// Which of these discover ids you've watched (plex.tv's record), fifty a
+// request: { id: true }.
+export async function discoverWatched(ids) {
+  const out = {};
+  const parts = [];
+  for (let i = 0; i < ids.length; i += 50) parts.push(ids.slice(i, i + 50));
+  await Promise.all(parts.map(part => request(DISCOVER + '/library/metadata/' + part.join(',') + '/userState', { token: session.token }).then(json => {
+    const st = (json.MediaContainer || {}).UserState;
+    (Array.isArray(st) ? st : st ? [st] : []).forEach(u => { if (u.viewCount > 0) out[u.ratingKey] = true; });
+  }, () => {})));
+  return out;
+}
+
 // --- Watchlist (plex.tv, per account) -----------------------------------
 // Discover ids are the 24-hex tail of a plex:// guid.
 
