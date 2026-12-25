@@ -1,5 +1,5 @@
 // A titled page of rows, e.g. a library's Recommended page (its own hubs).
-import { h, setText, setTransform, fitText, toggleClass } from '../util/dom.js';
+import { h, setText, setMeta, setTransform, fitText, toggleClass } from '../util/dom.js';
 import { useAmbience, HeroArt } from '../ui/backdrop.js';
 import { showLogo } from '../ui/logo.js';
 import { renderRatings } from '../ui/ratings.js';
@@ -52,7 +52,7 @@ export function RowsScreen(title, load, { tabs: tabSection = null, tab = null, h
       item.type === 'episode' ? item.grandparentTitle : item.title, () => fitText(heroTitle, 64, 40));
     const which = item.type === 'episode' && !spoilerTitle(item) ? item.title || '' : '';
     const rest = metaLine(item, { score: false });
-    setText(heroMeta, which && rest ? which + '  ·  ' + rest : which || rest);
+    setMeta(heroMeta, which && rest ? which + '  ·  ' + rest : which || rest, item.contentRating);
     renderRatings(heroRatings, item);
     setText(heroSummary, item.summary || '');
     blurSummary(heroSummaryWrap, heroSummary, spoiler(item) && !!item.summary);

@@ -222,6 +222,8 @@ export function SettingsScreen() {
         'Leave out what you\'ve seen: on Home\'s rows only, or also in libraries, Recommended, collections and a show\'s episodes.'),
       tip(toggleRow('Watched marks', 'showWatched'), 'A check on posters of what you\'ve seen.'),
       tip(toggleRow('Unwatched counts', 'showUnwatchedCount'), 'How many episodes are left, on a show\'s or season\'s poster.'),
+      { heading: 'Not in your library' },
+      tip(toggleRow('Streaming service icons', 'serviceIcon'), 'On posters of titles that aren\'t in your library (Explore, the Watchlist, related titles): the service they stream on in your country, as Plex lists it.'),
       ...requestRows(),
     ] },
     { name: 'Title pages', icon: icons.page, blurb: 'What a movie\'s or show\'s page shows.', rows: () => [
@@ -230,7 +232,7 @@ export function SettingsScreen() {
       { heading: 'Ratings and awards' },
       tip(cycleRow('Rating logos', 'ratingLogos', { colour: 'Colour', mono: 'One colour' }), 'Rotten Tomatoes, IMDb and TMDB logos in their colours, or all in one.'),
       tip(toggleRow('Oscars', 'showOscars'), 'A film\'s Oscar wins, or nominations, after its ratings.'),
-      tip(toggleRow('Common Sense Media age', 'showAdvisory'), 'The age Common Sense Media recommends, with its one-line verdict.'),
+      tip(toggleRow('Common Sense Media age', 'showAdvisory'), 'The age Common Sense Media recommends, beside a title\'s scores. ▲ from the buttons and OK opens its review: why that age, what parents should know, and what parents and kids say.'),
       tip(cycleRow('Ratings & Reviews row', 'reviews', { both: 'Plex users and critics', users: 'Plex users', critics: 'Rotten Tomatoes critics', off: 'Off' }),
         'Reviews on a title\'s page: from Plex users, Rotten Tomatoes critics, both, or none.'),
       { heading: 'Story' },
@@ -1053,7 +1055,7 @@ export function SettingsScreen() {
     const cut = t => t.length > 34 ? t.slice(0, 33) + '…' : t;
     const shown = !v ? 'Not set' : secret && !open ? '\u2022'.repeat(12) : cut(v);
     const row = { label, value: shown, run: async () => {
-      const text = await showPrompt({ title: label, value: v, placeholder });
+      const text = await showPrompt({ title: label, value: v, placeholder, phone: secret ? 'key' : true });
       if (text === null) return;
       setPref(key, text || undefined);
       if (changed) changed();

@@ -1,7 +1,7 @@
 // Detail page for a movie, show or episode (seasons have their own page, season.js).
 import { addClock } from '../ui/clock.js';
 import { showLogo } from '../ui/logo.js';
-import { h, setText, setTransform, toggleClass, fitTitle } from '../util/dom.js';
+import { h, setText, setMeta, setTransform, toggleClass, fitTitle } from '../util/dom.js';
 import { useAmbience, HeroArt } from '../ui/backdrop.js';
 import { Row } from '../ui/row.js';
 import { session, serverOf } from '../session.js';
@@ -17,6 +17,7 @@ import { isAdmin } from '../homeUsers.js';
 import { SeasonScreen } from './season.js';
 import { enabled as seerrEnabled } from '../plex/seerr.js';
 import { openRequest, requestLabel } from '../ui/request.js';
+import { CommonSenseScreen } from './commonsense.js';
 import { warm as warmDiscover, discoverId, onWatchlist, setWatchlisted, cachedDetails, loadDetails, reviewsFor, reviewComments, activity as activityOf, missing as missingIn, merged } from '../plex/discover.js';
 import { error } from '../util/log.js';
 import { playTheme, leaveTheme } from '../ui/themeMusic.js';
@@ -47,10 +48,13 @@ export function DetailScreen(initial, { autoplay = false } = {}) {
   const sub = h('div', 'detail-sub', body);
   const metaRow = h('div', 'detail-meta', body);
   const meta = h('span', '', metaRow);
-  const ratingsEl = h('span', 'ratings', metaRow);
+  // Beside the scores: Common Sense Media's age, a chip that opens its review.
+  const ratingsRow = h('span', 'ratings', metaRow);
+  const advisoryEl = h('span', 'csm-chip', ratingsRow);
+  const ratingsEl = h('span', '', ratingsRow);
+  let advisoryOn = false;
   const flagsEl = h('div', 'detail-flags', body);
   const tags = h('div', 'detail-tags', body);
-  const advisoryEl = h('div', 'detail-advisory', body); // Common Sense Media, from plex.tv
   // The summary, blurred for an unwatched episode when spoilers are hidden,
   // with Reveal summary over it (▲ from the buttons, then OK).
   const summaryWrap = h('div', 'summary-wrap', body);
@@ -132,7 +136,7 @@ export function DetailScreen(initial, { autoplay = false } = {}) {
     showLogo(logo, title, logoPath ? server.image(logoPath, 720, 240, { format: 'png' }) : '', showTitle, () => fitTitle(title, 70, 42));
     setText(sub, subText());
     renderOriginal();
-    setText(meta, metaLine(item, { score: false, edition: false }));
+    setMeta(meta, metaLine(item, { score: false, edition: false }), item.contentRating);
     renderRatings(ratingsEl, item);
     flagsEl.innerHTML = '';
     // From someone else's server: whose, first (its dot as on the posters).
@@ -171,17 +175,24 @@ export function DetailScreen(initial, { autoplay = false } = {}) {
     art.set(server.image(artPath, 1920, 1080));
   }
 
-  // From the title's plex.tv record: Common Sense Media's age under the tags,
-  // and a Reviews button when Rotten Tomatoes critics are quoted.
+  // From the title's plex.tv record: Common Sense Media's age beside the
+  // scores (OK on it: its whole review, screens/commonsense.js), and a
+  // Reviews button when Rotten Tomatoes critics are quoted.
+  function showAdvisory(age) {
+    advisoryOn = !!age;
+    const html = age ? icons.commonSense + '<span>age ' + age + '+</span>' + icons.chevronRight : '';
+    if (advisoryEl._html !== html) { advisoryEl._html = html; advisoryEl.innerHTML = html; }
+    if (!advisoryOn && zone === 'advisory') { zone = 'buttons'; renderFocus(); }
+  }
   function renderAdvisory() {
-    if (item.missing) { setText(advisoryEl, ''); return; }
+    if (item.missing) { showAdvisory(null); return; }
     const d = cachedDetails(item);
     if (d === undefined) {
       const was = item;
       loadDetails(item).then(() => { if (alive && item === was) { renderAdvisory(); renderButtons(); } });
     }
     const a = pref('showAdvisory') && d && d.advisory;
-    setText(advisoryEl, a ? 'Common Sense Media' + (a.age ? ': age ' + a.age + '+' : '') + (a.line ? '   ·   ' + a.line : '') : '');
+    showAdvisory(a ? a.age : null);
   }
 
   // Settings → Appearance → Reviews (plex/discover.js).
@@ -503,6 +514,7 @@ export function DetailScreen(initial, { autoplay = false } = {}) {
 
   function renderFocus() {
     toggleClass(reveal, 'focus', zone === 'summary');
+    toggleClass(advisoryEl, 'focus', zone === 'advisory');
     toggleClass(activityEl, 'focus', zone === 'activity');
     buttons.forEach((b, i) => toggleClass(b.el, 'focus', zone === 'buttons' && i === buttonIndex));
     if (seasonRow) seasonRow.setActive(zone === 'seasons');
@@ -510,7 +522,7 @@ export function DetailScreen(initial, { autoplay = false } = {}) {
     if (cast) cast.setActive(zone === 'cast');
     shelves.forEach((sh, i) => sh.row.setActive(zone === 'shelf' + i));
     setTransform(body, 'translateY(' + (-shiftFor(zone)) + 'px)');
-    toggleClass(el, 'shifted', zone !== 'buttons' && zone !== 'summary' && zone !== 'activity' && !(zone === 'episodes' && item.type === 'episode'));
+    toggleClass(el, 'shifted', zone !== 'buttons' && zone !== 'summary' && zone !== 'advisory' && zone !== 'activity' && !(zone === 'episodes' && item.type === 'episode'));
   }
 
   // "4K · Dolby Vision · HEVC · MKV · 58.1 Mbps · 7.1 · 61.2 GB", plus the
@@ -586,7 +598,7 @@ export function DetailScreen(initial, { autoplay = false } = {}) {
   // Seasons slide up by SHIFT; the rows under them further, by however far
   // below the first row they sit.
   function shiftFor(z) {
-    if (z === 'buttons' || z === 'summary' || z === 'activity') return 0;
+    if (z === 'buttons' || z === 'summary' || z === 'activity' || z === 'advisory') return 0;
     // An episode's strip: only as far up as it takes to show it whole.
     if (z === 'episodes' && item.type === 'episode') return Math.max(0, body.offsetTop + episodesWrap.offsetTop + episodes.row.height - (H - 70));
     const wrap = z === 'episodes' && seasonRow ? episodesWrap : z === 'cast' ? castWrap : z.indexOf('shelf') === 0 ? shelves[+z.slice(5)].wrap : null;
@@ -929,11 +941,19 @@ export function DetailScreen(initial, { autoplay = false } = {}) {
       if (zone === 'summary') {
         if (action === 'enter') { revealSummary(); return true; }
         if (action === 'down') { zone = 'buttons'; renderFocus(); return true; }
-        if (action === 'up') return false; // the Home button
+        if (action === 'up') { if (!advisoryOn) return false; zone = 'advisory'; renderFocus(); return true; }
         if (action === 'back') { zone = 'buttons'; renderFocus(); return true; }
         return true;
       }
+      // Common Sense Media's age, beside the scores: ▲ from the buttons.
+      if (zone === 'advisory') {
+        if (action === 'enter') { router.push(CommonSenseScreen(item)); return true; }
+        if (action === 'down' || action === 'back') { zone = action === 'down' && hidden() ? 'summary' : 'buttons'; renderFocus(); return true; }
+        if (action === 'up') return false; // the Home button
+        return true;
+      }
       if (action === 'up' && zone === 'buttons' && hidden()) { zone = 'summary'; renderFocus(); return true; }
+      if (action === 'up' && zone === 'buttons' && advisoryOn) { zone = 'advisory'; renderFocus(); return true; }
       if (action === 'up') return moveZone(-1); // false at the top: the Home button
       if (action === 'down') { moveZone(1); return true; }
       if (action === 'play' || action === 'playpause') {

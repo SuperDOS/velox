@@ -2,8 +2,11 @@
 import { h, toggleClass, setTransform } from '../util/dom.js';
 import * as router from '../router.js';
 import { loopText } from './focusfx.js';
+import { openPhoneText } from './phonetext.js';
+import { warn } from '../util/log.js';
 
-// items: [{ label, icon?, end?, run, on?, stay?, adjust?, className?, font? }]; a null entry draws a separator.
+// items: [{ label, icon?, end?, run, on?, stay?, adjust?, className?, font? }]; a null entry draws a separator,
+// { heading } a line of small print over the rows after it (neither takes focus).
 // end: markup at the row's right edge (a shared server's colour dot).
 // font: the label in that font-family (a font list).
 // className: extra classes on the row (menu-nested: indented under the row above).
@@ -16,9 +19,10 @@ import { loopText } from './focusfx.js';
 // oneLine: long labels end in "…" instead of wrapping (a list of names).
 // fit: the box as wide as its longest row needs, on one line (up to most of
 // the screen), instead of the usual width.
-export function showMenu({ title, subtitle, items, onClose, start = 0, focus = null, anchor = null, oneLine = false, fit = false }) {
+// center: in the middle of the screen (a list to read), not at the right edge.
+export function showMenu({ title, subtitle, items, onClose, start = 0, focus = null, anchor = null, oneLine = false, fit = false, center = false }) {
   const el = h('div', 'menu-overlay', document.body);
-  const box = h('div', 'menu-box' + (oneLine || fit ? ' menu-oneline' : '') + (fit ? ' menu-fit' : ''), el);
+  const box = h('div', 'menu-box' + (oneLine || fit ? ' menu-oneline' : '') + (fit ? ' menu-fit' : '') + (center ? ' menu-center' : ''), el);
   const titleEl = h('div', 'menu-title', box);
   titleEl.textContent = title || '';
   const subEl = subtitle != null ? h('div', 'menu-sub', box) : null;
@@ -29,6 +33,7 @@ export function showMenu({ title, subtitle, items, onClose, start = 0, focus = n
   const rows = [];
   items.forEach(it => {
     if (!it) { h('div', 'menu-sep', track); return; }
+    if (it.heading) { h('div', 'menu-head', track).textContent = it.heading; return; }
     const row = h('div', 'menu-row', track);
     if (it.icon) row.innerHTML = it.icon;
     if (it.on) row.classList.add('on');
@@ -43,7 +48,7 @@ export function showMenu({ title, subtitle, items, onClose, start = 0, focus = n
   });
   if (anchor) placeUnder(el, box, anchor);
   loopText(titleEl); // a title too long for the box scrolls round
-  const on = items.filter(Boolean).findIndex(it => it.on);
+  const on = items.filter(it => it && !it.heading).findIndex(it => it.on);
   let index = focus != null ? focus : on >= 0 ? on : start;
   const render = () => {
     rows.forEach((r, i) => toggleClass(r.el, 'focus', i === index));
@@ -118,7 +123,11 @@ export function relabel(item, label, end) {
 const IME_DONE = 65376;
 const IME_CANCEL = 65385;
 // secret: a PIN (hidden digits, the TV's number keypad).
-export function showPrompt({ title, value = '', placeholder = '', secret = false }) {
+// phone: long things (addresses, API keys) can come from a phone or computer
+// instead (ui/phonetext.js): a QR code and an address under the field, and
+// what's sent there answers the prompt. The TV's keyboard would cover them,
+// so it waits for OK. phone: 'key' keeps what's set now off that page.
+export function showPrompt({ title, value = '', placeholder = '', secret = false, phone = false }) {
   return new Promise(resolve => {
     const el = h('div', 'menu-overlay', document.body);
     const box = h('div', 'menu-box prompt-box', el);
@@ -135,11 +144,15 @@ export function showPrompt({ title, value = '', placeholder = '', secret = false
       input.style.webkitTextSecurity = 'disc';
       input.classList.add('prompt-pin');
     }
-    h('div', 'menu-sub', box).textContent = 'OK to apply · Back to cancel';
+    const hint = h('div', 'menu-sub', box);
+    hint.textContent = 'OK to apply · Back to cancel';
     let done = false;
+    let typing = !phone; // the field has the keys (the TV's keyboard is up)
+    let page = null;
     const finish = v => {
       if (done) return;
       done = true;
+      if (page) page.close();
       input.blur();
       router.setModal(null);
       if (el.parentNode) el.parentNode.removeChild(el);
@@ -151,13 +164,40 @@ export function showPrompt({ title, value = '', placeholder = '', secret = false
     });
     // Plex PINs are four digits: the fourth one answers.
     if (secret) input.addEventListener('input', () => { if (/^\d{4}$/.test(input.value)) finish(input.value); });
+    const type = () => { typing = true; hint.textContent = 'OK to apply · Back to cancel'; input.focus(); };
+    if (phone) {
+      box.classList.add('prompt-phone');
+      hint.textContent = 'OK to type here · Back to cancel';
+      const wrap = h('div', 'prompt-qr', box);
+      const qrBox = h('div', 'prompt-qr-box', wrap);
+      const side = h('div', 'prompt-qr-side', wrap);
+      h('div', 'prompt-qr-label', side).textContent = 'Or type it on your phone or computer';
+      const where = h('div', 'prompt-qr-url', side);
+      where.textContent = 'Getting the page ready…';
+      const note = h('div', 'prompt-qr-note', side);
+      openPhoneText({ title, placeholder, value: phone === 'key' ? '' : value }).then(p => {
+        if (done) { p.close(); return; }
+        page = p;
+        qrBox.innerHTML = p.svg;
+        wrap.classList.add('ready');
+        where.textContent = p.url.replace(/^http:\/\//, '');
+        note.textContent = 'Scan the code, or open the address in a browser on the same network as the TV.';
+        p.sent.then(text => { input.value = text; finish(text.trim()); });
+      }, e => {
+        // No page (the service didn't start, no network): the TV's keyboard, as ever.
+        warn('phone text unavailable:', e && e.message);
+        if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
+        box.classList.remove('prompt-phone');
+        if (!done && !typing) type();
+      });
+    }
     router.setModal({
       onKey(action) {
-        if (action === 'enter') finish(input.value.trim());
+        if (action === 'enter') { if (typing) finish(input.value.trim()); else type(); }
         else if (action === 'back') finish(null);
-        else if (action === 'down' || action === 'up') input.focus();
+        else if (action === 'down' || action === 'up') { if (typing) input.focus(); }
       },
     });
-    setTimeout(() => input.focus(), 50);
+    if (typing) setTimeout(() => input.focus(), 50);
   });
 }

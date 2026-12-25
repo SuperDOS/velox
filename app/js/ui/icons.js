@@ -89,3 +89,5 @@ export const download = line('<circle cx="12" cy="12" r="8.6"/><path d="M12 7.5v
 export const calendar = line('<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 9.8h17M8 3v4M16 3v4"/>');
 export const clockIcon = line('<circle cx="12" cy="12" r="8.6"/><path d="M12 7.5V12l3 2"/>');
 export const alert = line('<circle cx="12" cy="12" r="8.6"/><path d="M12 7.5v5.5M12 16.2v.3"/>');
+// Common Sense Media's mark: a tick in a ring (its age chip and review page).
+export const commonSense = '<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.2" stroke-width="1.8"/><path d="M7.6 12.4l3 3 5.8-6.6" stroke-width="2.2"/></g></svg>';

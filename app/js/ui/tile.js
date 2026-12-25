@@ -5,6 +5,7 @@ import { load } from './images.js';
 import { serverOf, isShared } from '../session.js';
 import { serverColour, PEOPLE } from '../plex/shared.js';
 import { airLabel } from '../plex/airing.js';
+import { discoverId, cachedService, loadService } from '../plex/discover.js';
 import { progress, episodeLabel, metaLine } from '../util/format.js';
 import { check, collection as collectionIcon } from './icons.js';
 import { pref, prefsVersion } from '../util/prefs.js';
@@ -173,6 +174,16 @@ function mosaic(tile, item, server) {
   tile.mosaicImgs.forEach((img, i) => { img.src = server ? server.image(paths[i % paths.length], w, hh) : ''; });
 }
 
+function showService(tile, svc) {
+  if (!svc && !tile.service) return;
+  if (!tile.service) {
+    tile.service = h('img', 'tile-service', tile.frame);
+    tile.service.alt = '';
+  }
+  show(tile.service, !!svc);
+  if (svc && tile.service.getAttribute('src') !== svc.icon) tile.service.src = svc.icon;
+}
+
 export function fillTile(tile, item) {
   // A settings change (prefsVersion) re-fills the same item.
   if (tile.item === item && tile.gen === prefsVersion()) return;
@@ -185,6 +196,7 @@ export function fillTile(tile, item) {
     setText(tile.ph, '');
     show(tile.bar, false);
     show(tile.badge, false);
+    showService(tile, null);
     show(tile.ep, false);
     if (tile.cap) { setText(tile.cap, ''); setText(tile.sub, ''); }
     if (tile.text) setText(tile.text, '');
@@ -242,6 +254,13 @@ export function fillTile(tile, item) {
     if (colour) tile.owner.style.color = colour;
     toggleClass(tile.owner, 'over-bar', p > 0.01);
   }
+
+  // Not in the library: the service it streams on, top left (Settings →
+  // Library → Streaming service icons). Known a moment after the poster.
+  const svcId = pref('serviceIcon') && item.remote && (item.type === 'movie' || item.type === 'show') ? discoverId(item) : null;
+  const svc = svcId ? cachedService(svcId) : null;
+  showService(tile, svc);
+  if (svcId && svc === undefined) loadService(svcId).then(v => { if (tile.item === item) showService(tile, v); });
 
   // "S1 · E2" on episode pictures (tiles with captions already say it there).
   // Home's airing rows: when it airs or aired, and a premiere or finale.

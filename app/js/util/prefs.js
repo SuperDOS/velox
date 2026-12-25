@@ -73,6 +73,7 @@ const DEFAULTS = {
   spoilerTitles: false,   // with spoilerPictures: their titles as "Episode 3" too
   showWatched: true,     // check badge on watched items
   showUnwatchedCount: true, // unwatched-episode count on shows and seasons
+  serviceIcon: true,     // titles not in the library: the service they stream on, in the poster's corner
   uiSize: 100,           // interface size in percent (util/screen.js): 100 for across the room, down to 70 up close
   focusStyle: 'pop',     // how focus shows on tiles: 'slide' (border), 'spotlight' or 'magnify' (ui/focusfx.js)
   rowFocus: 'middle',    // a row's focused tile: 'left' (fixed in the first place, the row slides, as Plex) or 'middle'

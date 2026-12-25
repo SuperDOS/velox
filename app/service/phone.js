@@ -1,0 +1,239 @@
+// Type it on your phone (js/ui/phonetext.js): while a text prompt is open in
+// Velox, this serves a one-field page on the TV's own address, which a phone
+// or computer on the same network opens from the QR code (or the address
+// under it), and hands what's sent there to Velox.
+//
+//   From Velox only (127.0.0.1):
+//     POST /open        {token, title, placeholder, value} → {port, ip}
+//     GET  /poll?t=     waits up to 20 s → {value} once something's sent, else {}
+//     POST /close?t=    the prompt closed
+//   From the network:
+//     GET  /<token>     the page
+//     POST /<token>     v=<text>: kept for Velox's next poll, and the token is spent
+//
+// One prompt at a time, known by its token (made by Velox, shown only on the
+// TV); anything else is a 404, and thirty wrong guesses end the prompt's
+// page. Nothing is kept: the service quits a minute after its last request
+// (Velox polls for as long as the prompt is open).
+var PORT = 41818;
+var IDLE_MS = 60000;
+var POLL_MS = 20000;
+var MAX_TEXT = 2000;
+var MAX_MISSES = 30;
+
+var server = null;
+var listening = false;
+var idleTimer = null;
+// { token, title, placeholder, value, sent: null | text, waiting: [fn], misses }
+var session = null;
+
+function quitLater() {
+  clearTimeout(idleTimer);
+  if (!IDLE_MS) return;
+  idleTimer = setTimeout(function () {
+    try { if (server) server.close(); } catch (e) {}
+    try { tizen.application.getCurrentApplication().exit(); } catch (e) { try { process.exit(0); } catch (e2) {} }
+  }, IDLE_MS);
+}
+
+// The TV's address on the network (the first one that isn't its own loopback).
+function lanIp() {
+  try {
+    var nets = require('os').networkInterfaces();
+    var names = Object.keys(nets);
+    for (var i = 0; i < names.length; i++) {
+      for (var j = 0; j < nets[names[i]].length; j++) {
+        var a = nets[names[i]][j];
+        if ((a.family === 'IPv4' || a.family === 4) && !a.internal && a.address.indexOf('169.254.') !== 0) return a.address;
+      }
+    }
+  } catch (e) {}
+  return '';
+}
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+var STYLE = 'html{background:#0b0d12;color:#fff7e6;font:17px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}' +
+  'body{margin:0 auto;max-width:560px;padding:32px 22px}' +
+  '.v{font-size:14px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#D95F0E}' +
+  'h1{margin:10px 0 6px;font-size:26px;line-height:1.2}' +
+  'p{margin:0 0 20px;color:#a89f8e}' +
+  'textarea{display:block;box-sizing:border-box;width:100%;padding:14px;border:0;border-radius:12px;outline:0;resize:vertical;' +
+  'background:#1d2027;color:#fff7e6;font:16px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;word-break:break-all}' +
+  'textarea:focus{box-shadow:0 0 0 3px #D95F0E}' +
+  'button{display:block;width:100%;margin-top:16px;padding:15px;border:0;border-radius:12px;background:#D95F0E;color:#0b0d12;font-family:inherit;font-size:17px;font-weight:700}';
+
+function shell(title, inner) {
+  return '<!doctype html><html lang="en"><head><meta charset="utf-8">' +
+    '<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">' +
+    '<title>' + esc(title) + ' · Velox</title><style>' + STYLE + '</style></head><body><div class="v">Velox</div>' + inner + '</body></html>';
+}
+
+function formPage(s) {
+  return shell(s.title, '<h1>' + esc(s.title) + '</h1>' +
+    '<p>Type or paste it here and it goes to the TV.</p>' +
+    '<form method="post" action="/' + esc(s.token) + '">' +
+    '<textarea name="v" rows="3" maxlength="' + MAX_TEXT + '" placeholder="' + esc(s.placeholder) + '" autofocus ' +
+    'autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false">' + esc(s.value) + '</textarea>' +
+    '<button type="submit">Send to the TV</button></form>');
+}
+
+function notePage(title, text) {
+  return shell(title, '<h1>' + esc(title) + '</h1><p>' + esc(text) + '</p>');
+}
+
+function local(rq) {
+  var a = (rq.socket && rq.socket.remoteAddress) || '';
+  return a === '127.0.0.1' || a === '::1' || a === '::ffff:127.0.0.1';
+}
+
+function body(rq, done) {
+  var chunks = [], size = 0, over = false;
+  rq.on('data', function (c) {
+    size += c.length;
+    if (size > MAX_TEXT * 12 + 4096) over = true; else chunks.push(c);
+  });
+  rq.on('end', function () { done(over ? null : Buffer.concat(chunks).toString('utf8')); });
+  rq.on('error', function () { done(null); });
+}
+
+function json(rs, status, obj) {
+  rs.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' });
+  rs.end(JSON.stringify(obj));
+}
+
+function html(rs, status, text) {
+  rs.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+  rs.end(text);
+}
+
+function query(url, name) {
+  var m = new RegExp('[?&]' + name + '=([^&]*)').exec(url);
+  try { return m ? decodeURIComponent(m[1]) : ''; } catch (e) { return ''; }
+}
+
+// Answers Velox's waiting polls with what was sent (or nothing, on closing).
+function wake() {
+  if (!session) return;
+  var fns = session.waiting;
+  session.waiting = [];
+  for (var i = 0; i < fns.length; i++) fns[i]();
+}
+
+function end() {
+  wake();
+  session = null;
+}
+
+function fromVelox(rq, rs, path) {
+  if (rq.method === 'OPTIONS') {
+    rs.writeHead(204, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST', 'Access-Control-Allow-Headers': 'Content-Type' });
+    rs.end();
+    return;
+  }
+  if (path === '/open' && rq.method === 'POST') {
+    body(rq, function (text) {
+      var o = null;
+      try { o = JSON.parse(text); } catch (e) {}
+      if (!o || !/^[a-z0-9]{6,32}$/.test(String(o.token || ''))) { json(rs, 400, { error: 'bad request' }); return; }
+      end();
+      session = {
+        token: String(o.token), title: String(o.title || 'Text').slice(0, 200), placeholder: String(o.placeholder || '').slice(0, 200),
+        value: String(o.value || '').slice(0, MAX_TEXT), sent: null, waiting: [], misses: 0,
+      };
+      json(rs, 200, { port: PORT, ip: lanIp() });
+    });
+    return;
+  }
+  var s = session && session.token === query(rq.url, 't') ? session : null;
+  if (path === '/poll' && rq.method === 'GET') {
+    if (!s) { json(rs, 404, { error: 'closed' }); return; }
+    var answered = false;
+    var answer = function () {
+      if (answered) return;
+      answered = true;
+      clearTimeout(timer);
+      json(rs, 200, s.sent == null ? {} : { value: s.sent });
+    };
+    var timer = setTimeout(answer, POLL_MS);
+    if (s.sent != null) answer(); else s.waiting.push(answer);
+    return;
+  }
+  if (path === '/close' && rq.method === 'POST') {
+    if (s) end();
+    json(rs, 200, {});
+    return;
+  }
+  json(rs, 404, { error: 'not found' });
+}
+
+function fromNetwork(rq, rs, path) {
+  var s = session;
+  if (!s || path !== '/' + s.token) {
+    if (s && ++s.misses >= MAX_MISSES) end();
+    html(rs, 404, notePage('Nothing here', 'This page is only open while Velox is asking for text on the TV. Scan the code on the TV again.'));
+    return;
+  }
+  if (rq.method === 'GET') {
+    html(rs, 200, s.sent == null ? formPage(s) : notePage('Sent', 'Velox has it. You can close this page.'));
+    return;
+  }
+  if (rq.method !== 'POST') { html(rs, 405, notePage('Nothing here', '')); return; }
+  body(rq, function (text) {
+    var v = null;
+    if (text != null) {
+      var m = /(?:^|&)v=([^&]*)/.exec(text);
+      try { v = m ? decodeURIComponent(m[1].replace(/\+/g, ' ')) : null; } catch (e) {}
+    }
+    if (v == null || session !== s) { html(rs, 400, notePage('That didn\'t go through', 'Scan the code on the TV and try again.')); return; }
+    // One line, as the TV's keyboard would give.
+    s.sent = v.replace(/[\r\n\t]+/g, ' ').replace(/^\s+|\s+$/g, '').slice(0, MAX_TEXT);
+    wake();
+    html(rs, 200, notePage('Sent', 'Velox has it. You can close this page.'));
+  });
+}
+
+function handle(rq, rs) {
+  quitLater();
+  var path = rq.url.split('?')[0];
+  var mine = path === '/open' || path === '/poll' || path === '/close';
+  if (mine && local(rq)) fromVelox(rq, rs, path); else fromNetwork(rq, rs, path);
+}
+
+function start(done) {
+  if (listening) { done('ready ' + PORT); return; }
+  var http;
+  try { http = require('http'); } catch (e) { done('failed ' + e.message); return; }
+  server = http.createServer(handle);
+  server.on('error', function (e) {
+    // Still running from the last prompt (another instance of this service).
+    if (e.code === 'EADDRINUSE') { listening = true; done('ready ' + PORT); return; }
+    done('failed ' + e.code + ' ' + e.message);
+  });
+  server.listen(PORT, '0.0.0.0', function () { listening = true; done('ready ' + PORT); });
+}
+
+function reply(req, status) {
+  try { if (req) req.replyResult([new tizen.ApplicationControlData('status', [status])]); } catch (e) {}
+}
+
+module.exports.onStart = function () {};
+
+module.exports.onRequest = function () {
+  var req = null;
+  try { req = tizen.application.getCurrentApplication().getRequestedAppControl(); } catch (e) {}
+  quitLater();
+  start(function (status) { reply(req, status); });
+};
+
+module.exports.onExit = function () {
+  try { if (server) server.close(); } catch (e) {}
+};
+
+// On a computer, for the app in a desktop browser: node app/service/phone.js
+if (typeof tizen === 'undefined' && require.main === module) {
+  IDLE_MS = 0; // nothing starts it again here: it stays up
+  start(function (status) { console.log(status, lanIp()); });
+}

@@ -161,6 +161,14 @@ are the app's own code, rendered in headless Chrome.</sub>
   Requests): each person signs in with their own Plex account and requests under
   Seerr's rules for them. Velox needs Seerr's API key too: the TV can't keep Seerr's
   sign-in cookie.
+- **Type keys and addresses on your phone:** the prompt for Seerr's address and API
+  key, Sonarr's address and the YouTube API key shows a QR code and an address. Open it
+  on a phone or computer on the TV's network, type or paste, and it lands on the TV.
+  The page comes from the TV itself and is only there while the prompt is open.
+- **Where it's streaming:** a title that isn't in your library says which services
+  stream it in your country, as Plex's own apps list it; **Where to watch** lists them
+  all with what they ask to rent or buy. Posters of such titles carry the service's
+  icon (Settings → Library → Streaming service icons).
 - **Request** on a missing season's page, a season with missing episodes, a show with
   missing seasons and a missing episode's page: that season, all the missing ones, or
   one by one, each with where it stands (waiting for approval, downloading 45%…), and
@@ -202,7 +210,8 @@ are the app's own code, rendered in headless Chrome.</sub>
 - **Ratings & Reviews:** a row of review cards like Plex Web's: Plex users' reviews in
   Plex's order (the most commented and liked first) with their stars and counts, then
   Rotten Tomatoes critics' quotes (users, critics, both or neither); OK reads one in
-  full, with its comments. Plus Common Sense Media's age and one line on what to expect.
+  full, with its comments. Plus Common Sense Media's age beside the scores; OK on it
+  opens its review (why that age, what parents should know, what parents and kids say).
 - **Activity by you and friends:** under the buttons, who watched the title or put it on
   their Watchlist (their pictures, "Activity by you and …"); OK lists them, newest first.
 - **Original title:** a film's name in its own language under its title, when the server
@@ -459,7 +468,8 @@ app/            the whole TV app; deploy.sh copies it to build/app and packages 
   js/plex/      plex.tv sign-in and Home users, Plex Media Server API, Plex Discover (people, Explore), Seerr and Sonarr
   js/platform/  Tizen keys and device info, AVPlay / <video> player, home-bar tiles
   js/util/      preferences, interface size, formatting, streaming quality, storage
-  service/      background services: the home-bar tiles, and the YouTube recap page on 127.0.0.1
+  service/      background services: the home-bar tiles, and the YouTube recap page on 127.0.0.1,
+                and the page for typing a key or an address on your phone
 scripts/        setup.sh (Tizen Studio, optional) and deploy.sh (build, bundle, install)
 tools/          dev server, TV eval, network remote; browser/ drives a desktop Chrome
 ```

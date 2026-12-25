@@ -133,7 +133,7 @@ function readDetails(json, type) {
   const csm = (m.CommonSenseMedia || [])[0];
   const age = csm && (csm.AgeRating || []).find(a => a.age);
   return {
-    summary: m.summary || '', tagline: m.tagline || '', year: m.year || null, released: m.originallyAvailableAt || '',
+    summary: m.summary || '', tagline: m.tagline || '', year: m.year || null, contentRating: m.contentRating || '', released: m.originallyAvailableAt || '',
     art: m.art || pic(m, 'background'), thumb: m.thumb || pic(m, 'coverPoster'),
     people: people(m.Role).concat(people(m.Director, 'Director'), people(m.Writer, 'Writer')),
     oscars: type === 'movie' && oscarList.length ? { wins: oscarList.filter(a => a.isWinner).length, nominations: oscarList.length } : null,
@@ -258,7 +258,7 @@ export function activity(item) {
 // the library item's plex:// guid; what's aired there and not in the
 // library is shown greyed in its place.
 const childCache = new Map();
-onUserChange(() => [detailCache, userReviewCache, activityCache, childCache].forEach(m => m.clear()));
+onUserChange(() => [detailCache, userReviewCache, activityCache, childCache, whereCache, serviceCache].forEach(m => m.clear()));
 
 function plexId(guid) {
   const m = /^plex:\/\/[a-z]+\/([0-9a-f]{24})$/.exec(guid || '');
@@ -361,6 +361,117 @@ export async function related(item) {
           guid: m.guid || 'plex://' + m.type + '/' + m.ratingKey, ratingKey: 'discover:' + m.ratingKey,
           sub: m.year ? String(m.year) : '', remote: true })) }), () => null)));
   return lists.filter(l => l && l.items.length);
+}
+
+// Common Sense Media's whole review of a title: { age, stars, line, parents,
+// good, talk: [text], concerns and positives: [{ label, rating 0–5, text }],
+// parentsSay and kidsSay: { age, stars, count } or null }. null: none.
+const senseCache = new Map();
+export function commonSense(item) {
+  const id = detailId(item);
+  if (!id) return Promise.resolve(null);
+  if (!senseCache.has(id)) {
+    senseCache.set(id, request(DISCOVER + '/library/metadata/' + id + '/commonsensemedia', { token: session.token }).then(json => {
+      const c = ((json.MediaContainer || {}).CommonSenseMedia || [])[0];
+      if (!c) return null;
+      const ages = c.AgeRating || [];
+      const official = ages.find(a => a.type === 'official') || {};
+      const say = type => {
+        const a = ages.find(x => x.type === type);
+        return a && a.age && a.ratingCount ? { age: Math.round(a.age), stars: Math.round(a.rating || 0), count: a.ratingCount } : null;
+      };
+      const topics = positive => (c.ParentalAdvisoryTopic || []).filter(t => !!t.positive === positive && t.tag)
+        .map(t => ({ label: t.label || '', rating: t.rating, text: t.tag }));
+      return {
+        age: official.age ? Math.round(official.age) : null, stars: official.rating || 0, line: c.oneLiner || '',
+        parents: c.parentsNeedToKnow || '', good: c.anyGood || '', talk: (c.TalkingPoint || []).map(t => t.tag).filter(Boolean),
+        concerns: topics(false), positives: topics(true), parentsSay: say('adult'), kidsSay: say('child'),
+      };
+    }).catch(() => { senseCache.delete(id); return null; }));
+  }
+  return senseCache.get(id);
+}
+
+// Where a title can be watched, as Plex's own apps list it, for the country
+// Plex places the account in: { streaming, paid }, each a list of services in
+// Plex's order: { name, icon, offer }. streaming: with a subscription or
+// free; paid: to rent or buy, offer its lowest prices ("Rent SEK 49.00 · Buy
+// SEK 99.00"). null: Plex couldn't say.
+// Plex's own free streams are left out: Velox can't play them (they come
+// with ads only Plex's apps show), so listing Plex would point nowhere.
+const whereCache = new Map();
+const PAID = ['rent', 'buy'];
+const OWN = 'plex';
+export function whereToWatch(id) {
+  if (!id) return Promise.resolve(null);
+  if (!whereCache.has(id)) {
+    whereCache.set(id, request(DISCOVER + '/library/metadata/' + id + '/availabilities', { token: session.token }).then(json => {
+      const list = (((json && json.MediaContainer) || {}).Availability || []).filter(a => a && a.title && a.platform !== OWN)
+        .sort((a, b) => (a.platformPriority || 0) - (b.platformPriority || 0));
+      const out = { streaming: [], paid: [] };
+      list.forEach(a => {
+        const paid = PAID.indexOf(a.offerType) >= 0;
+        const to = paid ? out.paid : out.streaming;
+        let s = to.find(x => x.name === a.title);
+        if (!s) to.push(s = { name: a.title, icon: a.platformColorThumb || '', offer: paid ? '' : a.offerTitle || '', prices: {} });
+        // One service sells it in SD, HD and UHD: the lowest of each kind.
+        const had = s.prices[a.offerType];
+        if (paid && (!had || (Number(a.price) || 0) < had.price)) s.prices[a.offerType] = { price: Number(a.price) || 0, text: a.offerTitle || '' };
+      });
+      out.paid.forEach(s => { s.offer = PAID.map(k => s.prices[k] && s.prices[k].text).filter(Boolean).join('  ·  '); });
+      return out;
+    }).catch(() => { whereCache.delete(id); return null; }));
+  }
+  return whereCache.get(id);
+}
+
+// The service a title streams on (a subscription or free; not the shops that
+// rent or sell it), for the corner of its poster: { name, icon }, the first
+// in Plex's order, or null. Asked for twenty titles at a time, as the
+// posters come on screen.
+const serviceCache = new Map(); // id → the service, null (none), or a promise (on its way)
+let serviceQueue = [];
+let serviceTimer = 0;
+
+export function cachedService(id) {
+  const v = serviceCache.get(id);
+  return v && typeof v.then === 'function' ? undefined : v;
+}
+
+function fetchServices(ids) {
+  return request(DISCOVER + '/library/metadata/' + ids.join(','), { token: session.token }).then(json => {
+    const found = {};
+    ((json.MediaContainer || {}).Metadata || []).forEach(m => {
+      const p = (m.AvailabilityPlatform || []).filter(x => x.type === 1 && x.platformColorThumb && x.platform !== OWN)
+        .sort((a, b) => (a.priority || 0) - (b.priority || 0))[0];
+      found[m.ratingKey] = p ? { name: p.title || '', icon: p.platformColorThumb } : null;
+    });
+    return found;
+  });
+}
+
+export function loadService(id) {
+  if (!id) return Promise.resolve(null);
+  if (serviceCache.has(id)) return Promise.resolve(serviceCache.get(id));
+  let done;
+  const promise = new Promise(resolve => { done = resolve; });
+  serviceCache.set(id, promise);
+  serviceQueue.push({ id, done });
+  clearTimeout(serviceTimer);
+  serviceTimer = setTimeout(() => {
+    const queue = serviceQueue;
+    serviceQueue = [];
+    for (let i = 0; i < queue.length; i += 20) {
+      const part = queue.slice(i, i + 20);
+      fetchServices(part.map(q => q.id)).then(found => {
+        part.forEach(q => { const v = found[q.id] || null; serviceCache.set(q.id, v); q.done(v); });
+      }, () => {
+        // Not kept: asked again the next time its poster shows.
+        part.forEach(q => { serviceCache.delete(q.id); q.done(null); });
+      });
+    }
+  }, 80);
+  return promise;
 }
 
 // A title's trailer in Plex's catalogue (for titles not in the library), as

@@ -129,7 +129,7 @@ export async function recapPicker(show) {
 }
 
 export async function askYouTubeKey(then) {
-  const key = await showPrompt({ title: 'YouTube API key (Google Cloud → YouTube Data API v3 → Credentials)', value: pref('youtubeKey') || '' });
+  const key = await showPrompt({ title: 'YouTube API key (Google Cloud → YouTube Data API v3 → Credentials)', value: pref('youtubeKey') || '', phone: 'key' });
   if (key == null) return;
   setPref('youtubeKey', key.trim());
   if (key.trim() && then) then();

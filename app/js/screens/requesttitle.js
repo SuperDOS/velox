@@ -4,14 +4,14 @@
 // Request. Opened from Search's "Not in your library", Home's Requests row,
 // and the Watchlist's and Explore's titles that aren't here.
 import { addClock } from '../ui/clock.js';
-import { h, setText, toggleClass, fitTitle, setTransform } from '../util/dom.js';
+import { h, setText, setMeta, toggleClass, fitTitle, setTransform, escapeHtml } from '../util/dom.js';
 import { Row } from '../ui/row.js';
 import { useAmbience, HeroArt } from '../ui/backdrop.js';
 import { session } from '../session.js';
 import { duration } from '../util/format.js';
 import { renderRatings } from '../ui/ratings.js';
 import * as icons from '../ui/icons.js';
-import { discoverId, discoverTrailer, trailerStream, onWatchlist, setWatchlisted, rateDiscover, watchState, loadDetails, reviewsFor, related } from '../plex/discover.js';
+import { discoverId, discoverTrailer, trailerStream, onWatchlist, setWatchlisted, rateDiscover, watchState, loadDetails, reviewsFor, related, whereToWatch } from '../plex/discover.js';
 import { reviewPanel } from './reviews.js';
 import { openPerson, openTitle } from '../nav.js';
 import { showRating, starIcons } from '../ui/rating.js';
@@ -41,6 +41,7 @@ export function RequestTitleScreen(initial, { openItem }) {
   const meta = h('span', '', metaRow);
   const ratingsEl = h('span', 'ratings', metaRow);
   const status = h('div', 'request-status', body);
+  const providers = h('div', 'request-providers', body);
   const summary = h('p', 'detail-summary', body);
   const seasonsEl = h('div', 'request-seasons', body);
   const buttonsEl = h('div', 'detail-buttons', body);
@@ -60,6 +61,7 @@ export function RequestTitleScreen(initial, { openItem }) {
   let trailer = null; // its trailer in Plex's catalogue, once found
   let myRating = null; // your plex.tv rating, 1–10 (0 none); null until known
   let watched = null;  // watched in plex.tv; null until known
+  let where = null;    // where it's streaming (whereToWatch)
   let details = null;  // Plex's catalogue record (loadShelves)
   let buttons = [];
   let index = 0;
@@ -67,10 +69,14 @@ export function RequestTitleScreen(initial, { openItem }) {
   const server = () => session.server;
   const img = (path, w, hh) => (path ? server().image(path, w, hh) : '');
 
+  // Its age rating, from Plex's catalogue (Seerr sends none).
+  const rated = () => (details && details.contentRating) || initial.contentRating || '';
+
   function metaText() {
     const parts = [];
     const year = (t && t.year) || initial.year;
     if (year) parts.push(String(year));
+    if (rated()) parts.push(rated());
     parts.push(initial.type === 'movie' ? 'Movie' : 'TV show');
     if (t && t.ref.type === 'tv' && t.seasons.length) parts.push(t.seasons.length + (t.seasons.length === 1 ? ' season' : ' seasons'));
     if (t && t.runtime > 0) parts.push(duration(t.runtime * 60000));
@@ -81,6 +87,40 @@ export function RequestTitleScreen(initial, { openItem }) {
     if (!t) return failed || !seerr.enabled() ? '' : 'Asking Seerr…';
     if (t.ratingKey && t.status.media === 5) return 'In your library';
     return seerr.describe(t.status, 'Not in your library');
+  }
+
+  // Where it's streaming, as Plex lists it (not once it's in the library):
+  // the services a subscription covers. Where to watch has them all.
+  const inLibrary = () => !!(t && t.ratingKey && t.status.media === 5);
+  function renderProviders() {
+    const list = !where || inLibrary() ? [] : where.streaming;
+    const key = list.map(s => s.name).join('|');
+    if (providers._key === key) return;
+    providers._key = key;
+    providers.textContent = '';
+    if (!list.length) return;
+    h('span', 'request-providers-label', providers).textContent = 'Streaming on';
+    list.slice(0, 4).forEach(s => {
+      const one = h('span', 'request-provider', providers);
+      if (s.icon) h('img', '', one).src = s.icon;
+      h('span', '', one).textContent = s.name;
+    });
+    if (list.length > 4) h('span', 'request-provider', providers).textContent = '+' + (list.length - 4);
+  }
+
+  // Every service that has it, with its icon and what it asks. A list to
+  // read: Velox can't open the services' own apps on the title.
+  function showWhere() {
+    const rows = list => list.map(s => ({
+      label: s.name, end: escapeHtml(s.offer), stay: true, run: () => {},
+      icon: s.icon ? '<img class="where-icon" src="' + escapeHtml(s.icon) + '" alt="">' : '<span class="where-icon"></span>',
+    }));
+    const both = where.streaming.length && where.paid.length;
+    showMenu({
+      title: (t && t.name) || initial.title || 'Where to watch', subtitle: 'Where to watch', fit: true, center: true,
+      items: [].concat(both ? [{ heading: 'Streaming' }] : [], rows(where.streaming),
+        both ? [{ heading: 'Buy / Rent' }] : [], rows(where.paid)),
+    });
   }
 
   // A show's seasons and where each stands.
@@ -94,9 +134,10 @@ export function RequestTitleScreen(initial, { openItem }) {
     setText(title, name);
     fitTitle(title, 70, 42);
     setText(sub, (t && t.tagline) || initial.tagline || '');
-    setText(meta, metaText());
+    setMeta(meta, metaText(), rated());
     renderRatings(ratingsEl, { type: initial.type, Rating: ratings });
     setText(status, statusText());
+    renderProviders();
     setText(summary, failed || (t && t.overview) || initial.summary || '');
     setText(seasonsEl, seasonsText());
     const posterPath = (t && t.poster) || initial.thumb;
@@ -139,6 +180,7 @@ export function RequestTitleScreen(initial, { openItem }) {
       add(open ? icons.plusCircle : icons.clockIcon, label, () => openRequest(Object.assign({}, initial, { seerr: ref }), load));
     }
     if (trailer) add(icons.film, 'Trailer', playTrailer);
+    if (where && where.streaming.length + where.paid.length && !inLibrary()) add(icons.tv, 'Where to watch', showWhere);
     if (wlId && watchlisted != null) {
       add(icons.bookmark, watchlisted ? 'On Watchlist' : 'Watchlist', () => {
         const next = !watchlisted;
@@ -170,6 +212,9 @@ export function RequestTitleScreen(initial, { openItem }) {
     }
     index = Math.max(0, Math.min(index, buttons.length - 1));
     buttons.forEach((b, i) => toggleClass(b.el, 'focus', zone < 0 && i === index));
+    // Too many for the row: only the focused one keeps its label.
+    buttonsEl.classList.remove('btn-tight');
+    if (buttonsEl.scrollWidth > buttonsEl.clientWidth) buttonsEl.classList.add('btn-tight');
   }
 
   // Out more than a year from now (Avatar 5, 2031): nothing anyone has seen
@@ -236,6 +281,7 @@ export function RequestTitleScreen(initial, { openItem }) {
     ]);
     if (!alive) return;
     details = d;
+    render();
     addShelf('Cast & Crew', 'person', (d && d.people) || [], openPerson);
     addShelf('Ratings & Reviews', 'review', reviews, panel.open);
     more.forEach(m => addShelf(m.title, 'poster', m.items, openTitle));
@@ -244,6 +290,7 @@ export function RequestTitleScreen(initial, { openItem }) {
 
   if (wlId) discoverTrailer(wlId).then(x => { trailer = x; if (alive && x) renderButtons(); });
   if (wlId) onWatchlist(wlId).then(on => { watchlisted = on; if (alive) renderButtons(); }, () => {});
+  if (wlId) whereToWatch(wlId).then(w => { where = w; if (alive && w) render(); });
   if (wlId) watchState(wlId).then(st => { myRating = st.rating; watched = st.watched; if (alive) renderButtons(); }, () => {});
   render();
   load();

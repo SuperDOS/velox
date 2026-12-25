@@ -33,6 +33,14 @@
         <tizen:description>Velox YouTube player page</tizen:description>
         <tizen:category name="http://tizen.org/category/service"/>
     </tizen:service>
+    <!-- Type it on your phone: serves a one-field page on the TV's address while a text prompt is open (service/phone.js). -->
+    <tizen:service id="VeloxApp01.phone" auto-restart="false" on-boot="false">
+        <tizen:content src="service/phone.js"/>
+        <tizen:name>phone</tizen:name>
+        <tizen:icon src="icon.png"/>
+        <tizen:description>Velox text from your phone</tizen:description>
+        <tizen:category name="http://tizen.org/category/service"/>
+    </tizen:service>
     <access origin="*" subdomains="true"/>
     <tizen:setting screen-orientation="landscape" context-menu="disable" background-support="disable" encryption="disable" install-location="auto" hwkey-event="enable"/>
 </widget>

@@ -7,6 +7,27 @@ export function h(tag, className, parent) {
 
 // Skip DOM writes when nothing changed; text and style writes are what
 // invalidate paint on recycled nodes.
+// Text for markup (innerHTML, an attribute in double quotes).
+export const escapeHtml = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+// A line of facts ("2019  ·  PG-13  ·  2h 4m") with its age rating in a
+// small dark box, as Plex draws it. rating: the fact that is one.
+export function setMeta(el, line, rating) {
+  line = line == null ? '' : String(line);
+  const parts = rating ? line.split('  ·  ') : [];
+  const at = parts.indexOf(String(rating));
+  if (at < 0) { setText(el, line); return; }
+  const key = '\u0001' + line + '\u0001' + rating;
+  if (el._text === key) return;
+  el._text = key;
+  el.textContent = '';
+  const before = parts.slice(0, at).join('  ·  ');
+  const after = parts.slice(at + 1).join('  ·  ');
+  if (before) el.appendChild(document.createTextNode(before + '  ·  '));
+  h('span', 'age-rating', el).textContent = rating;
+  if (after) el.appendChild(document.createTextNode('  ·  ' + after));
+}
+
 export function setText(el, value) {
   value = value == null ? '' : String(value);
   if (el._text !== value) {

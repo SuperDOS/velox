@@ -1,6 +1,6 @@
 // Home: hero for the focused item, nav bar, and Plex's home hubs as rows.
 // The last hub payload is cached so a cold start paints instantly.
-import { h, setText, setTransform, toggleClass, fitText } from '../util/dom.js';
+import { h, setText, setMeta, setTransform, toggleClass, fitText } from '../util/dom.js';
 import { Row } from '../ui/row.js';
 import { pickCarousel, notInterested } from '../ui/carousel.js';
 import { addClock } from '../ui/clock.js';
@@ -221,7 +221,7 @@ export function HomeScreen() {
     const which = item.type === 'episode' ? (spoilerTitle(item) ? '' : item.title || '')
       : item.type === 'season' ? item.title + (item.leafCount ? '  ·  ' + item.leafCount + (item.leafCount === 1 ? ' episode' : ' episodes') : '') : '';
     const rest = metaLine(item, { score: false });
-    setText(heroMeta, which && rest ? which + '  ·  ' + rest : which || rest);
+    setMeta(heroMeta, which && rest ? which + '  ·  ' + rest : which || rest, item.contentRating);
     renderRatings(heroRatings, item);
     setText(heroSummary, item.summary || '');
     // A season without a summary of its own gets its show's.
