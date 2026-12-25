@@ -75,6 +75,7 @@ export function reset() {
   row.items = [];
   row.for = '';
   row.at = 0;
+  row.gen++;
   sonarr.looked = '';
   state.version++;
 }
@@ -86,7 +87,9 @@ class SeerrError extends Error {
 
 const apiKey = () => String(pref('seerrApiKey') || '').trim();
 
-async function raw(path, { method = 'GET', body, as } = {}) {
+// cookies: false leaves Seerr's cookie out (a desktop browser does send it
+// back, and Seerr takes a session in place of a key it doesn't know).
+async function raw(path, { method = 'GET', body, as, cookies = true } = {}) {
   const b = base();
   if (!b) throw new SeerrError('No Seerr address in Settings.');
   const who = as && apiKey() ? { 'X-Api-Key': apiKey(), 'X-API-User': String(as) } : {};
@@ -95,7 +98,7 @@ async function raw(path, { method = 'GET', body, as } = {}) {
   try {
     const res = await fetch(b + '/api/v1' + path, {
       method,
-      credentials: 'include',
+      credentials: cookies ? 'include' : 'omit',
       headers: Object.assign({ Accept: 'application/json' }, who, body ? { 'Content-Type': 'application/json' } : {}),
       body: body ? JSON.stringify(body) : undefined,
       signal: ctrl ? ctrl.signal : undefined,
@@ -110,6 +113,8 @@ async function raw(path, { method = 'GET', body, as } = {}) {
 }
 
 const message = json => (json && typeof json.message === 'string' ? json.message : null);
+
+const BAD_KEY = 'Seerr refused the API key: check it against Seerr → Settings → General → API Key.';
 
 // Signs in with the Plex token (Seerr makes the account on first use when it
 // lets new Plex users in).
@@ -128,6 +133,13 @@ export async function signIn() {
     state.problem = 'Seerr needs its API key here first: copy it from Seerr → Settings → General → API Key into Velox\'s Settings → Library → Requests → Seerr API key.';
     throw new SeerrError(state.problem);
   }
+  // The key itself, tried once: /auth/plex never saw it. Seerr answers a
+  // wrong one 403, as it does anyone it doesn't know (some answer 401).
+  const me = await raw('/auth/me', { as: state.userId, cookies: false });
+  if (me.status < 200 || me.status >= 300) {
+    state.problem = me.status === 401 || me.status === 403 ? BAD_KEY : message(me.json) || 'Seerr answered ' + me.status + '.';
+    throw new SeerrError(state.problem, me.status);
+  }
   state.signedFor = session.token;
   state.problem = null;
   log('seerr: signed in as', state.userName || '?', 'id', state.userId);
@@ -138,7 +150,7 @@ async function rawSigned(path, opts = {}) {
   if (state.signedFor !== session.token) await signIn();
   const r = await raw(path, Object.assign({}, opts, { as: state.userId }));
   // A wrong key reads as not signed in.
-  if (r.status === 401) state.problem = 'Seerr refused the API key.';
+  if (r.status === 401) state.problem = BAD_KEY;
   return r;
 }
 
@@ -309,7 +321,10 @@ export async function search(q) {
 // --- Home's Requests row ------------------------------------------------------
 // What's asked for and not here yet (everyone's, for those Seerr lets see
 // them all), as the last fetch had it; fetched again when two minutes old.
-const row = { items: [], at: 0, for: '', building: false };
+// gen: which reset() a fetch began under (one under way when the address, the
+// key or the user changes is thrown away); again: asked for while one was
+// under way (a request just made), so it's fetched once more after it.
+const row = { items: [], at: 0, for: '', building: false, gen: 0, again: false };
 const rowListeners = [];
 export function onRowChange(fn) {
   rowListeners.push(fn);
@@ -323,9 +338,11 @@ export function homeRow() {
 }
 
 export async function refreshRow() {
-  if (!enabled() || row.building) return;
+  if (!enabled()) return;
+  if (row.building) { row.again = true; return; }
   row.building = true;
   const key = base() + session.token;
+  const gen = row.gen;
   try {
     const page = await call('/request?take=30&skip=0&filter=unavailable&sort=added');
     const out = [];
@@ -342,17 +359,24 @@ export async function refreshRow() {
       const by = (r.requestedBy || {}).displayName;
       out.push(tile(t, [statusLabel(t.status) || 'Requested', by ? 'asked for by ' + by : ''].filter(Boolean).join('  ·  ')));
     }
-    const sig = list => list.map(x => x.ratingKey + x.sub).join('|');
-    const changed = sig(out) !== sig(row.items);
-    row.items = out;
-    if (changed) { state.version++; rowListeners.forEach(fn => fn()); }
-    log('seerr: Requests row:', out.length);
+    if (gen === row.gen) {
+      const sig = list => list.map(x => x.ratingKey + x.sub).join('|');
+      const changed = sig(out) !== sig(row.items);
+      row.items = out;
+      if (changed) { state.version++; rowListeners.forEach(fn => fn()); }
+      log('seerr: Requests row:', out.length);
+    }
   } catch (e) {
     warn('seerr: requests failed:', e.message);
   } finally {
-    row.at = Date.now();
-    row.for = key;
     row.building = false;
+    if (gen !== row.gen || row.again) {
+      row.again = false;
+      refreshRow();
+    } else {
+      row.at = Date.now();
+      row.for = key;
+    }
   }
 }
 
