@@ -225,6 +225,12 @@ export function openWatchlist() {
 // plays) as usual; one that isn't offers the Watchlist.
 const localByGuid = new Map();
 onUserChange(() => localByGuid.clear());
+// Of these catalogue titles, the ones this server hasn't (a few lookups at a time).
+export async function notInLibrary(items) {
+  const local = await mapLimit(items, 6, findLocal);
+  return items.filter((it, i) => !local[i]);
+}
+
 function findLocal(it) {
   if (!localByGuid.has(it.guid)) {
     localByGuid.set(it.guid, session.server.get('/library/all', { guid: it.guid })

@@ -12,13 +12,13 @@ import { clearLogo } from './home.js';
 import { renderRatings } from '../ui/ratings.js';
 import * as icons from '../ui/icons.js';
 import * as router from '../router.js';
-import { playItem, playEpisodes, openPerson, itemMenu, selectEpisode, addToPlaylistMenu, addToCollectionMenu, collectionTarget } from '../nav.js';
+import { playItem, playEpisodes, openPerson, openTitle, notInLibrary, itemMenu, selectEpisode, addToPlaylistMenu, addToCollectionMenu, collectionTarget } from '../nav.js';
 import { isAdmin } from '../homeUsers.js';
 import { SeasonScreen } from './season.js';
 import { enabled as seerrEnabled } from '../plex/seerr.js';
 import { openRequest, requestLabel } from '../ui/request.js';
 import { CommonSenseScreen } from './commonsense.js';
-import { warm as warmDiscover, discoverId, onWatchlist, setWatchlisted, cachedDetails, loadDetails, reviewsFor, reviewComments, activity as activityOf, missing as missingIn, merged } from '../plex/discover.js';
+import { warm as warmDiscover, discoverId, onWatchlist, setWatchlisted, cachedDetails, loadDetails, reviewsFor, reviewComments, related as discoverRelated, activity as activityOf, missing as missingIn, merged } from '../plex/discover.js';
 import { error } from '../util/log.js';
 import { playTheme, leaveTheme } from '../ui/themeMusic.js';
 import { spoiler, ago, episodeTitle } from '../ui/tile.js';
@@ -637,12 +637,27 @@ export function DetailScreen(initial, { autoplay = false } = {}) {
         .catch(() => null)));
     const related = await server.get('/library/metadata/' + item.ratingKey + '/related')
       .then(mc => (mc.Hub || []).filter(hb => hb.Metadata && hb.Metadata.length), () => []);
+    // More from its director: the server offers that row only now and then,
+    // so it's made here from the library when it doesn't (a film's first director).
+    const director = item.type === 'movie' && !related.some(hb => /director/.test(hb.hubIdentifier || '')) && (item.Director || [])[0];
+    const directed = director && director.id ? await server.get('/library/sections/' + item.librarySectionID + '/all', { director: director.id, sort: 'year:desc' })
+      .then(mc => (mc.Metadata || []).filter(m => m.ratingKey !== item.ratingKey).slice(0, 30), () => []) : [];
     const reviews = await loadReviews();
     if (!alive || shelvesFor !== item.ratingKey) return;
     addShelf('Ratings & Reviews', 'review', reviews, openReview);
     addShelf('Extras', 'wide', extras, x => playItem(x, { offset: 0 }));
     collections.filter(Boolean).forEach(c => addShelf(c.title, 'poster', c.items, openFrom));
     related.forEach(hb => addShelf(hb.title, 'poster', hb.Metadata, openFrom));
+    addShelf('More from ' + (director ? director.tag : ''), 'poster', directed, openFrom);
+    renderFocus();
+    // Last, as it takes longest: Plex's similar titles that aren't in the
+    // library (their page, to request or see where they stream).
+    if (item.type !== 'movie' && item.type !== 'show') return;
+    const was = item.ratingKey;
+    const like = ((await discoverRelated(item).catch(() => [])).find(l => l.title === 'You might also like') || { items: [] }).items;
+    const missing = like.length ? await notInLibrary(like).catch(() => []) : [];
+    if (!alive || shelvesFor !== was) return;
+    addShelf('You might also like · not in your library', 'poster', missing, openTitle);
     renderFocus();
   }
 
