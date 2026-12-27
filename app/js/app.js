@@ -204,9 +204,14 @@ export function boot() {
   if (DEV && DEV_HOST) import('./dev/remote.js').then(m => m.startDevRemote());
   start();
   const splash = document.getElementById('splash');
-  // Long enough for the startup animation to finish (it plays while Home loads).
-  setTimeout(() => {
+  const remove = () => splash.parentNode && splash.parentNode.removeChild(splash);
+  // The background now, for the next start's first moments (opening.js).
+  store.set('splashBg', getComputedStyle(document.documentElement).getPropertyValue('--bg').trim());
+  // Most startup animations open onto Home by themselves, once it has had a moment to draw.
+  if (window.veloxOpening) setTimeout(() => window.veloxOpening.open(remove), 500);
+  // Long enough for the classic one to finish (it plays while Home loads).
+  else setTimeout(() => {
     splash.classList.add('gone');
-    setTimeout(() => splash.parentNode && splash.parentNode.removeChild(splash), 400);
+    setTimeout(remove, 400);
   }, pref('startupAnimation') ? 2000 : 500);
 }

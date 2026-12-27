@@ -58,6 +58,7 @@ const MATRIX_TRAILS = { short: 'Short', normal: 'Normal', long: 'Long' };
 // A setting with more values than this: OK opens a list of them to pick from.
 const MENU_NAMES = { open: 'When opened', always: 'Always', never: 'Icons with tooltip', none: 'Icons only' }; // a left menu's
 const LIST_FROM = 5;
+const OPENINGS = { classic: 'Classic', fly: 'Through the V', facade: 'Falling front', dominoes: 'Dominoes', lever: 'Lever', tumbleweed: 'Tumbleweed', random: 'A different one each time', off: 'Off' };
 // Night sky: Auto names the band the time zone gives.
 const nightSkies = () => Object.assign({ auto: 'Auto (' + SKY_BANDS[zoneBand()].name + ')' },
   ...Object.keys(SKY_BANDS).map(k => ({ [k]: SKY_BANDS[k].name })));
@@ -191,7 +192,7 @@ export function SettingsScreen() {
     { name: 'Home', icon: icons.home, blurb: 'What Velox opens on, its menu, Shuffle, Home\'s rows and carousel.', rows: () => [
       { heading: 'Starting up' },
       tip({ label: 'Start on', value: startLabel(), run: () => pickStart() }, 'What Velox opens at launch: Home, Explore, a library or something pinned. Back from it goes to Home.'),
-      tip(toggleRow('Startup animation', 'startupAnimation'), 'The Velox animation when the app opens.'),
+      tip(openingRow(), 'How Velox opens. All but the classic one end by opening straight onto Home.'),
       { heading: 'Menu' },
       tip(cycleRow('Place', 'homeMenu', { top: 'Along the top', side: 'Down the left side' }), 'Where Home\'s menu is. On the left, ◀ from the first poster opens it.'),
       ...(sideMenu() ? [tip(cycleRow('Names in the menu', 'menuNames', MENU_NAMES), 'Names beside the left menu\'s icons. With a tooltip, only the one you\'re on shows its name.')] : []),
@@ -657,6 +658,19 @@ export function SettingsScreen() {
     const keys = Object.keys(map);
     const run = keys.length > LIST_FROM ? () => pickFrom(label, key, map) : () => cycle(key, map, 1);
     return { label, value: map[pref(key)] || map[keys[0]], run, adjust: dir => cycle(key, map, dir) };
+  }
+  // Startup animation: which one, or off (a setting of its own from before there were more).
+  function openingRow() {
+    const keys = Object.keys(OPENINGS);
+    const now = pref('startupAnimation') ? (OPENINGS[pref('startupStyle')] ? pref('startupStyle') : 'classic') : 'off';
+    const choose = k => {
+      setPref('startupAnimation', k !== 'off');
+      if (k !== 'off') setPref('startupStyle', k);
+      build();
+    };
+    return { label: 'Startup animation', value: OPENINGS[now],
+      run: () => showMenu({ title: 'Startup animation', items: keys.map(k => ({ label: OPENINGS[k], on: k === now, run: () => choose(k) })) }),
+      adjust: dir => choose(keys[(keys.indexOf(now) + dir + keys.length) % keys.length]) };
   }
   function pickFrom(title, key, map) {
     const now = String(pref(key));
