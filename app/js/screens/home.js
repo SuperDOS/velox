@@ -17,6 +17,7 @@ import { isFast } from '../input.js';
 import * as store from '../util/store.js';
 import { pref, prefsVersion } from '../util/prefs.js';
 import { shuffleFrom } from '../plex/shuffle.js';
+import { givenIcon, shelfIcon, shelfKey, usualIcon, pickIcon } from '../ui/menuicons.js';
 import * as icons from '../ui/icons.js';
 import { openItem, playItem, selectEpisode, openLibrary, openSearch, openSettings, openWatchlist, openExplore, openInsights, openHub, homeShuffle, itemMenu, removedFromContinueWatching, openShelf, openPlaylists, openAllCollections, openMergedLibrary } from '../nav.js';
 import { shelves, barShelves, arrangeHubs, homeRows, nameThemed, withShelfRows, shelvesVersion, slimHub } from '../util/shelves.js';
@@ -148,7 +149,10 @@ export function HomeScreen() {
       .concat(isAdmin() ? [{ navId: 'insights', items: [{ label: 'Insights', id: 'insights', icon: icons.insights }] }] : [])
       .concat([{ navId: 'search', items: [{ label: 'Search', id: 'search', icon: icons.search }] },
         { navId: 'settings', items: [{ label: 'Settings', id: 'settings', icon: icons.gear }] }]);
-    navItems = [{ label: 'Home', id: 'home' }].concat([].concat.apply([], arrangeNav(entries).map(e => e.items)));
+    navItems = [{ label: 'Home', id: 'home' }].concat([].concat.apply([], arrangeNav(entries).map(e => {
+      e.items.forEach(n => { if (n.section) n.iconKey = e.navId; else if (n.shelf) n.iconKey = shelfKey(n.shelf); });
+      return e.items;
+    })));
     builtTopBar = topBarVersion();
     navIndex = Math.min(navIndex, navItems.length - 1);
     navItems.forEach((n, i) => {
@@ -158,7 +162,9 @@ export function HomeScreen() {
       if (i > 0 && (!!n.icon !== !!navItems[i - 1].icon || pinned(n) !== pinned(navItems[i - 1]))) h('i', 'nav-sep', navTrack);
       n.el = h('div', 'nav-item' + (n.icon ? ' nav-icon' : '') + (n.id === 'shelf' ? ' nav-shelf' : ''), navTrack);
       if (n.icon) n.el.innerHTML = n.icon;
-      else h('span', '', n.el).textContent = n.label + (n.id === 'shelves' || (n.also && n.also.length) ? '  ▾' : '');
+      const given = !n.icon && n.iconKey && givenIcon(n.iconKey);
+      if (given) h('i', 'nav-given', n.el).innerHTML = given;
+      if (!n.icon) h('span', '', n.el).textContent = n.label + (n.id === 'shelves' || (n.also && n.also.length) ? '  ▾' : '');
     });
     fitNav();
     renderNav();
@@ -562,13 +568,25 @@ export function HomeScreen() {
   if (document.fonts) document.fonts.ready.then(refitNav);
   load();
 
+  // Hold OK on a library or a pinned one: its icon.
+  function navIcon(n) {
+    if (!n || !n.iconKey) return;
+    pickIcon({ key: n.iconKey, title: n.label, usual: usualIcon(n.shelf || n.section), done: () => {
+      refitNav();
+      // A wider name can push a pinned one into the list: stay on this one.
+      const at = navItems.findIndex(x => x.iconKey === n.iconKey);
+      navIndex = at >= 0 ? at : Math.max(0, navItems.findIndex(x => x.id === 'shelves'));
+      renderNav();
+    } });
+  }
+
   function activateNav(n) {
     if (n.id === 'section' && n.also && n.also.length) libraryMenu(n);
     else if (n.id === 'section') openLibrary(n.section);
     else if (n.id === 'shelf') openShelf(n.shelf);
     else if (n.id === 'shelves') {
       showMenu({ title: 'Pinned', anchor: n.el, oneLine: true, items: barShelves().map(sh => ({
-        icon: sh.kind === 'playlist' ? icons.list : icons.collection, label: sh.title, run: () => openShelf(sh),
+        icon: shelfIcon(sh), label: sh.title, run: () => openShelf(sh),
       })) });
     }
     else if (n.id === 'playlists') openPlaylists();
@@ -630,6 +648,7 @@ export function HomeScreen() {
         if (action === 'down' && heroOn()) { setZone('hero'); return true; }
         if (action === 'down' && rows.length) { setZone('rows'); return true; }
         if (action === 'enter') { activateNav(navItems[navIndex]); return true; }
+        if (action === 'menu') { navIcon(navItems[navIndex]); return true; }
         if (action === 'back') return false;
         return true;
       }

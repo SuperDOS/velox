@@ -1,0 +1,118 @@
+// The icons of the libraries and the pinned collections and playlists in
+// Home's top bar, chosen one by one: Settings → Home → Menu icons, holding OK
+// on one in the bar, or a pinned one's own menu. The bar shows names, with an
+// icon before the ones that were given one. Saved on this TV, per user.
+import * as store from '../util/store.js';
+import { session } from '../session.js';
+import { touchTopBar } from '../util/topbar.js';
+import { showMenu } from './menu.js';
+import * as icons from './icons.js';
+
+const line = d => '<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + d + '</g></svg>';
+const dot = (x, y, r = 1) => '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="currentColor" stroke="none"/>';
+const CLOUD = 'M7 14.5a4 4 0 0 1-.3-8A5.5 5.5 0 0 1 17 7.6a3.5 3.5 0 0 1 .3 6.9z';
+
+// [id, name, drawing]; the id is what's saved.
+export const MENU_ICONS = [
+  ['film', 'Film', icons.film],
+  ['tv', 'TV', icons.tv],
+  ['collection', 'Collection', icons.collection],
+  ['playlist', 'Playlist', icons.list],
+  ['pin', 'Pin', line('<path d="M9 3.5h6M10 3.5v6l-3.5 4.3h11L14 9.5v-6M12 13.8v6.7"/>')],
+  ['popcorn', 'Popcorn', line('<path d="M5.5 10l1.6 10.5h9.8L18.5 10zM10 10l.6 10.5M14 10l-.6 10.5"/><path d="M5.5 10a2.6 2.6 0 0 1 1.8-4.6A3 3 0 0 1 12 4a3 3 0 0 1 4.7 1.4A2.6 2.6 0 0 1 18.5 10"/>')],
+  ['ticket', 'Ticket', line('<path d="M3 6.5h18v3.3a2.3 2.3 0 0 0 0 4.4v3.3H3v-3.3a2.3 2.3 0 0 0 0-4.4z"/><path d="M14.5 9v.1M14.5 12v.1M14.5 15v.1" stroke-width="2"/>')],
+  ['theatre', 'Theatre', line('<path d="M4 4.5c5 1.7 11 1.7 16 0v7.5c0 4.7-3.6 8-8 8.8C7.6 20 4 16.7 4 12z"/><path d="M7.7 9.7c.8-.8 1.9-.8 2.7 0M13.6 9.7c.8-.8 1.9-.8 2.7 0M8.3 13.7c1.9 2.7 5.5 2.7 7.4 0z"/>')],
+  ['clapper', 'Clapperboard', line('<path d="M3.5 10h17v9a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19zM3.5 10l-.7-3.2L19 3.3l.7 3.2zM7.6 5.8l2.6 2.8M12.8 4.7l2.6 2.7"/>')],
+  ['star', 'Star', line('<path d="M12 3.3l2.7 5.5 6 .9-4.4 4.2 1.1 6-5.4-2.9-5.4 2.9 1.1-6-4.4-4.2 6-.9z"/>')],
+  ['heart', 'Heart', line('<path d="M12 20.3C6.5 16.5 3 13.3 3 9.2A4.7 4.7 0 0 1 12 7a4.7 4.7 0 0 1 9 2.2c0 4.1-3.5 7.3-9 11.1z"/>')],
+  ['trophy', 'Trophy', line('<path d="M7.5 3.5h9v6a4.5 4.5 0 0 1-9 0zM7.5 5.5h-4c0 3.5 1.5 5.5 4.3 5.7M16.5 5.5h4c0 3.5-1.5 5.5-4.3 5.7M12 14v3.5M8 20.5c0-2 1.5-3 4-3s4 1 4 3z"/>')],
+  ['crown', 'Crown', line('<path d="M4 17.5L2.8 7.5l5 3.8L12 5l4.2 6.3 5-3.8L20 17.5zM4.5 20.5h15"/>')],
+  ['flame', 'Flame', line('<path d="M12.5 2.8c.6 4-5.7 6.2-5.7 11.7a5.7 5.7 0 0 0 11.4 0c0-2.6-1.3-4.5-2.5-5.7-.2 1.5-.8 2.4-1.7 2.9.6-3.2.2-6.5-1.5-8.9z"/><path d="M12.3 20.2c-1.5 0-2.6-1.1-2.6-2.6 0-1.6 1.5-2.3 2.3-3.7 1.5 1.2 2.8 2.2 2.8 3.9a2.4 2.4 0 0 1-2.5 2.4z"/>')],
+  ['bolt', 'Lightning', line('<path d="M13.5 2.8L5 13.5h6L10.5 21.2 19 10.5h-6z"/>')],
+  ['sparkles', 'Sparkles', icons.sparkles],
+  ['magic', 'Magic', line('<path d="M4 17.8L14.8 7l2.2 2.2L6.2 20zM12.6 9.2l2.2 2.2M8.5 3v3.6M6.7 4.8h3.6M19.5 13v3.6M17.7 14.8h3.6M19 3.2v2.6M17.7 4.5h2.6"/>')],
+  ['night', 'Night', line('<path d="M19.5 14.7A8.3 8.3 0 1 1 10 4a6.7 6.7 0 0 0 9.5 10.7z"/><path d="M16.5 3.5v3.6M14.7 5.3h3.6M20.5 9v.1" />')],
+  ['sun', 'Sun', line('<circle cx="12" cy="12" r="4"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7"/>')],
+  ['rain', 'Rain', line('<path d="' + CLOUD + '"/><path d="M8 17.5l-1 3M12.5 17.5l-1 3M17 17.5l-1 3"/>')],
+  ['snow', 'Snowflake', line('<path d="M12 2.8v18.4M4 7.4l16 9.2M20 7.4L4 16.6M9.7 4.3L12 6.5l2.3-2.2M9.7 19.7l2.3-2.2 2.3 2.2M4.2 10.7l3-.9-.7-3.1M19.8 13.3l-3 .9.7 3.1M19.8 10.7l-3-.9.7-3.1M4.2 13.3l3 .9-.7 3.1"/>')],
+  ['gift', 'Gift', line('<path d="M3.5 8h17v4h-17zM5 12v8.5h14V12M12 8v12.5M12 8C10.5 4.5 9 3.3 7.6 3.7 5.7 4.3 6.5 7.5 12 8zM12 8c1.5-3.5 3-4.7 4.4-4.3C18.3 4.3 17.5 7.5 12 8z"/>')],
+  ['tree', 'Christmas tree', line('<path d="M12 2.8L7.5 8.5h2L5.7 13h2.2L4 18h16l-3.9-5h2.2l-3.8-4.5h2zM12 18v3.2"/>')],
+  ['leaf', 'Leaf', line('<path d="M5.5 18.5C2.5 10 9 4 20.5 4c.5 11.5-6 18-15 14.5zM3.5 20.5C6.5 15.5 10 12 15 9.5"/>')],
+  ['cake', 'Cake', line('<path d="M4 20.5v-8a1.5 1.5 0 0 1 1.5-1.5h13a1.5 1.5 0 0 1 1.5 1.5v8M2.8 20.5h18.4M4 15.5c1.3 1.4 2.7 1.4 4 0 1.3 1.4 2.7 1.4 4 0 1.3 1.4 2.7 1.4 4 0 1.3 1.4 2.7 1.4 4 0M8 11V8M12 11V8M16 11V8"/><path d="M8 4.7v.2M12 4.7v.2M16 4.7v.2" stroke-width="2.2"/>')],
+  ['balloons', 'Balloons', line('<path d="M9 14c-2.8-1.7-4.5-4-4.5-6.5a4.5 4.5 0 0 1 9 0C13.5 10 11.8 12.3 9 14zM15.5 6.2a4 4 0 0 1 4.5 4c0 2.3-1.5 4.4-4 5.9-1.2-.7-2.2-1.6-2.9-2.5M9 14c0 2.5 2.5 3.5 2.5 7M16 16.1c0 2-1.5 2.5-1.5 4.9"/>')],
+  ['bear', 'Teddy bear', line('<path d="M6.2 9.2A3 3 0 1 1 9.5 5.3a8 8 0 0 1 5 0 3 3 0 1 1 3.3 3.9 7.3 7.3 0 1 1-11.6 0z"/><ellipse cx="12" cy="15.3" rx="3" ry="2.4"/>' + dot(9.2, 11) + dot(14.8, 11) + dot(12, 14.6))],
+  ['family', 'Family', line('<circle cx="8" cy="5.5" r="2.5"/><path d="M3.8 20.5V14A4.2 4.2 0 0 1 8 9.8c2 0 3.3 1.2 4 3M8 20.5V15M12 20.5v-3.3"/><circle cx="16.5" cy="11" r="1.9"/><path d="M13.3 20.5v-2.7a3.2 3.2 0 0 1 6.4 0v2.7M12 12.8l1.8 3.3"/>')],
+  ['people', 'Together', icons.people],
+  ['comedy', 'Comedy', line('<circle cx="12" cy="12" r="8.8"/><path d="M7.5 13.5h9a4.5 4.5 0 0 1-9 0zM8 9.7c.6-.9 1.6-.9 2.2 0M13.8 9.7c.6-.9 1.6-.9 2.2 0"/>')],
+  ['mystery', 'Mystery', line('<circle cx="10.5" cy="10.5" r="7"/><path d="M15.6 15.6l5.2 5.2M8.6 8.9a2 2 0 1 1 2.9 1.8c-.7.4-1 .8-1 1.4M10.5 14v.1"/>')],
+  ['eye', 'Thriller', icons.eye],
+  ['spider', 'Creepy', line('<circle cx="12" cy="14" r="3.8"/><circle cx="12" cy="8.7" r="1.7"/><path d="M8.6 12.3L5.3 10.5 4.5 6M8.2 14.5L3 14.5M8.8 16.3L5.5 18l-.8 3.2M15.4 12.3l3.3-1.8.8-4.5M15.8 14.5H21M15.2 16.3l3.3 1.7.8 3.2M12 7V2.8"/>')],
+  ['shield', 'Hero', line('<path d="M12 2.8l8 3v5.7c0 4.8-3.2 8-8 9.7-4.8-1.7-8-4.9-8-9.7V5.8z"/><path d="M12.8 7.5L9 12.7h3l-.8 4L15 11.5h-3z"/>')],
+  ['travel', 'Travel', line('<path d="M12 2.5c1 0 1.6 1.2 1.6 2.7V9l7.4 4.6v2l-7.4-2.3v4.2l2.3 1.8v1.7L12 20l-3.9 1v-1.7l2.3-1.8v-4.2L3 15.6v-2L10.4 9V5.2c0-1.5.6-2.7 1.6-2.7z"/>')],
+  ['car', 'Car', line('<path d="M3 17v-4.5l2-1.5 1.8-4.5a1.8 1.8 0 0 1 1.7-1.2h7a1.8 1.8 0 0 1 1.7 1.2L19 11l2 1.5V17zM5 11h14M4.7 17v2.3h2.6V17M16.7 17v2.3h2.6V17"/><path d="M6.7 14v.1M17.3 14v.1" stroke-width="2.2"/>')],
+  ['sea', 'Sea', line('<path d="M11 2.8v12M11 4c4.5 2.5 6.7 6 7 10.8h-7M8.5 6.5C8 10 6.8 12.7 4.5 14.8h4M3 17.5h18l-2 3.2H5.5z"/>')],
+  ['mountains', 'Mountains', line('<path d="M2.5 19.5L9 7l4 7.5M11 19.5l5-8.5 5.5 8.5zM2.5 19.5H11M6.7 11.5L9 13l1.9-2.3"/><circle cx="17.5" cy="5.5" r="1.9"/>')],
+  ['world', 'World', line('<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18M4.5 7.2h15M4.5 16.8h15"/>')],
+  ['paw', 'Animals', line('<path d="M12 12c-2.5 0-5.5 3.3-5.5 5.8 0 1.7 1.2 2.7 2.7 2.7 1.1 0 1.8-.5 2.8-.5s1.7.5 2.8.5c1.5 0 2.7-1 2.7-2.7 0-2.5-3-5.8-5.5-5.8z"/><ellipse cx="4.9" cy="11.5" rx="1.7" ry="2.2"/><ellipse cx="9" cy="6.2" rx="1.8" ry="2.5"/><ellipse cx="15" cy="6.2" rx="1.8" ry="2.5"/><ellipse cx="19.1" cy="11.5" rx="1.7" ry="2.2"/>')],
+  ['science', 'Science', line('<ellipse cx="12" cy="12" rx="9.5" ry="3.7"/><ellipse cx="12" cy="12" rx="9.5" ry="3.7" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="9.5" ry="3.7" transform="rotate(120 12 12)"/>' + dot(12, 12, 1.4))],
+  ['tech', 'Tech', line('<rect x="6" y="6" width="12" height="12" rx="1.5"/><rect x="9.7" y="9.7" width="4.6" height="4.6" rx=".6"/><path d="M9 6V3M12 6V3M15 6V3M9 21v-3M12 21v-3M15 21v-3M6 9H3M6 12H3M6 15H3M21 9h-3M21 12h-3M21 15h-3"/>')],
+  ['book', 'Book', icons.book],
+  ['history', 'History', line('<path d="M12 3L3.5 8v1.5h17V8zM5.5 9.5v8M9.8 9.5v8M14.2 9.5v8M18.5 9.5v8M4.5 17.5h15M3 20.5h18"/>')],
+  ['language', 'Language', line('<path d="M3.5 4.5h17v12H12l-4.5 4v-4h-4z"/><path d="M9 13.5l3-6.5 3 6.5M10 11.5h4"/>')],
+  ['sport', 'Sport', line('<circle cx="12" cy="12" r="9"/><path d="M12 8l3.8 2.8-1.5 4.4H9.7l-1.5-4.4zM12 8V3M15.8 10.8l4.7-1.6M14.3 15.2l2.9 4M9.7 15.2l-2.9 4M8.2 10.8L3.5 9.2"/>')],
+  ['games', 'Games', line('<path d="M7.5 7h9c2.8 0 4 2.5 4.6 6.3.5 3-.3 5.2-2 5.2-1.9 0-2.3-3-4.1-3H9c-1.8 0-2.2 3-4.1 3-1.7 0-2.5-2.2-2-5.2C3.5 9.5 4.7 7 7.5 7zM8.5 9.5v3.4M6.8 11.2h3.4"/><path d="M15 12.3v.1M17.2 10v.1" stroke-width="2"/>')],
+  ['food', 'Food', line('<path d="M7.5 12v9M4.5 3v5.5a3 3 0 0 0 6 0V3M7.5 3v5.5M16.5 14v7M16.5 14V3c2.3 1 3.5 4 3.5 7.5V14z"/>')],
+  ['cosy', 'Cosy', line('<path d="M4 9.5h13V14a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 10.5h1.5a2.5 2.5 0 0 1 0 5h-1.8M3 21.5h15M8 6.5c-1-1.3 1-2.2 0-3.7M12.5 6.5c-1-1.3 1-2.2 0-3.7"/>')],
+  ['cabin', 'Cabin', line('<path d="M2.8 11.5L12 4l9.2 7.5M5 9.8v10.7h14V9.8M10 20.5V14h4v6.5M16 7.2V4.5h2v4.4"/>')],
+  ['music', 'Music', line('<path d="M9 17.5V5.5L19.5 3.5v12M9 9l10.5-2"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="17" cy="15.5" r="2.5"/>')],
+  ['concert', 'Concert', line('<rect x="9" y="2.8" width="6" height="11.2" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5v3.7M8.5 21.2h7"/>')],
+  ['photo', 'Photos', icons.picture],
+  ['video', 'Home video', line('<rect x="2.8" y="6.5" width="12.7" height="11" rx="2"/><path d="M15.5 11l5.7-3.5v9L15.5 13z"/>')],
+  ['clock', 'Clock', icons.clockIcon],
+  ['4k', '4K', line('<rect x="2.8" y="5" width="18.4" height="14" rx="2"/><path d="M9.7 15.2V8.8l-3.6 4.4h4.9M14 8.8v6.4M18 8.8l-4 3.7M15.3 11.5l2.9 3.7"/>')],
+];
+
+const storeKey = () => 'menuIcons:' + ((session.user && session.user.uuid) || '');
+const chosen = () => store.get(storeKey(), {});
+const drawing = id => { const found = MENU_ICONS.find(x => x[0] === id); return found ? found[2] : ''; };
+
+// What an icon belongs to: a library, by its place in the bar (navId), or a pinned shelf.
+export const shelfKey = sh => 'shelf:' + sh.ratingKey;
+
+// The one it was given, or ''.
+export const givenIcon = key => drawing(chosen()[key]);
+export const shelfIcon = sh => givenIcon(shelfKey(sh)) || usualIcon(sh);
+export const usualIcon = x => (x.kind === 'playlist' ? icons.list : x.kind ? icons.collection : x.type === 'show' ? icons.tv : icons.film);
+export const givenCount = () => Object.keys(chosen()).length;
+
+function give(key, id) {
+  const all = Object.assign({}, chosen());
+  if (id) all[key] = id; else delete all[key];
+  store.set(storeKey(), Object.keys(all).length ? all : undefined);
+  touchTopBar();
+}
+
+export function resetIcons() {
+  store.set(storeKey(), undefined);
+  touchTopBar();
+}
+
+// The list to choose from. done: after choosing; back: when Back closed it.
+export function pickIcon({ key, title, usual, done, back }) {
+  const now = chosen()[key];
+  const row = (id, name, icon) => ({ icon, label: name, on: now === id, run: () => { give(key, id); if (done) done(); } });
+  showMenu({ title, subtitle: 'Its icon in the top bar', oneLine: true, onBack: back,
+    items: [{ icon: usual, label: 'None, just the name', on: !now, run: () => { give(key, null); if (done) done(); } }, null]
+      .concat(MENU_ICONS.map(([id, name, icon]) => row(id, name, icon))) });
+}
+
+// Settings → Home → Menu icons: each library and pinned one, with its icon.
+export function editIcons(entries, changed, focus = 0) {
+  showMenu({ title: 'Menu icons', subtitle: 'Shown before the name in the top bar', oneLine: true, focus, onClose: changed,
+    items: entries.map((e, i) => {
+      const given = givenIcon(e.key);
+      const again = () => editIcons(entries, changed, i);
+      return { icon: given || e.usual, className: given ? '' : 'menu-faint', label: e.title,
+        run: () => pickIcon({ key: e.key, title: e.title, usual: e.usual, done: again, back: again }) };
+    }) });
+}

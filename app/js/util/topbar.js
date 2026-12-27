@@ -16,6 +16,7 @@ export const UNHIDEABLE = { settings: 1 };
 const key = () => 'topBar:' + ((session.user && session.user.uuid) || '');
 let version = 0;
 export const topBarVersion = () => version;
+export function touchTopBar() { version++; } // something else in it changed (its icons: ui/menuicons.js)
 
 // { order: [id…], hidden: [id…] }; ids: 'section:<key>', 'shelves', or an icon's.
 export function topBar() {

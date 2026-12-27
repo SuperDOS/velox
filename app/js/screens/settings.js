@@ -38,6 +38,7 @@ import { trackSettings, setTrackSetting, languageList, tagName, SUBTITLE_MODES, 
 import { SKY_BANDS, zoneBand } from '../ui/nightsky.js';
 import { shuffleLabel } from '../plex/shuffle.js';
 import { pickShuffle } from '../ui/shufflemenu.js';
+import { editIcons, givenCount, resetIcons, shelfIcon, shelfKey, usualIcon } from '../ui/menuicons.js';
 
 const SKIPS = { button: 'Show a button', auto: 'Skip automatically', off: 'Off' };
 const DISPLAYS = { fit: 'Fit (whole picture)', stretch: 'Stretch (fill the screen)' };
@@ -188,6 +189,7 @@ export function SettingsScreen() {
       tip(toggleRow('Startup animation', 'startupAnimation'), 'The Velox animation when the app opens.'),
       { heading: 'Menu' },
       tip({ label: 'Top bar', value: topBarLabel(), run: () => editTopBar() }, 'Order the top bar\'s entries and hide the ones you don\'t use.'),
+      tip({ label: 'Menu icons', value: givenCount() ? givenCount() + ' chosen' : 'Names only', run: pickMenuIcons }, 'An icon of your choice before the name of a library or a pinned collection or playlist. Holding OK on one in the top bar does the same.'),
       tip(cycleRow('Pinned', 'shelvesInBar', { fit: 'As many as fit, then a list', list: 'All in one list' }), 'Pinned collections and playlists in the top bar: as many as fit, then a list; or all in one list.'),
       tip(toggleRow('Velox logo', 'homeLogo'), 'The Velox wordmark at the start of the top bar.'),
       { heading: 'Shuffle' },
@@ -758,6 +760,13 @@ export function SettingsScreen() {
     ];
   }
 
+  async function pickMenuIcons() {
+    const secs = await session.server.sections().catch(() => []);
+    const entries = secs.map(s => ({ key: 'section:' + s.key, title: s.title, usual: usualIcon(s) }))
+      .concat(barShelves().map(sh => ({ key: shelfKey(sh), title: sh.title, usual: usualIcon(sh) })));
+    if (entries.length && el.isConnected) editIcons(entries, () => { if (el.isConnected) build(); });
+  }
+
   let barSections = null;
   async function editTopBar(focus = 0) {
     if (!barSections) barSections = await session.server.sections().catch(() => []);
@@ -778,7 +787,7 @@ export function SettingsScreen() {
       if (r.shelf) {
         const sh = r.shelf;
         return {
-          icon: sh.kind === 'playlist' ? icons.list : icons.collection,
+          icon: shelfIcon(sh),
           label: sh.title,
           className: 'menu-nested',
           run() { unpinShelf(sh.ratingKey); reopen(Math.min(ri, rows.length - 2)); },
@@ -1156,11 +1165,12 @@ export function SettingsScreen() {
   // This user's top bar order and Home rows (hidden and order) back to the
   // usual. Pinned shelves stay pinned; playlist and collection rows go.
   function confirmResetLayout() {
-    showMenu({ title: 'Reset top bar and Home rows?', subtitle: 'For ' + (session.user ? session.user.title : 'this user') + ': the usual order, nothing hidden. What you pinned stays pinned.',
+    showMenu({ title: 'Reset top bar and Home rows?', subtitle: 'For ' + (session.user ? session.user.title : 'this user') + ': the usual order and icons, nothing hidden. What you pinned stays pinned.',
       start: 0, items: [
         { icon: icons.restart, label: 'Keep them', run: () => {} },
         { icon: icons.close, label: 'Reset', run: () => {
           setTopBar({ order: [], hidden: [] });
+          resetIcons();
           setHomeRows({ order: [], hidden: [] });
           shelves().filter(sh => sh.onHome).forEach(sh => setShelfOnHome(sh.ratingKey, false));
           build();

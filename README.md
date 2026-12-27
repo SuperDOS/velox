@@ -146,6 +146,8 @@ are the app's own code, rendered in headless Chrome.</sub>
   rules, a sort and a limit, with a live count of what matches.
 - **Playlists:** add movies, episodes or whole shows from the item menu, then play or
   shuffle them.
+- **Icons in the top bar:** give a library or a pinned one an icon of its own, from 56 (hold
+  OK on it, or Settings → Home → Menu icons).
 - **Pinned:** pin a collection or playlist for a user and it sits next to the libraries
   in Home's top bar (as many as fit before the clock, the rest in a Pinned list, or
   all of them in the list), and any playlist or collection can be a Home row. Give a

@@ -38,6 +38,7 @@ import { findRecaps, hasKey, captionsFor } from './plex/recap.js';
 import { playYouTube } from './ui/youtube.js';
 import { shuffleItems, shuffleChoices, shuffleLabel } from './plex/shuffle.js';
 import { SHUFFLE_ICONS } from './ui/shufflemenu.js';
+import { givenIcon, shelfIcon, shelfKey, usualIcon, pickIcon } from './ui/menuicons.js';
 
 const SHUFFLE_SIZE = 40;
 
@@ -460,7 +461,7 @@ export function homeShuffle(anchor) {
   };
   if (!pref('shuffleAsks') || choices.length < 2) { start(undefined, shuffleLabel()); return; }
   showMenu({ title: 'Shuffle', anchor, oneLine: true, items: [{ icon: icons.shuffle, label: 'Everything, mixed', run: () => start(undefined, shuffleLabel()) }, null]
-    .concat(choices.map(c => ({ icon: SHUFFLE_ICONS[c.kind], label: c.label, run: () => start(c.from, c.label) }))) });
+    .concat(choices.map(c => ({ icon: givenIcon('shelf:' + c.from[0][1]) || SHUFFLE_ICONS[c.kind], label: c.label, run: () => start(c.from, c.label) }))) });
 }
 
 // --- Playlists and shelves -------------------------------------------------
@@ -536,6 +537,7 @@ export function shelfMenu(item, { onChange, onPage = false, anchor = null } = {}
   items.push(row
     ? { icon: icons.close, label: 'Remove row from Home', run: () => { setShelfOnHome(item, false); done(); } }
     : { icon: icons.home, label: 'Show as a Home row', run: () => { setShelfOnHome(item, true); done(); } });
+  if (bar) items.push({ icon: shelfIcon(pinned), label: 'Icon in the top bar…', run: () => pickIcon({ key: shelfKey(pinned), title: pinned.title, usual: usualIcon(pinned), done }) });
   const what = (item.type || (pinned && pinned.kind)) === 'playlist' ? 'Playlist' : 'Collection';
   // Admins: rename or delete a collection (for everyone; not a playlist,
   // which is this user's own and edited in Plex).
