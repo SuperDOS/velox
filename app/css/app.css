@@ -659,6 +659,7 @@ html.btn-icons-only .detail-buttons .btn span { display: none; }
 .menu-row.focus { background: var(--cream); color: var(--bg); }
 .menu-end { margin-left: auto; padding-left: 24px; display: flex; }
 .menu-end svg { margin-right: 0; }
+.menu-fit .menu-end { font-style: normal; white-space: nowrap; opacity: 0.7; }
 .menu-head { margin: 18px 20px 2px; font: 600 20px var(--body); letter-spacing: 1.2px; text-transform: uppercase; color: var(--dim); }
 .menu-head:first-child { margin-top: 6px; }
 /* Where to watch (screens/requesttitle.js): each service's round icon, what it asks at the right. */
@@ -851,6 +852,12 @@ html.btn-icons-only .detail-buttons .btn span { display: none; }
 .osd-ctl.on::after { content: ''; position: absolute; left: 50%; bottom: 5px; width: 6px; height: 6px; margin-left: -3px; border-radius: 3px; background: var(--accent); }
 .osd-ctl.on.focus::after { background: var(--bg); }
 /* A few words on what a button now does. */
+.sync-card { position: absolute; left: 50%; top: 70px; z-index: 6; padding: 26px 44px; transform: translateX(-50%); border-radius: 30px; background: rgba(var(--bg-rgb), 0.88); text-align: center; white-space: nowrap; }
+.sync-card.low { top: auto; bottom: 60px; }
+.osd-on .sync-card.low { bottom: 330px; }
+.sync-title { font: 600 30px/1.3 var(--body); color: var(--cream); }
+.sync-help { margin-top: 8px; font: 500 23px/1.3 var(--body); color: var(--dim); }
+.sync-help:empty { display: none; }
 .player-note { position: absolute; top: 64px; right: 96px; z-index: 6; padding: 14px 28px; border-radius: 30px; background: rgba(var(--bg-rgb), 0.85); font: 600 24px var(--body); color: var(--cream); }
 
 .pause-big {
@@ -882,6 +889,7 @@ html.btn-icons-only .detail-buttons .btn span { display: none; }
 .subs-boxed .subs-text { padding: 6px 18px; border-radius: 8px; background: var(--sub-box); }
 .subs-soft .subs-text { padding: 6px 1.6em; border-radius: 0; }
 .subs-text:empty { display: none; }
+.subs-second { margin-top: 6px; font-size: 0.75em; } /* the second subtitle, under the first */
 /* The chapter or queue strip, or a panel on the right: subtitles keep clear of it. */
 .strip-on .subs { bottom: var(--sub-strip, 450px); }
 .strip-on .subs.subs-top { bottom: auto; top: var(--sub-strip); }

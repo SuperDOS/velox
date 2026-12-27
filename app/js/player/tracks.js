@@ -42,7 +42,7 @@ export const languageName = code => {
 // server and user. An episode you picked tracks for yourself (on its page or
 // while watching) keeps those: Plex saves them for that episode.
 
-const who = srv => (srv ? srv.id : '') + ':' + ((session.user && session.user.uuid) || '') + ':';
+export const who = srv => (srv ? srv.id : '') + ':' + ((session.user && session.user.uuid) || '') + ':';
 const showKeyOf = item => item.type === 'show' ? item.ratingKey : item.type === 'season' ? item.parentRatingKey
   : item.type === 'episode' ? item.grandparentRatingKey : null;
 

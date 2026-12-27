@@ -60,6 +60,7 @@ const DEFAULTS = {
   showEpisodeNumber: true, // "S1 · E2" chip on episode tiles
   preferredLanguage: 'eng', // your Plex account's subtitle language (plex/tracklangs.js), for subtitles while rewinding and recap captions
   cinemaTrailers: 0,    // trailers before a movie played from the start (Plex's Cinema Trailers, with the server's pre-roll video): 0–5
+  secondApart: false,   // player: the second subtitle across the picture from the first, not under it
   rewindSubs: true,     // player: with subtitles off, a rewind shows them until it's back where it was
   allowDelete: false,   // the admin's item menu: Delete…, files and all (nav.js)
   smartRows: true,      // Home: Velox's own rows (plex/smartrows.js)

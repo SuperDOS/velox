@@ -271,6 +271,10 @@ are the app's own code, rendered in headless Chrome.</sub>
   brightness, box, place and fades. Text subtitles
   inside the file stay text even when Plex converts the audio, so the picture isn't
   re-encoded for them.
+- **Sync to a line you hear:** press OK the moment someone starts to speak, choose which line
+  it was, and the subtitles move to fit.
+- **Two subtitles at once:** another language under the first, or across the picture from it,
+  with its own sync. Remembered for the film or show; Plex converts nothing for it.
 - **Subtitles after rewinding:** with subtitles off, a rewind shows them in the language
   being spoken until the video is back where it was.
 - **Picture:** Fit or Stretch, with anamorphic video at its real shape.

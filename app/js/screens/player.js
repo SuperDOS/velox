@@ -28,7 +28,8 @@ import { lastKeyAt } from '../ui/screensaver.js';
 import { PersonScreen } from './person.js';
 import { showMenu } from '../ui/menu.js';
 import { introDbMarkers } from '../plex/introdb.js';
-import { applyTrackChoice, recordChoice, sameLang, isForced } from '../player/tracks.js';
+import { applyTrackChoice, recordChoice, sameLang, isForced, isSDH, who } from '../player/tracks.js';
+import { openLines } from '../player/filelines.js';
 import { PictureSubs, embeddedSource, sidecarSource } from '../player/picturesubs.js';
 import { skipMode } from '../player/showskip.js';
 
@@ -201,6 +202,9 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   const stage = h('div', 'player-stage', el);
   const subs = h('div', 'subs', el);
   const subsText = h('span', 'subs-text', subs);
+  const secondText = h('span', 'subs-text', h('div', 'subs-second', subs)); // the second subtitle: under the first,
+  const apart = h('div', 'subs', el);                                       // or across the picture from it
+  const apartText = h('span', 'subs-text', apart);
   // Lines the file places itself (ASS \an / \pos, an SRT {\an8}, WebVTT line/position).
   const subsPlaced = h('div', 'subs-placed', el);
   const pictureSubs = PictureSubs(el, reason => pictureFailed(reason));
@@ -294,6 +298,9 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   const sleepCard = h('div', 'upnext sleep-card hidden', el);
   let sleepTimer = 0;
   const noteEl = h('div', 'player-note hidden', el);
+  const syncCard = h('div', 'sync-card hidden', el); // Options → Sync to a line you hear
+  const syncTitle = h('div', 'sync-title', syncCard);
+  const syncHelp = h('div', 'sync-help', syncCard);
   let noteTimer = 0;
   const skipBtn = h('div', 'skip hidden', el);
   const errorEl = h('div', 'player-error hidden', el);
@@ -425,49 +432,61 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
 
   let shownCues = [];
   let shownKey = '';
-  let fadeTimer = 0;
   function applySubStyle() {
     look = loadLook();
     const v = streamsOf(part, 1)[0];
     const aspect = pref('displayMode') === 'stretch' ? 0 : displayAspect() || (v && v.width && v.height ? v.width / v.height : 0);
     applyLook(look, subs, subsPlaced, fitted(aspect));
     pictureSubs.setBrightness(look.brightness / 100);
-    if (fadeTimer) return; // a line on its way out
+    // The second one, three quarters as big; apart, on the other side.
+    ['textShadow', 'letterSpacing'].forEach(k => { secondText.style[k] = subs.style[k]; });
+    applyLook(Object.assign({}, look, { size: look.size * 0.75, x: 0, y: look.y < 50 ? 94 : 6 }), apart, null, fitted(aspect));
+    [secondText, apartText].forEach(e => { e.style.color = inkOf(look); });
+    if (firstLines.leaving) return; // drawn afresh with the next one
     shownKey = null;
     drawCues(shownCues);
   }
 
-  // Lines come and go as the look says; one straight after another just changes.
-  function fadeSubs(opacity, tenths) {
-    [subs, subsPlaced].forEach(e => {
+  // Lines come and go as the look says; one straight after another just
+  // changes. els: what fades; draw(value): an empty one clears.
+  function Fading(els, draw) {
+    let on = false;
+    let timer = 0;
+    const fade = (opacity, tenths) => els.forEach(e => {
       e.style.transition = tenths ? 'opacity ' + tenths / 10 + 's linear' : 'none';
       e.style.opacity = opacity;
     });
+    return {
+      get leaving() { return !!timer; },
+      show(value, atOnce) {
+        const came = value.length && !on;
+        if (!value.length) {
+          if (!on && !(timer && atOnce)) return;
+          on = false;
+          clearTimeout(timer);
+          timer = 0;
+          if (look.fadeOut && !atOnce) {
+            fade(0, look.fadeOut);
+            timer = setTimeout(() => { timer = 0; draw(value); fade(1, 0); }, look.fadeOut * 100);
+            return;
+          }
+        }
+        on = value.length > 0;
+        if (came) { clearTimeout(timer); timer = 0; }
+        const slow = came && look.fadeIn && !atOnce;
+        if (slow || !on || came) fade(slow ? 0 : 1, 0);
+        draw(value);
+        if (!slow) return;
+        els[0].getBoundingClientRect(); // so it starts from nothing
+        fade(1, look.fadeIn);
+      },
+    };
   }
+  const firstLines = Fading([subsText, subsPlaced], drawCues);
   function showCues(list) {
     if (editor && !list.length && !pictureSubs.visible) list = [{ text: SAMPLE }];
-    const was = shownCues.length > 0;
-    if (!list.length && was && look.fadeOut && !editor) {
-      shownCues = list;
-      fadeSubs(0, look.fadeOut);
-      clearTimeout(fadeTimer);
-      fadeTimer = setTimeout(() => { fadeTimer = 0; drawCues([]); fadeSubs(1, 0); }, look.fadeOut * 100);
-      return;
-    }
-    if (!list.length && fadeTimer) return;
-    if (list.length && (fadeTimer || !was)) {
-      clearTimeout(fadeTimer);
-      fadeTimer = 0;
-      if (look.fadeIn && !editor) {
-        fadeSubs(0, 0);
-        drawCues(list);
-        subs.getBoundingClientRect(); // so it starts from nothing
-        fadeSubs(1, look.fadeIn);
-        return;
-      }
-      fadeSubs(1, 0);
-    }
-    drawCues(list);
+    if (!list.length) shownCues = list;
+    firstLines.show(list, !!editor);
   }
 
   // What's showing: unplaced lines in the usual block (in the file's colour
@@ -515,48 +534,52 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     player.setSubtitleDelay(subDelay);
   }
 
-  function syncLabel() {
-    return (subDelay > 0 ? '+' : subDelay < 0 ? '−' : '') + (Math.abs(subDelay) / 1000).toFixed(2) + ' s';
+  function syncLabel(ms = subDelay) {
+    return (ms > 0 ? '+' : ms < 0 ? '−' : '') + (Math.abs(ms) / 1000).toFixed(2) + ' s';
   }
 
   // Kept for this file and subtitle, or for the whole show: then for subtitles
   // in the same language and of the same kind (inside the video or beside it).
   // The file's own wins. Before, one was kept per file whatever the subtitle.
-  const delayKeys = () => (!part || !subStream ? null : {
-    own: 'subDelay:' + part.id + ':' + subStream.id,
+  const delayKeys = (s = subStream) => (!part || !s ? null : {
+    own: 'subDelay:' + part.id + ':' + s.id,
     file: 'subDelay:' + part.id,
     show: item.type === 'episode' && item.grandparentRatingKey
-      ? 'subDelay:show:' + srv().id + ':' + item.grandparentRatingKey + ':' + (subStream.languageCode || '') + ':' + (subStream.key ? 'beside' : 'in') : null,
+      ? 'subDelay:show:' + srv().id + ':' + item.grandparentRatingKey + ':' + (s.languageCode || '') + ':' + (s.key ? 'beside' : 'in') : null,
   });
   const ownDelay = k => store.get(k.own, store.get(k.file));
   const showDelay = k => (k.show ? store.get(k.show) : undefined);
 
-  function loadDelay() {
-    const k = delayKeys();
+  function loadDelay(s) {
+    const k = delayKeys(s);
     if (!k) return 0;
     const own = ownDelay(k);
     return own !== undefined ? own : showDelay(k) || 0;
   }
 
   // Whether this episode goes by its show's.
-  function delayByShow() {
-    const k = delayKeys();
+  function delayByShow(s) {
+    const k = delayKeys(s);
     return !!k && ownDelay(k) === undefined && showDelay(k) !== undefined;
   }
 
-  function setDelay(ms, wholeShow = delayByShow()) {
-    const k = delayKeys();
+  function saveDelay(ms, wholeShow, s) {
+    const k = delayKeys(s);
     if (k) {
       if (wholeShow) {
         store.set(k.show, ms);
         store.set(k.own, undefined);
         store.set(k.file, undefined);
       } else {
-        if (delayByShow()) store.set(k.show, undefined); // turned off for the show
+        if (delayByShow(s)) store.set(k.show, undefined); // turned off for the show
         // 0 is kept too when there's something it has to win over.
         store.set(k.own, ms || (store.get(k.file) !== undefined || showDelay(k) !== undefined ? 0 : undefined));
       }
     }
+  }
+
+  function setDelay(ms, wholeShow = delayByShow()) {
+    saveDelay(ms, wholeShow);
     subDelay = ms;
     applySync();
   }
@@ -565,6 +588,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   function restoreDelay() {
     subDelay = loadDelay();
     applySync();
+    syncSecond();
   }
 
   let cast = [];
@@ -659,6 +683,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     player.close();
     hideOsd();
     clearSubs();
+    stopSecond();
     toggleClass(spinner, 'on', false);
     errorEl.classList.add('hidden');
     if (editor) editor.resume = false;
@@ -777,6 +802,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     const gen = ++openGen;
     try {
       await openStream(atMs, gen);
+      if (gen === openGen) syncSecond();
     } catch (e) {
       steps = null;
       if (gen === openGen) throw e;
@@ -999,6 +1025,190 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     cueTimer = setInterval(() => {
       if (cueTrack && started) showCues(cueTrack.showing(base + player.time() - partStart - subDelay));
     }, 120);
+  }
+
+  // --- Lines from inside the file, and a second subtitle ------------------
+
+  const isMkv = () => /mkv|matroska/.test((part && part.container) || (media && media.container) || '');
+  const inFile = s => isEmbeddedText(s) && isMkv() && mode !== 'link';
+  const lineReaders = new Map(); // part:stream → Promise of its lines (filelines.js)
+  function linesOf(s) {
+    const key = part.id + ':' + s.id;
+    if (!lineReaders.has(key)) {
+      const p = openLines(rangeReader(srv(), part.key), s.index);
+      // No index stays so; a failed request may work next time.
+      p.catch(e => { if (!/^(mkv|codec)/.test(e.message)) lineReaders.delete(key); });
+      lineReaders.set(key, p);
+    }
+    return lineReaders.get(key);
+  }
+
+  // Another language with the first: under it, or across the picture. Velox
+  // reads it itself, a text file beside the video or text inside an MKV, so
+  // Plex converts nothing for it. Remembered for the film or show, by
+  // language and name.
+  let second = null;       // { stream, showing(ms), failed }
+  let secondDelay = 0;
+  let secondTimer = 0;
+  const fileTime = () => base + player.time() - partStart;
+  const secondKey = () => 'secondSub:' + who(srv()) + (item.grandparentRatingKey || item.ratingKey);
+  const secondChoices = () => (subStream && part && !preroll ? streamsOf(part, 3).filter(s => s !== subStream && (isSidecarText(s) || inFile(s))) : []);
+  const nameOf = s => s.title || s.displayTitle || '';
+  // Where the first one's lines aren't Velox's to stack on, it can only be apart.
+  const mustPart = () => !!burned || !!pictureSubs.stream;
+
+  function pickSecond() {
+    const want = store.get(secondKey());
+    if (!want) return null;
+    const same = secondChoices().filter(s => (s.languageCode || '') === want.language);
+    return same.find(s => nameOf(s) === want.name)
+      || (want.language ? same.find(s => !isForced(s) && !isSDH(s)) || same.find(s => !isForced(s)) : null) || null;
+  }
+
+  let secondShown = '';
+  const secondLines = Fading([secondText, apartText], text => {
+    secondShown = text;
+    const away = pref('secondApart') || mustPart();
+    setText(secondText, away ? '' : text);
+    setText(apartText, away ? text : '');
+  });
+
+  function stopSecond() {
+    second = null;
+    clearInterval(secondTimer);
+    secondLines.show('', true);
+  }
+
+  // When a video or subtitle opens or the choice changes. Subtitles off
+  // (or only shown after a rewind): no second one either.
+  function syncSecond() {
+    const s = rewind ? null : pickSecond();
+    if (!s) { stopSecond(); return; }
+    if (second && second.stream === s) return;
+    stopSecond();
+    const mine = second = { stream: s, showing: null, failed: false };
+    secondDelay = loadDelay(s);
+    const reading = s.key
+      ? fetch(srv().url(s.key, { encoding: 'utf-8' })).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); }).then(text => {
+        const track = new CueTrack(parseSubtitles(text, s.codec));
+        if (!track.cues.length) throw new Error('no lines');
+        return track;
+      })
+      : linesOf(s);
+    reading.then(lines => {
+      if (second !== mine) return;
+      mine.showing = ms => lines.showing(ms);
+      log('second subtitle', s.displayTitle, (lines.count || lines.cues.length) + ' lines');
+    }).catch(e => { mine.failed = true; warn('second subtitle can\'t be read', e.message); });
+    secondTimer = setInterval(() => {
+      if (!mine.showing || !started) return;
+      // Signs placed at an exact spot belong to the picture: not repeated here.
+      const text = mine.showing(fileTime() - secondDelay).filter(c => !c.place || c.stacks).map(c => c.text).join('\n');
+      secondLines.show(text);
+    }, 120);
+  }
+
+  function chooseSecond() {
+    const now = second && second.stream;
+    const pick = s => {
+      store.set(secondKey(), s ? { language: s.languageCode || '', name: nameOf(s) } : undefined);
+      syncSecond();
+      refreshOptions();
+    };
+    showMenu({ title: 'Second subtitle', subtitle: 'Shown together with the first', fit: true,
+      items: [{ label: 'Off', on: !now, run: () => pick(null) }]
+        .concat(secondChoices().map(s => ({ label: subtitleLabel(s), on: s === now, run: () => pick(s) }))) });
+  }
+
+  // --- Sync to a line you hear: OK the moment someone starts to speak, then
+  // which line it was.
+
+  const THUMB_MS = 150;     // the thumb comes a little after the ear
+  const NEAR_MS = 90000;
+  let listening = false;
+  const canHear = () => !!subStream && !isPicture(subStream, media) && !burned && ((cueTrack && cueTrack.cues.length > 0) || inFile(subStream));
+
+  function listen(on) {
+    listening = on;
+    toggleClass(syncCard, 'hidden', !on);
+    if (!on) return;
+    setText(syncTitle, 'Press OK the moment someone starts to speak');
+    setText(syncHelp, 'Then choose which line it was. ◀ goes back a little to hear one again.');
+    toggleClass(syncCard, 'low', look.y < 50); // clear of the lines
+  }
+  function startListening() {
+    closePanel();
+    listen(true);
+    if (paused) playFrom(position);
+  }
+
+  // Plays from here (paused or not), without the controls.
+  function playFrom(ms) {
+    pausedAt.when = Date.now(); // no rewind after this pause
+    seekTarget = Math.max(0, Math.min(duration - 3000, ms));
+    if (paused && !((mode === 'direct' || mode === 'link') && partAt(seekTarget) === part)) {
+      paused = false; // it opens again, playing
+      toggleClass(el, 'paused', false);
+    }
+    commitSeek(true).then(() => { if (alive) hideOsd(); });
+  }
+
+  async function heardLine() {
+    const heard = fileTime() - THUMB_MS;
+    const stream = subStream;
+    if (!paused) togglePause();
+    hideOsd();
+    setText(syncTitle, 'Finding the lines…');
+    setText(syncHelp, '');
+    const expected = heard - subDelay;
+    let lines = [];
+    try {
+      lines = inFile(stream) ? await (await linesOf(stream)).between(expected - NEAR_MS, expected + NEAR_MS) : cueTrack ? cueTrack.cues : [];
+    } catch (e) {
+      warn('lines not read from the file', e.message);
+      if (cueTrack) lines = cueTrack.cues;
+    }
+    if (!alive || !listening || subStream !== stream) return;
+    toggleClass(syncCard, 'hidden', true); // the menu comes up over it
+    const near = lines.filter(c => c.text && Math.abs(c.start - expected) < NEAR_MS);
+    const plain = near.filter(c => !c.place);
+    // A line drawn in several goes (ASS) counts once.
+    const picks = (plain.length ? plain : near).filter((c, i, a) => !i || a[i - 1].text !== c.text);
+    let chosen = false;
+    const again = () => { if (!chosen && alive) { listen(true); playFrom(partStart + heard - 2500); } };
+    if (!picks.length) {
+      showMenu({ title: 'No lines near here', subtitle: 'The subtitle has nothing within a minute and a half of this, or its lines can\'t be read.',
+        items: [{ icon: icons.play, label: 'Play on', run: () => { chosen = true; listen(false); playFrom(partStart + heard); } }], onClose: () => setTimeout(again) });
+      return;
+    }
+    const off = c => Math.abs(c.start - expected);
+    showMenu({ title: 'Which line did you hear?', subtitle: 'At the end of each: how the subtitles move', fit: true,
+      focus: picks.reduce((best, c, i) => (off(c) < off(picks[best]) ? i : best), 0),
+      items: picks.map(c => ({ label: c.text.replace(/\n/g, ' '), end: syncLabel(heard - c.start), run: () => {
+        chosen = true;
+        listen(false);
+        setDelay(Math.round(heard - c.start));
+        log('subtitles synced to a line', subDelay);
+        // Again from just before it, to see that it fits.
+        playFrom(partStart + heard - 2500);
+        note(subDelay ? 'Subtitles ' + (Math.abs(subDelay) / 1000).toFixed(1) + ' s ' + (subDelay > 0 ? 'later' : 'earlier') : 'Subtitles as they came');
+      } })),
+      onClose: () => setTimeout(again) }); // Back: listen again
+  }
+
+  function listenKey(action) {
+    if (action === 'left' || action === 'rw') jumpBy(-5000);
+    else if (action === 'right' || action === 'ff') jumpBy(5000);
+    else if (action === 'enter') { if (seekTarget != null) commitSeek(true); else if (started) heardLine(); }
+    else if (action === 'playpause' || action === 'play' || action === 'pause') togglePause();
+    else if (action === 'stop') exit();
+    else if (action === 'back') {
+      if (seekTarget != null) { clearTimeout(seekTimer); seekTarget = null; toggleClass(el, 'seeking', false); showOsd(); return true; }
+      listen(false);
+      openOptions();
+      focusOption(startListening);
+    }
+    return true;
   }
 
   // Start/stop drawing a picture subtitle (PGS). Read from the file either
@@ -1638,6 +1848,18 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     showPanel();
   }
 
+  // Options again, on the row that does this.
+  function focusOption(pick) {
+    panelIndex[0] = Math.max(1, panelLists[0].findIndex(r => r.pick === pick));
+    renderPanel();
+  }
+
+  function refreshOptions() {
+    if (panelMode !== 'options' || panel.classList.contains('hidden')) return;
+    panelLists[0] = optionRows();
+    renderPanel();
+  }
+
   function showPanel() {
     renderPanel();
     panel.classList.remove('hidden');
@@ -1669,9 +1891,22 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       { label: 'Subtitle look', value: lookSummary(), pick: openLook },
     ].concat(!subStream ? [] : [
       Object.assign(sub('Sync', syncLabel(), dir => setDelay(subDelay + dir * SYNC_STEP)), { reset: () => setDelay(0) }),
-    ], subStream && item.type === 'episode' && item.grandparentRatingKey && (subDelay || delayByShow()) ? [
+    ], canHear() ? [{ label: 'Sync to a line you hear', value: '', pick: startListening }] : [],
+    subStream && item.type === 'episode' && item.grandparentRatingKey && (subDelay || delayByShow()) ? [
       sub('Same for the whole show', delayByShow() ? 'On' : 'Off', () => setDelay(subDelay, !delayByShow())),
-    ] : []);
+    ] : [], secondRows());
+  }
+
+  function secondRows() {
+    if (!secondChoices().length) return [];
+    const s = second && second.stream;
+    const moveSecond = ms => { secondDelay = ms; saveDelay(ms, delayByShow(s), s); };
+    return [{ label: 'Second subtitle', value: !s ? 'Off' : second.failed ? 'Can\'t be read' : s.language || subtitleLabel(s), pick: chooseSecond }]
+      .concat(!s || second.failed ? [] : [
+        ...(mustPart() ? [] : [{ label: 'Second one\'s place', value: pref('secondApart') ? 'Other side' : 'Under the first',
+          step: () => { setPref('secondApart', !pref('secondApart')); if (secondShown) secondLines.show(secondShown); } }]),
+        { label: 'Second one\'s sync', value: syncLabel(secondDelay), step: dir => moveSecond(secondDelay + dir * SYNC_STEP), reset: () => moveSecond(0) },
+      ]);
   }
 
   // Options → Subtitle look: the editor over the paused video. Back returns
@@ -1689,8 +1924,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     editor = { resume, panel: SubEditorPanel({ container: el, note, onChange: applySubStyle, onClose: () => {
       closeLook();
       openOptions();
-      panelIndex[0] = Math.max(1, panelLists[0].findIndex(r => r.pick === openLook));
-      renderPanel();
+      focusOption(openLook);
     } }) };
     showCues(shownCues);
   }
@@ -1701,7 +1935,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     editor = null;
     p.destroy();
     toggleClass(el, 'looking', false);
-    if (shownCues.length === 1 && shownCues[0].text === SAMPLE) { shownCues = []; drawCues([]); }
+    if (shownCues.length === 1 && shownCues[0].text === SAMPLE) { shownCues = []; firstLines.show([], true); }
     if (resume && paused && started) {
       pausedAt.when = Date.now(); // not a pause to rewind after
       togglePause();
@@ -1866,6 +2100,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   }
 
   function closePanel() {
+    if (listening) listen(false);
     searchToken++;
     panel.classList.add('hidden');
     toggleClass(el, 'side-on', false);
@@ -2295,6 +2530,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     clearInterval(cueTimer);
     clearInterval(pictureTimer);
     pictureSubs.destroy();
+    clearInterval(secondTimer);
     stopSubStream();
     clearInterval(sleepTimer);
     player.destroy();
@@ -2341,12 +2577,13 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       }
       // During the credits the card takes OK and Back; everything else still
       // works on the video.
-      if (upnextState === 'credits' && !editor && !upnext.classList.contains('hidden') && panel.classList.contains('hidden')
+      if (upnextState === 'credits' && !editor && !listening && !upnext.classList.contains('hidden') && panel.classList.contains('hidden')
           && chapterStrip.classList.contains('hidden') && queueStrip.classList.contains('hidden') && ctlIndex < 0 && seekTarget == null) {
         if (action === 'enter') { playNext(); return true; }
         if (action === 'back') { upnextDismissed = true; hideUpnext(); return true; }
       }
       if (editor) return editor.panel.key(action);
+      if (listening) return listenKey(action);
       if (!panel.classList.contains('hidden')) return panelKey(action);
       if (!chapterStrip.classList.contains('hidden')) return chapterKey(action);
       if (!queueStrip.classList.contains('hidden')) return queueKey(action);

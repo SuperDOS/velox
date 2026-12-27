@@ -11,7 +11,7 @@ const ID = {
   TRACK_TYPE: 0x83, CODEC: 0x86, CODEC_PRIVATE: 0x63A2, ENCODINGS: 0x6D80, ENCODING: 0x6240, COMPRESSION: 0x5034,
   COMP_ALGO: 0x4254, COMP_SETTINGS: 0x4255, CUES: 0x1C53BB6B, CUE_POINT: 0xBB, CUE_TIME: 0xB3,
   CUE_POSITIONS: 0xB7, CUE_TRACK: 0xF7, CUE_CLUSTER: 0xF1, CUE_RELATIVE: 0xF0, CLUSTER: 0x1F43B675,
-  SIMPLE_BLOCK: 0xA3, BLOCK_GROUP: 0xA0, BLOCK: 0xA1,
+  SIMPLE_BLOCK: 0xA3, BLOCK_GROUP: 0xA0, BLOCK: 0xA1, BLOCK_DURATION: 0x9B,
 };
 
 // A variable-size integer at b[i]: { value, length }. ids keep their marker bit.
@@ -70,7 +70,7 @@ async function readElement(readRange, pos, id) {
 
 // streamIndex: the track's place among the file's tracks (Plex's stream
 // `index`). Resolves to { codec, codecPrivate, encoding, entries: [{ ms, cluster, rel }],
-// packet(i) → Promise<Uint8Array> } or throws when the file can't be read so.
+// packet(i) → Promise<Uint8Array>, timed(i) → Promise<{ data, ms }> } or throws when the file can't be read so.
 export async function openTrack(readRange, streamIndex) {
   const head = await readRange(0, 65536);
   const ebml = vint(head, 0, true);
@@ -180,7 +180,8 @@ export async function openTrack(readRange, streamIndex) {
     return at;
   }
 
-  async function packet(n) {
+  // A packet and how long it shows (ms; null when the file doesn't say).
+  async function timed(n) {
     const e = entries[n];
     const pos = (await dataStart(e.cluster)) + e.rel;
     let b = await readRange(pos, pos + 4096);
@@ -195,13 +196,20 @@ export async function openTrack(readRange, streamIndex) {
       b = all;
     }
     let block = b.subarray(at, at + size.value);
+    let ms = null;
     if (id.value === ID.BLOCK_GROUP) {
-      const inner = children(block, 0, block.length).find(c => c.id === ID.BLOCK);
+      const parts = children(block, 0, block.length);
+      const inner = parts.find(c => c.id === ID.BLOCK), lasts = parts.find(c => c.id === ID.BLOCK_DURATION);
       if (!inner) throw new Error('mkv: empty block group');
+      if (lasts) ms = uint(block, lasts.at, lasts.size) * scale / 1e6;
       block = block.subarray(inner.at, inner.at + inner.size);
     } else if (id.value !== ID.SIMPLE_BLOCK) throw new Error('mkv: no block at ' + pos);
     const tn = vint(block, 0);
     const data = block.subarray(tn.length + 3); // track, 16-bit time, flags (subtitles aren't laced)
+    return { data: decoded(data), ms };
+  }
+
+  function decoded(data) {
     if (!encoding) return data;
     if (encoding.algo === 0) return inflate(data);
     if (encoding.algo === 3 && encoding.prefix) {
@@ -213,5 +221,7 @@ export async function openTrack(readRange, streamIndex) {
     throw new Error('mkv: compression ' + encoding.algo + ' not supported');
   }
 
-  return { codec, codecPrivate, encoding, entries, packet };
+  const packet = n => timed(n).then(p => p.data);
+
+  return { codec, codecPrivate, encoding, entries, packet, timed };
 }
