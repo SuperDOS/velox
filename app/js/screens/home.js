@@ -15,7 +15,8 @@ import { blurSummary } from '../ui/spoilertext.js';
 import { renderRatings } from '../ui/ratings.js';
 import { isFast } from '../input.js';
 import * as store from '../util/store.js';
-import { pref, shuffleShows, prefsVersion } from '../util/prefs.js';
+import { pref, prefsVersion } from '../util/prefs.js';
+import { shuffleFrom } from '../plex/shuffle.js';
 import * as icons from '../ui/icons.js';
 import { openItem, playItem, selectEpisode, openLibrary, openSearch, openSettings, openWatchlist, openExplore, openInsights, openHub, homeShuffle, itemMenu, removedFromContinueWatching, openShelf, openPlaylists, openAllCollections, openMergedLibrary } from '../nav.js';
 import { shelves, barShelves, arrangeHubs, homeRows, nameThemed, withShelfRows, shelvesVersion, slimHub } from '../util/shelves.js';
@@ -142,7 +143,7 @@ export function HomeScreen() {
       .concat([{ navId: 'watchlist', items: [{ label: 'Watchlist', id: 'watchlist', icon: icons.bookmark }] }])
       .concat(collectionSections.length ? [{ navId: 'collections', items: [{ label: 'Collections', id: 'collections', icon: icons.collection }] }] : [])
       .concat(hasPlaylists ? [{ navId: 'playlists', items: [{ label: 'Playlists', id: 'playlists', icon: icons.list }] }] : [])
-      .concat(sections.some(s => s.type === 'movie') || shuffleShows().length ? [{ navId: 'shuffle', items: [{ label: 'Shuffle', id: 'shuffle', icon: icons.shuffle }] }] : [])
+      .concat(sections.some(s => s.type === 'movie') || shuffleFrom().some(p => p[0] !== 'movies' && p[0] !== 'genre') ? [{ navId: 'shuffle', items: [{ label: 'Shuffle', id: 'shuffle', icon: icons.shuffle }] }] : [])
       // The watch history is the server owner's to read.
       .concat(isAdmin() ? [{ navId: 'insights', items: [{ label: 'Insights', id: 'insights', icon: icons.insights }] }] : [])
       .concat([{ navId: 'search', items: [{ label: 'Search', id: 'search', icon: icons.search }] },
@@ -572,7 +573,7 @@ export function HomeScreen() {
     }
     else if (n.id === 'playlists') openPlaylists();
     else if (n.id === 'collections') openAllCollections(collectionSections);
-    else if (n.id === 'shuffle') homeShuffle(navItems.filter(x => x.section && x.section.type === 'movie').map(x => x.section));
+    else if (n.id === 'shuffle') homeShuffle(n.el);
     else if (n.id === 'watchlist') openWatchlist();
     else if (n.id === 'explore') openExplore();
     else if (n.id === 'insights') openInsights();

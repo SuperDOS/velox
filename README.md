@@ -152,8 +152,9 @@ are the app's own code, rendered in headless Chrome.</sub>
   kid's profile a pinned "Disney" collection, or yourself a playlist of favourite
   episodes. Home can also start on something pinned. **Add to…** on a title's page adds it to a playlist or
   collection.
-- A **Shuffle button on Home** that plays unwatched movies back to back, or episodes
-  mixed from shows you pick.
+- A **Shuffle button on Home** that plays unwatched movies back to back, or any mix you
+  pick of movies (all, unwatched, by genre), shows (all, unwatched episodes, or some),
+  playlists and collections. It can ask which of them to play (Settings → Home → Shuffle).
 
 ### Requests (Seerr)
 

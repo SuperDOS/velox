@@ -22,7 +22,7 @@ import { clock, episodeLabel, duration } from './util/format.js';
 import { episodeTitle } from './ui/tile.js';
 import { showMenu, relabel } from './ui/menu.js';
 import { showKey, ownSkip, stepSkip, SKIP_TYPES, SKIP_LABELS } from './player/showskip.js';
-import { pref, setPref, shuffleShows, hidesWatched, isWatched } from './util/prefs.js';
+import { pref, setPref, hidesWatched, isWatched } from './util/prefs.js';
 import * as icons from './ui/icons.js';
 import { showFileInfo } from './ui/fileinfo.js';
 import { showRating, starIcons } from './ui/rating.js';
@@ -36,6 +36,8 @@ import { openRequest } from './ui/request.js';
 import { RequestTitleScreen } from './screens/requesttitle.js';
 import { findRecaps, hasKey, captionsFor } from './plex/recap.js';
 import { playYouTube } from './ui/youtube.js';
+import { shuffleItems, shuffleChoices, shuffleLabel } from './plex/shuffle.js';
+import { SHUFFLE_ICONS } from './ui/shufflemenu.js';
 
 const SHUFFLE_SIZE = 40;
 
@@ -443,21 +445,22 @@ export async function playEpisodes(item, { random = false } = {}) {
   if (eps.length) playItem(eps[0], { offset: 0, queue: eps.slice(1) });
 }
 
-// The home Shuffle button: unwatched movies (default), all movies, or random
-// episodes mixed from the shows picked in Settings.
-export async function homeShuffle(movieSections) {
-  const shows = shuffleShows();
-  if (!shows.length) { shuffle({ sections: movieSections, unwatched: pref('homeShuffle') !== 'all' }); return; }
-  let eps = [];
-  try {
-    const lists = await Promise.all(shows.map(s => session.server.allLeaves(s.key).catch(() => [])));
-    // Specials left out, as in Play all (unless a show has nothing else).
-    const regular = list => (list.some(e => e.parentIndex !== 0) ? list.filter(e => e.parentIndex !== 0) : list);
-    eps = shuffled([].concat.apply([], lists.map(regular)).filter(e => e.type === 'episode')).slice(0, 300);
-  } catch (e) {
-    error('shuffle shows failed', e);
-  }
-  if (eps.length) playItem(eps[0], { offset: 0, queue: eps.slice(1) });
+// Home's Shuffle button: what's picked in Settings → Home → Shuffle, mixed; or
+// asks which of it first, when there's more than one.
+export function homeShuffle(anchor) {
+  const choices = shuffleChoices();
+  let started = false;
+  const start = async (from, name) => {
+    if (started) return;
+    started = true;
+    let list = [];
+    try { list = await shuffleItems(from); } catch (e) { error('shuffle failed', e); }
+    if (list.length) playItem(list[0], { offset: 0, queue: list.slice(1) });
+    else showMenu({ title: 'Nothing to shuffle', subtitle: name + ': nothing to play right now.', items: [{ label: 'OK', run: () => {} }] });
+  };
+  if (!pref('shuffleAsks') || choices.length < 2) { start(undefined, shuffleLabel()); return; }
+  showMenu({ title: 'Shuffle', anchor, oneLine: true, items: [{ icon: icons.shuffle, label: 'Everything, mixed', run: () => start(undefined, shuffleLabel()) }, null]
+    .concat(choices.map(c => ({ icon: SHUFFLE_ICONS[c.kind], label: c.label, run: () => start(c.from, c.label) }))) });
 }
 
 // --- Playlists and shelves -------------------------------------------------

@@ -4,7 +4,7 @@ import { DEV, VERSION } from '../config.js';
 import qrcode from '../vendor/qrcode.js';
 import { isNewer, newerRelease, knownRelease, showUpdate } from '../ui/update.js';
 import { h, toggleClass, setTransform, setText } from '../util/dom.js';
-import { pref, setPref, ORIGINAL_TITLES, originalTitleMode, shuffleShows, DENSITY_STEPS, AUDIO_CHANNELS, TEXT_SIZES, SKIP_STEPS, AUTOPLAY_STEPS, HOME_REFRESH_STEPS, SCREENSAVER_STEPS, STILL_WATCHING_STEPS, STILL_WATCHING_EPISODES } from '../util/prefs.js';
+import { pref, setPref, ORIGINAL_TITLES, originalTitleMode, DENSITY_STEPS, AUDIO_CHANNELS, TEXT_SIZES, SKIP_STEPS, AUTOPLAY_STEPS, HOME_REFRESH_STEPS, SCREENSAVER_STEPS, STILL_WATCHING_STEPS, STILL_WATCHING_EPISODES } from '../util/prefs.js';
 import { session, signOut, useServer, signIn } from '../session.js';
 import { getServers, connect } from '../plex/auth.js';
 import { listShared, sharedOn, setSharedOn, connectShared } from '../plex/shared.js';
@@ -36,6 +36,8 @@ import * as seerr from '../plex/seerr.js';
 import { LANGUAGES, languageName } from '../player/tracks.js';
 import { trackSettings, setTrackSetting, languageList, tagName, SUBTITLE_MODES, SDH_MODES, FORCED_MODES } from '../plex/tracklangs.js';
 import { SKY_BANDS, zoneBand } from '../ui/nightsky.js';
+import { shuffleLabel } from '../plex/shuffle.js';
+import { pickShuffle } from '../ui/shufflemenu.js';
 
 const SKIPS = { button: 'Show a button', auto: 'Skip automatically', off: 'Off' };
 const DISPLAYS = { fit: 'Fit (whole picture)', stretch: 'Stretch (fill the screen)' };
@@ -189,7 +191,10 @@ export function SettingsScreen() {
       tip(cycleRow('Pinned', 'shelvesInBar', { fit: 'As many as fit, then a list', list: 'All in one list' }), 'Pinned collections and playlists in the top bar: as many as fit, then a list; or all in one list.'),
       tip(toggleRow('Velox logo', 'homeLogo'), 'The Velox wordmark at the start of the top bar.'),
       { heading: 'Shuffle' },
-      tip({ label: 'Shuffle button plays', value: shuffleLabel(), run: () => pickShuffle() }, 'Unwatched or all movies, or episodes mixed from shows you pick.'),
+      tip({ label: 'Shuffle button plays', value: shuffleLabel(), run: () => pickShuffle(() => { if (el.isConnected) build(); }) },
+        'Movies (all, unwatched or by genre), TV shows (all, unwatched or some), playlists and collections: what you pick is mixed. With nothing picked, unwatched movies.'),
+      tip({ label: 'Pressing Shuffle', value: pref('shuffleAsks') ? 'Asks what to play' : 'Plays it all, mixed', run: () => { setPref('shuffleAsks', !pref('shuffleAsks')); build(); } },
+        'With more than one thing picked above, the Shuffle button can ask which to play, or everything mixed.'),
       { heading: 'Rows' },
       tip({ label: 'Rows on Home', value: rowsLabel(), run: () => router.push(HomeRowsScreen({ onClose: build })) }, 'Home\'s rows with their posters: move them, hide some, or add collections and playlists.'),
       tip({ label: 'Velox rows', value: pref('smartRows') ? 'Top 10 this week, Because you watched, moods, film series' : 'Off',
@@ -835,55 +840,6 @@ export function SettingsScreen() {
       .concat(sectionList.map(s => ({ label: s.title, on: cur && cur.key === s.key, run: () => set({ key: s.key, title: s.title, type: s.type }) })))
       .concat(barShelves().map(sh => ({ label: sh.title + '  (pinned)', on: cur && cur.shelf === sh.ratingKey, run: () => set({ shelf: sh.ratingKey, title: sh.title }) })));
     showMenu({ title: 'Start on', items });
-  }
-
-  function shuffleLabel() {
-    const shows = shuffleShows();
-    if (shows.length) return shows.length === 1 ? shows[0].title : shows.length + ' shows';
-    return pref('homeShuffle') === 'all' ? 'All movies' : 'Unwatched movies';
-  }
-
-  // Unwatched or all movies, or a mix of shows: OK ticks a show on or off and
-  // the menu stays open (shows with the most episodes first).
-  let showList = null;
-  async function pickShuffle() {
-    const cur = pref('homeShuffle');
-    const picked = shuffleShows();
-    const set = v => { setPref('homeShuffle', v); build(); };
-    const items = [
-      { label: 'Unwatched movies', on: !picked.length && cur !== 'all', run: () => set('unwatched') },
-      { label: 'All movies', on: !picked.length && cur === 'all', run: () => set('all') },
-    ];
-    try {
-      if (!showList) {
-        const server = session.server;
-        const sections = (await server.sections()).filter(s => s.type === 'show');
-        const lists = await Promise.all(sections.map(s => server.get('/library/sections/' + s.key + '/all', { type: 2 }).then(mc => mc.Metadata || [])));
-        showList = [].concat.apply([], lists).sort((a, b) => (b.leafCount || 0) - (a.leafCount || 0));
-      }
-      if (showList.length) items.push(null);
-      showList.forEach(s => {
-        const it = {
-          label: s.title + '  ·  ' + (s.leafCount || 0) + ' episodes', stay: true,
-          on: picked.some(p => p.key === s.ratingKey),
-          run: () => {
-            const now = shuffleShows();
-            const next = it.on ? now.filter(p => p.key !== s.ratingKey) : now.concat([{ key: s.ratingKey, title: s.title }]);
-            set(next.length ? { shows: next } : 'unwatched');
-            it.on = !it.on;
-            // Shows replace the movie choices (and none left means unwatched movies).
-            [items[0], items[1]].forEach((m, k) => {
-              m.on = !next.length && k === 0;
-              if (m.labelEl) m.labelEl.parentNode.classList.toggle('on', m.on);
-            });
-          },
-        };
-        items.push(it);
-      });
-    } catch (e) {
-      error('shows for shuffle failed', e);
-    }
-    showMenu({ title: 'Home Shuffle button', subtitle: 'Tick shows to mix their episodes · Back when done', items });
   }
 
   // OK lists the qualities with a check on the current one (◀▶ still step).

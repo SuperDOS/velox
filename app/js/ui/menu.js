@@ -10,9 +10,9 @@ import { warn } from '../util/log.js';
 // end: markup at the row's right edge (a shared server's colour dot).
 // font: the label in that font-family (a font list).
 // className: extra classes on the row (menu-nested: indented under the row above).
-// stay: run without closing the menu (a tick-box list); the tick then follows
-// item.on. adjust(dir): ◀▶ change the row's value in place (relabel() it).
-// onClose runs however the menu closes. start: the row focused first when no
+// stay: run without closing the menu (a tick-box list); the ticks then follow
+// each item's on. adjust(dir): ◀▶ change the row's value in place (relabel() it).
+// onClose runs however the menu closes, onBack after it when Back did. start: the row focused first when no
 // row is on (rows counted without separators). focus: the row focused first
 // whatever is on. anchor: an element (a toolbar button) to open just under,
 // instead of at the right edge.
@@ -20,7 +20,7 @@ import { warn } from '../util/log.js';
 // fit: the box as wide as its longest row needs, on one line (up to most of
 // the screen), instead of the usual width.
 // center: in the middle of the screen (a list to read), not at the right edge.
-export function showMenu({ title, subtitle, items, onClose, start = 0, focus = null, anchor = null, oneLine = false, fit = false, center = false }) {
+export function showMenu({ title, subtitle, items, onClose, onBack, start = 0, focus = null, anchor = null, oneLine = false, fit = false, center = false }) {
   const el = h('div', 'menu-overlay', document.body);
   const box = h('div', 'menu-box' + (oneLine || fit ? ' menu-oneline' : '') + (fit ? ' menu-fit' : '') + (center ? ' menu-center' : ''), el);
   const titleEl = h('div', 'menu-title', box);
@@ -69,14 +69,14 @@ export function showMenu({ title, subtitle, items, onClose, start = 0, focus = n
     onKey(action) {
       if (action === 'up') index = Math.max(0, index - 1);
       else if (action === 'down') index = Math.min(rows.length - 1, index + 1);
-      else if (action === 'back' || action === 'menu') { close(); return; }
+      else if (action === 'back' || action === 'menu') { close(); if (onBack) onBack(); return; }
       else if ((action === 'left' || action === 'right') && rows[index] && rows[index].it.adjust) {
         rows[index].it.adjust(action === 'left' ? -1 : 1);
         return;
       }
       else if (action === 'enter') {
         const r = rows[index];
-        if (r && r.it.stay) { r.it.run(); toggleClass(r.el, 'on', !!r.it.on); return; }
+        if (r && r.it.stay) { r.it.run(); rows.forEach(x => toggleClass(x.el, 'on', !!x.it.on)); return; }
         close();
         if (r) r.it.run();
         return;

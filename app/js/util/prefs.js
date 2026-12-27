@@ -13,7 +13,8 @@ const DEFAULTS = {
   credits: 'button',     // credits markers: 'button' (Skip Credits), 'auto' (skip by itself) or 'off' (ignore them; the server's credits detection is often off)
   recapSkip: 'button',   // "previously on" markers, same choices as introSkip
   adSkip: 'button',      // commercial markers (DVR recordings), same choices
-  homeShuffle: 'unwatched', // home Shuffle button: 'unwatched', 'all' or { shows: [{ key, title }] }
+  homeShuffle: 'unwatched', // home Shuffle button: { from: [[kind, key, title]] } (plex/shuffle.js); before: 'unwatched', 'all' or { shows }
+  shuffleAsks: false,    // it asks which of them to play
   quality: 'auto',       // streaming quality, see util/quality.js
   screensaver: 5,        // minutes without a key press (may be fractional); 0 = off
   screensaverLogo: 'logo', // 'logo', 'dvd', 'backdrops', 'posters', 'wall', 'spot', 'pipes', 'starfield', 'matrix', 'beziers' or 'scenes'
@@ -163,12 +164,6 @@ export function overChannelLimit(channels, setting) {
   return !!limit && !!channels && channels > limit;
 }
 export const SPACING = { tight: 24, normal: 41, spacious: 60 };
-
-// The shows the home Shuffle button mixes, if any.
-export function shuffleShows() {
-  const s = pref('homeShuffle');
-  return (s && s.shows) || [];
-}
 
 // Settings → Title pages → Original title (true and false from before it had four ways).
 export const ORIGINAL_TITLES = { original: 'As written', latin: 'In Latin letters', both: 'Both', off: 'Off' };
