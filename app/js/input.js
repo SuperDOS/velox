@@ -119,6 +119,14 @@ document.addEventListener('keyup', e => {
   fastTimer = setTimeout(() => setFast(false), 60);
 });
 
+// One place on (dir 1) or back (-1) in a menu that goes round: a press past
+// either end comes in at the other. A held key stops at the end.
+export function roundStep(at, count, dir) {
+  const to = at + dir;
+  if (to >= 0 && to < count) return to;
+  return isFast() || !count ? at : (to + count) % count;
+}
+
 export function isFast() {
   return root.classList.contains('fast');
 }

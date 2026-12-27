@@ -13,7 +13,7 @@ import { metaLine } from '../util/format.js';
 import { spoiler, spoilerTitle } from '../ui/tile.js';
 import { blurSummary } from '../ui/spoilertext.js';
 import { renderRatings } from '../ui/ratings.js';
-import { isFast } from '../input.js';
+import { isFast, roundStep } from '../input.js';
 import { W } from '../util/screen.js';
 import * as store from '../util/store.js';
 import { pref, prefsVersion } from '../util/prefs.js';
@@ -730,15 +730,14 @@ export function HomeScreen() {
     },
     onKey(action) {
       if (zone === 'nav' && sideMenu()) {
-        if (action === 'up' || action === 'down') { navIndex = Math.max(0, Math.min(navItems.length - 1, navIndex + (action === 'up' ? -1 : 1))); renderNav(); }
+        if (action === 'up' || action === 'down') { navIndex = roundStep(navIndex, navItems.length, action === 'up' ? -1 : 1); renderNav(); }
         else if (action === 'right' || action === 'back') closeSide();
         else if (action === 'enter') activateNav(navItems[navIndex]);
         else if (action === 'menu') navIcon(navItems[navIndex]);
         return true;
       }
       if (zone === 'nav') {
-        if (action === 'left') { navIndex = Math.max(0, navIndex - 1); renderNav(); return true; }
-        if (action === 'right') { navIndex = Math.min(navItems.length - 1, navIndex + 1); renderNav(); return true; }
+        if (action === 'left' || action === 'right') { navIndex = roundStep(navIndex, navItems.length, action === 'left' ? -1 : 1); renderNav(); return true; }
         if (action === 'down' && heroOn()) { setZone('hero'); return true; }
         if (action === 'down' && rows.length) { setZone('rows'); return true; }
         if (action === 'enter') { activateNav(navItems[navIndex]); return true; }
