@@ -311,7 +311,7 @@ are the app's own code, rendered in headless Chrome.</sub>
   - Magnify: the focused poster grows, like the macOS Dock
   - Pop (the default): only the focused poster grows, in a blink
 - **Screensaver:** the bouncing Velox or DVD logo, a slideshow of your artwork, 3D Pipes,
-  Starfield, Matrix rain (which can uncover your backdrops as it falls), Bezier curves,
+  Starfield, Matrix rain (which can uncover your backdrops as it falls, in the code or whole), Bezier curves,
   ambient scenes (northern lights, nebula, silk, fireflies over a meadow, lava lamp, wave
   machine, pool, black hole), or your posters: drifting rows, a wall they're pasted up on
   (clean or brick), or one at a time. It can stand in for the TV's own screensaver.

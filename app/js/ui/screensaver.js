@@ -20,7 +20,7 @@ import { startPosterSpot } from './posterspot.js';
 import { startPan } from './posterone.js';
 
 // The full-screen styles; each returns a stop function (the WebGL ones null without WebGL).
-const GL_STYLES = { pipes: startPipes, starfield: startStarfield, matrix: el => startMatrix(el, pref('matrixReveal') ? nextBackdrop : null), beziers: startBeziers, scenes: startScenes };
+const GL_STYLES = { pipes: startPipes, starfield: startStarfield, matrix: el => startMatrix(el, pref('matrixPictures') !== 'off' ? nextBackdrop : null, pref('matrixPictures') === 'full'), beziers: startBeziers, scenes: startScenes };
 
 // Ambient scenes: the one chosen in Settings, or with Random a different one
 // each time, changing every few minutes while the screensaver stays up.

@@ -22,11 +22,11 @@ const DEFAULTS = {
   nightSky: 'auto',        // Fireflies' stars: 'auto' (the time zone's), 'far', 'north', 'tropics' or 'south' (ui/nightsky.js)
   spotLook: 'spotlight',   // Poster spotlight: 'spotlight' or 'pan' (ui/posterspot.js, ui/posterone.js)
   wallLook: 'collage',    // Poster wall: 'collage' or 'street' (ui/posterwall.js)
-  matrixColour: 'green',  // Matrix rain (ui/matrix.js): 'green', 'blue', 'amber', 'red' or 'purple'
-  matrixReveal: false,    // the rain uncovers the library's backdrops
+  matrixColour: 'green',  // Matrix rain (ui/matrix.js): 'green', 'blue', 'amber', 'red', 'purple' or 'all'
+  matrixPictures: 'off',  // the rain uncovers the library's backdrops: 'off', 'code' (in the code) or 'full' (the whole picture)
   matrixRain: 'normal',   // 'light', 'normal' or 'heavy'
   matrixSpeed: 'normal',  // 'slow', 'normal' or 'fast'
-  matrixSize: 'normal',   // 'small', 'normal' or 'large'
+  matrixSize: 'normal',   // 'tiny', 'small', 'normal' or 'large'
   matrixTrail: 'normal',  // 'short', 'normal' or 'long'
   ownScreensaver: false,  // keep the TV's own screensaver off in Velox, Velox's taking its place (platform/tizen.js)
   screensaverText: true,  // backdrops: title and clock over the pictures; posters: the clock
@@ -133,6 +133,9 @@ export const isWatched = m => m.type === 'show' || m.type === 'season' ? !!m.lea
 // Poster with the controls (on/off) became Title art: off, poster or logo.
 if (store.get('pref:osdArt') === undefined && store.get('pref:osdPoster') === true) store.set('pref:osdArt', 'poster');
 store.set('pref:osdPoster', undefined);
+// Matrix rain's Reveal backdrops (on/off) became off, in the code or full picture.
+if (store.get('pref:matrixPictures') === undefined && store.get('pref:matrixReveal') === true) store.set('pref:matrixPictures', 'code');
+store.set('pref:matrixReveal', undefined);
 // Before introSkip there was an on/off autoSkipIntro.
 if (store.get('pref:introSkip') === undefined && store.get('pref:autoSkipIntro') === true) store.set('pref:introSkip', 'auto');
 
