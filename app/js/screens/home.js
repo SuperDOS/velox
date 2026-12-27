@@ -36,7 +36,9 @@ import { publishPreview } from '../platform/preview.js';
 import { showMenu } from '../ui/menu.js';
 import { SideMenu, sideMenu, sideEdge, sideContent } from '../ui/sidemenu.js';
 
-const ROWS_TOP = 600;
+// Where the focused row stands: under the top bar and the details, or higher
+// with the menu on the left (the details with it: app.css .home.side).
+const rowsTop = () => (sideMenu() ? 528 : 600);
 const SIDE_PINNED = 6; // the most pinned ones in the left menu, then a list
 const PIN = MENU_ICONS.find(x => x[0] === 'pin')[2];
 const NAV_PAD = 80; // wider than the 64px edge fade in app.css
@@ -100,7 +102,7 @@ export function HomeScreen() {
     if (on && !side) side = new SideMenu(el);
     if (side) [side.el, side.shade, side.tag].forEach(x => { x.style.display = on ? '' : 'none'; });
     const x = on ? sideContent() + 'px' : '';
-    top.style.left = x; info.style.left = x; empty.style.left = x;
+    info.style.left = x; empty.style.left = x;
     // The rows are cut off beside the menu, not drawn on under it.
     rowsClip.style.left = on ? sideEdge() + 2 + 'px' : '';
     rowsClip.style.width = on ? W - sideEdge() - 2 + 'px' : '';
@@ -388,14 +390,14 @@ export function HomeScreen() {
   }
 
   // Rows above the focused one stand the details' height higher; the track
-  // puts the focused row at ROWS_TOP.
+  // puts the focused row at rowsTop().
   function renderRows() {
     rows.forEach((r, i) => {
       r.setActive(zone === 'rows' && i === rowIndex);
       toggleClass(r.el, 'above', i < rowIndex);
       setTransform(r.el, 'translateY(' + ((offsets[i] || 0) - (i < rowIndex ? DETAILS_H : 0)) + 'px)');
     });
-    setTransform(track, 'translateY(' + (ROWS_TOP - (offsets[rowIndex] || 0)) + 'px)');
+    setTransform(track, 'translateY(' + (rowsTop() - (offsets[rowIndex] || 0)) + 'px)');
   }
 
   let hideWatched = pref('hideWatched') !== 'off';

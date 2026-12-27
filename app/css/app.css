@@ -204,6 +204,12 @@ html.painted-edges .hero-summary, html.painted-edges .detail-summary { text-shad
 
 /* Home's menu down the left side (ui/sidemenu.js, where its sizes are too). */
 .home.side .nav { visibility: hidden; }
+/* No bar along the top: the logo is in the corner above the menu's icons, the
+   clock in the other one, and the page stands 72px higher (rowsTop in screens/home.js). */
+.home.side .topbar { z-index: 1; }
+.home.side .brand { position: absolute; left: -53px; top: 16px; } /* centred over the 80px menu at 48px */
+.home.side .hero-info { bottom: calc(var(--H) - 490px); }
+.home.side .home-empty { top: 588px; }
 .side-shade {
   position: absolute; left: 0; top: 0; width: 1100px; height: var(--H); opacity: 0; pointer-events: none;
   background: linear-gradient(90deg, rgba(var(--bg-rgb), 0.94) 0%, rgba(var(--bg-rgb), 0.72) 45%, transparent 100%);
