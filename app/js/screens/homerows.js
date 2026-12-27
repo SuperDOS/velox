@@ -8,6 +8,7 @@ import { session, serverOf } from '../session.js';
 import { W, H } from '../util/screen.js';
 import * as icons from '../ui/icons.js';
 import * as router from '../router.js';
+import { roundStep } from '../input.js';
 import { showMenu } from '../ui/menu.js';
 import { useAmbience } from '../ui/backdrop.js';
 import { error } from '../util/log.js';
@@ -413,7 +414,7 @@ export function HomeRowsScreen({ onClose } = {}) {
           rows.splice(to, 0, rows.splice(index, 1)[0]);
           index = to;
         } else {
-          index = Math.max(0, Math.min(count() - 1, to));
+          index = roundStep(index, count(), action === 'up' ? -1 : 1);
           if (index >= rows.length) onEye = false;
         }
         render();

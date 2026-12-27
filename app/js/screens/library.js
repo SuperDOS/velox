@@ -11,7 +11,7 @@ import { useAmbience } from '../ui/backdrop.js';
 import { session, serverOf, isShared } from '../session.js';
 import { sectionLabel } from '../plex/shared.js';
 import { prefetch } from '../ui/images.js';
-import { isFast } from '../input.js';
+import { isFast, roundStep } from '../input.js';
 import * as icons from '../ui/icons.js';
 import { openItem, playItem, openCollection, openCollectionGroup, shuffle, itemMenu } from '../nav.js';
 import { LibTabs } from '../ui/libtabs.js';
@@ -53,9 +53,10 @@ export function LibraryScreen(section, { collection = null, collections = false,
   // In someone else's library every title is theirs: no owner on each tile.
   if (isShared(section)) el.classList.add('shared-lib');
   const head = h('header', 'lib-head', el);
-  // The tabs and the toolbar are one row: ◀▶ along both.
+  // The tabs and the toolbar are one row: ◀▶ along both, and round.
   const libTabs = withTabs && !collection ? LibTabs(head, section, collections ? 'collections' : 'library', {
-    onRight: () => { if (tools.length) { zone = 'tools'; toolIndex = 0; renderZone(); } },
+    onRight: () => toTools(0),
+    onLeft: () => toTools(tools.length - 1),
   }) : null;
   const side = !!libTabs && libTabs.side; // the tabs and tools down the left (Settings → Library → Library menu)
   const titleEl = libTabs ? null : h('h1', 'lib-title', head);
@@ -108,7 +109,7 @@ export function LibraryScreen(section, { collection = null, collections = false,
   let letters = [];          // [{ title: 'A', start: 0 }]
   let generation = 0;
   let zone = 'grid';
-  let tabsFromTools = false; // ◀ from the first tool lands on the last tab
+  let tabsFromTools = ''; // ◀ from the first tool lands on the 'last' tab, ▶ from the last tool on the 'first'
   let tools = [];
   let toolIndex = 0;
   const newLabel = side ? 'New collection' : 'New smart collection'; // the left menu is narrower
@@ -530,7 +531,7 @@ export function LibraryScreen(section, { collection = null, collections = false,
   function renderZone() {
     toggleClass(el, 'in-tools', zone === 'tools' || zone === 'tabs');
     if (libTabs && libTabs.active !== (zone === 'tabs')) libTabs.setActive(zone === 'tabs', side ? (grid.total ? -1 : toolIndex) : tabsFromTools);
-    tabsFromTools = false;
+    tabsFromTools = '';
     toggleClass(el, 'in-letters', zone === 'letters');
     lightRail();
     if (!side) tools.forEach((t, i) => toggleClass(t.el, 'focus', zone === 'tools' && i === toolIndex));
@@ -703,11 +704,16 @@ export function LibraryScreen(section, { collection = null, collections = false,
   const me = (session.user && session.user.uuid) || '';
   if (collections && !(store.get('collectionSections:' + me, []) || []).some(x => String(x.key) === String(section.key))) { guessedEmpty = true; showEmpty(true); }
 
+  function toTools(at) {
+    if (!tools.length) return;
+    zone = 'tools'; toolIndex = at; renderZone();
+  }
+
   function jump(dir) {
     if (letters.length) {
       const i = grid.index;
       let li = letters.findIndex((l, k) => i >= l.start && (k === letters.length - 1 || i < letters[k + 1].start));
-      li = Math.max(0, Math.min(letters.length - 1, li + dir));
+      li = roundStep(li, letters.length, dir);
       grid.focusIndex(letters[li].start);
       setFocusLine(focusInfo, letters[li].title);
     } else {
@@ -753,9 +759,11 @@ export function LibraryScreen(section, { collection = null, collections = false,
       if (zone === 'tools') {
         switch (action) {
           case 'left':
-            if (toolIndex === 0 && libTabs) { zone = 'tabs'; tabsFromTools = true; renderZone(); return true; }
-            toolIndex = Math.max(0, toolIndex - 1); renderZone(); return true;
-          case 'right': toolIndex = Math.min(tools.length - 1, toolIndex + 1); renderZone(); return true;
+            if (toolIndex === 0 && libTabs) { zone = 'tabs'; tabsFromTools = 'last'; renderZone(); return true; }
+            toolIndex = roundStep(toolIndex, tools.length, -1); renderZone(); return true;
+          case 'right':
+            if (toolIndex === tools.length - 1 && libTabs) { if (!isFast()) { zone = 'tabs'; tabsFromTools = 'first'; renderZone(); } return true; }
+            toolIndex = roundStep(toolIndex, tools.length, 1); renderZone(); return true;
           case 'down': case 'back':
             if (!grid.total) return action === 'back' ? false : true; // nothing below: Back leaves
             zone = 'grid'; renderZone(); return true;
@@ -767,7 +775,7 @@ export function LibraryScreen(section, { collection = null, collections = false,
       if (zone === 'letters') {
         switch (action) {
           case 'up': case 'down':
-            letterIndex = Math.max(0, Math.min(letters.length - 1, letterIndex + (action === 'up' ? -1 : 1)));
+            letterIndex = roundStep(letterIndex, letters.length, action === 'up' ? -1 : 1);
             grid.focusIndex(letters[letterIndex].start); // its page loads as the grid gets there
             lightRail();
             return true;

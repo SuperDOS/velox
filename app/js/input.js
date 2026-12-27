@@ -23,6 +23,10 @@ const root = document.documentElement;
 
 export const stats = { keyAt: 0, latency: 0 };
 
+// The key down now is one held (every key, not only the arrows).
+let repeating = false;
+let lastDown = { code: 0, at: 0 };
+
 export function setHandler(fn) {
   handler = fn;
 }
@@ -50,6 +54,8 @@ document.addEventListener('keydown', e => {
   if (tag === 'INPUT' && e.keyCode === 8) return;
   e.preventDefault();
   stats.keyAt = performance.now();
+  repeating = e.repeat || (lastDown.code === e.keyCode && stats.keyAt - lastDown.at < 140);
+  lastDown = { code: e.keyCode, at: stats.keyAt };
   if (!e.repeat || NAV[action]) playSound(action);
 
   if (NAV[action]) {
@@ -107,6 +113,7 @@ export function holdJump(jump) {
 
 document.addEventListener('keyup', e => {
   holdAction = null;
+  repeating = false;
   if (enterDown && actionFor(e) === 'enter') {
     enterDown = false;
     if (enterTimer) {
@@ -119,12 +126,15 @@ document.addEventListener('keyup', e => {
   fastTimer = setTimeout(() => setFast(false), 60);
 });
 
+// A press of its own, not a held key.
+export const fresh = () => !repeating && !isFast();
+
 // One place on (dir 1) or back (-1) in a menu that goes round: a press past
 // either end comes in at the other. A held key stops at the end.
 export function roundStep(at, count, dir) {
   const to = at + dir;
   if (to >= 0 && to < count) return to;
-  return isFast() || !count ? at : (to + count) % count;
+  return !count || !fresh() ? at : (to + count) % count;
 }
 
 export function isFast() {

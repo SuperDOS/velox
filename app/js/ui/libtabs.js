@@ -9,7 +9,7 @@ import * as router from '../router.js';
 import { SideMenu, sideContent } from './sidemenu.js';
 import { MENU_ICONS } from './menuicons.js';
 import { sectionLabel } from '../plex/shared.js';
-import { isFast } from '../input.js';
+import { isFast, roundStep } from '../input.js';
 import { pref } from '../util/prefs.js';
 import { libraryTab } from '../nav.js';
 
@@ -17,8 +17,9 @@ export const TABS = { recommended: 'Recommended', library: 'Library', collection
 const ORDER = Object.keys(TABS);
 
 // head: where they go (a .lib-head); current: the tab this page is;
-// onRight: ▶ past Genres (the library's toolbar, on the same row).
-export function LibTabs(head, section, current, { onRight = null } = {}) {
+// onRight: ▶ past Genres (the library's toolbar, on the same row); onLeft: ◀
+// past the first, round to the row's other end. Without them the tabs go round.
+export function LibTabs(head, section, current, { onRight = null, onLeft = null } = {}) {
   if (pref('libraryMenu') === 'side') return SideTabs(head, section, current);
   const icon = h('div', 'lib-title lib-icon', head);
   icon.innerHTML = section.type === 'show' ? icons.tv : icons.film;
@@ -43,19 +44,21 @@ export function LibTabs(head, section, current, { onRight = null } = {}) {
     // These keys go back to the page.
     leaves: action => action === 'down' || action === 'back',
     get active() { return active; },
-    // last: coming back from the toolbar, onto Genres.
-    setActive(on, last) {
+    // from: coming from the toolbar, 'last' onto Genres or 'first' round to the first.
+    setActive(on, from) {
       active = on;
-      index = on && last ? ORDER.length - 1 : ORDER.indexOf(current);
+      index = on && from === 'last' ? ORDER.length - 1 : on && from === 'first' ? 0 : ORDER.indexOf(current);
       render();
     },
     // The keys while they have the focus; false lets ▲ reach the Home button.
     onKey(action) {
       switch (action) {
-        case 'left': index = Math.max(0, index - 1); render(); return true;
+        case 'left':
+          if (index === 0 && onLeft) { if (!isFast()) onLeft(); return true; }
+          index = roundStep(index, ORDER.length, -1); render(); return true;
         case 'right':
-          if (index === ORDER.length - 1) { if (onRight) onRight(); return true; }
-          index++; render(); return true;
+          if (index === ORDER.length - 1 && onRight) { onRight(); return true; }
+          index = roundStep(index, ORDER.length, 1); render(); return true;
         case 'enter':
           if (ORDER[index] !== current) router.replace(libraryTab(section, ORDER[index]));
           return true;
@@ -68,7 +71,7 @@ export function LibTabs(head, section, current, { onRight = null } = {}) {
 
 // The same down the left side (Settings → Library → Library menu), with the
 // page's buttons (Shuffle, Sort, Filter…) under the tabs: ◀ from the first
-// column opens it, ▲▼ move, ▶ or Back returns. x: where the page starts.
+// column opens it, ▲▼ move (and go round), ▶ or Back returns. x: where the page starts.
 function SideTabs(head, section, current) {
   const page = head.parentNode, x = sideContent('libraryNames');
   page.classList.add('lib-side');
@@ -105,8 +108,7 @@ function SideTabs(head, section, current) {
       render();
     },
     onKey(action) {
-      if (action === 'up' && index === 0) return false; // the Home button
-      if (action === 'up' || action === 'down') { index = Math.max(0, Math.min(items.length - 1, index + (action === 'up' ? -1 : 1))); render(); }
+      if (action === 'up' || action === 'down') { index = roundStep(index, items.length, action === 'up' ? -1 : 1); render(); }
       else if (action === 'enter' && items[index].run) items[index].run();
       else if (action === 'enter' && !items[index].current) router.replace(libraryTab(section, items[index].id));
       return true;

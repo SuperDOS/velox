@@ -30,6 +30,7 @@ import { CAROUSEL_SOURCES, MIN_SCORES, RELEASED, hiddenCount, clearHidden } from
 import { shelves, barShelves, homeRows, setHomeRows, setShelfOnHome, moveShelf, unpinShelf } from '../util/shelves.js';
 import * as icons from '../ui/icons.js';
 import { loadLook, applyLook, drawLine, lookSummary, fitted } from '../player/substyle.js';
+import { fresh } from '../input.js';
 import { SubEditorScreen } from './subeditor.js';
 import { topBar, setTopBar, arrangeNav, NAV_ICONS, UNHIDEABLE } from '../util/topbar.js';
 import * as seerr from '../plex/seerr.js';
@@ -1059,6 +1060,12 @@ export function SettingsScreen() {
     return items[j] ? j : i;
   }
   const firstRow = () => nextRow(-1, 1);
+  // ▲▼: past either end, round to the other (a held key stops there).
+  function step(dir) {
+    const to = nextRow(index, dir);
+    index = to === index && fresh() ? nextRow(dir > 0 ? -1 : items.length, dir) : to;
+    render();
+  }
 
   // The left side: the focused category's or section's icon and what it's
   // about (on a setting, its help line); Subtitles, a preview of their look.
@@ -1216,8 +1223,8 @@ export function SettingsScreen() {
     onKey(action) {
       const it = items[index];
       switch (action) {
-        case 'up': index = nextRow(index, -1); render(); return true;
-        case 'down': index = nextRow(index, 1); render(); return true;
+        case 'up': step(-1); return true;
+        case 'down': step(1); return true;
         case 'enter': if (it) it.run(); return true;
         case 'left': case 'right':
           if (inPlace(it)) it.adjust(action === 'left' ? -1 : 1);

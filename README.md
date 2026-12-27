@@ -129,7 +129,8 @@ runs the same app code as the TV.</sub>
   opened, always, or never.
 - **Your own top bar:** each user can reorder the libraries, pinned items and icons (and the
   pinned ones among themselves), and hide the ones they don't use (Settings stays).
-  Past either end of the menu you come in at the other.
+  Home's and the libraries' menus, the letters and Settings go round: past the last you're
+  at the first.
 
 ### Libraries
 
