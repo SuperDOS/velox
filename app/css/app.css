@@ -484,6 +484,7 @@ html.fast .row-track, html.fast .rows-track, html.fast .grid-track, html.fast .r
 }
 .grid-row { position: absolute; top: 0; left: 0; will-change: transform; }
 .grid-track .ring-pos { position: absolute; top: 0; left: 0; will-change: transform; transition: transform 220ms var(--ease); }
+.grid-list .ring-pos { transition-duration: 260ms; } /* with the list, so it stands still while that scrolls */
 .grid-track .ring { top: 0; } /* the grid positions its ring's holder itself */
 .tile-list .tile-frame { border-radius: 12px; }
 .tile-body { position: absolute; left: 128px; top: 14px; right: 24px; }
@@ -1454,18 +1455,17 @@ html.focus-magnify .row-wide.active .tile.mag0 .tile-cap, html.focus-magnify .ro
 html.focus-magnify .row-episode.active .tile.mag0 .tile-cap, html.focus-magnify .row-episode.active .tile.mag0 .tile-sub,
 html.focus-magnify .grid-wide .tile.mag0 .tile-cap, html.focus-magnify .grid-wide .tile.mag0 .tile-sub,
 html.focus-magnify .grid-episode .tile.mag0 .tile-cap, html.focus-magnify .grid-episode .tile.mag0 .tile-sub { transform: translateY(7px); }
-/* List view (Magnify and Pop): no border; a card fades in behind the focused row,
-   growing into place. Only the card moves: the poster and words stay still while
-   the list scrolls. */
+/* List view (Magnify and Pop): no border; a card behind the focused row, with the
+   list moving over it. It's the border's own element, drawn once: a card in each row,
+   fading in with its soft shadow, was redrawn at every step (30 fps on Tizen 6). */
 html.focus-magnify .grid-list .tile.tile-list.mag0 .tile-cap, html.focus-magnify .grid-list .tile.tile-list.mag0 .tile-sub { transform: none; }
-html.focus-magnify .grid-list .tile-list::before {
-  content: ''; position: absolute; left: -18px; top: -14px; right: -18px; bottom: -14px; border-radius: 22px;
+html.focus-magnify .grid-list .ring { display: block; border: 0; box-shadow: none; -webkit-animation: none; animation: none; }
+html.focus-magnify .grid-list .ring::before {
+  content: ''; position: absolute; left: -10px; top: -6px; right: -10px; bottom: -6px; border-radius: 22px;
   background: rgba(var(--cream-rgb), 0.12); box-shadow: 0 8px 36px rgba(0, 0, 0, 0.35);
-  opacity: 0; transform: scale(0.98); transition: opacity 180ms var(--ease), transform 180ms var(--ease);
 }
-html.focus-magnify .grid-list .tile-list.mag0::before { opacity: 1; transform: none; }
-html.focus-pop .grid-list .tile-list::before { box-shadow: inset 0 0 0 2px var(--accent), 0 8px 36px rgba(0, 0, 0, 0.35); transition-duration: 80ms; }
-html.focus-magnify .library.in-tools .grid-list .tile-list.mag0::before { opacity: 0; }
+html.focus-pop .grid-list .ring::before { box-shadow: inset 0 0 0 2px var(--accent), 0 8px 36px rgba(0, 0, 0, 0.35); }
+html.focus-magnify .in-letters .grid-list .ring { opacity: 1; }
 /* Nothing else grows where the grid isn't in use (season page before ▼, library toolbar). */
 html.focus-magnify .library.in-tools .grid-list .tile.tile-list.mag0 .tile-frame, html.focus-magnify .grid-list .tile .tile-frame,
 html.focus-magnify .season:not(.in-grid) .grid .tile .tile-frame, html.focus-magnify .library.in-tools .grid .tile .tile-frame,
@@ -1528,7 +1528,7 @@ html.no-anim .xcard, html.no-anim .xcard-clip, html.no-anim .xcard-inner, html.n
 html.no-anim .xopen .tile, html.no-anim .xopen .row-track, html.no-anim .xshut .tile { transition: none !important; }
 
 /* Settings → Appearance → Focus animation off: every style jumps (after the rules above, to win). */
-html.no-anim .tile-list, html.no-anim .tile-list::before,
+html.no-anim .tile-list,
 html.no-anim .row-track, html.no-anim .grid-track, html.no-anim .rows-track, html.no-anim .ring, html.no-anim .ring-pos,
 html.no-anim .tile-frame, html.no-anim .tile-frame::after, html.no-anim .tile-cap, html.no-anim .tile-sub { transition: none; }
 
