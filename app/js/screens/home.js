@@ -14,10 +14,11 @@ import { spoiler, spoilerTitle } from '../ui/tile.js';
 import { blurSummary } from '../ui/spoilertext.js';
 import { renderRatings } from '../ui/ratings.js';
 import { isFast } from '../input.js';
+import { W } from '../util/screen.js';
 import * as store from '../util/store.js';
 import { pref, prefsVersion } from '../util/prefs.js';
 import { shuffleFrom } from '../plex/shuffle.js';
-import { givenIcon, shelfIcon, shelfKey, usualIcon, pickIcon } from '../ui/menuicons.js';
+import { MENU_ICONS, givenIcon, shelfIcon, shelfKey, usualIcon, pickIcon } from '../ui/menuicons.js';
 import * as icons from '../ui/icons.js';
 import { openItem, playItem, selectEpisode, openLibrary, openSearch, openSettings, openWatchlist, openExplore, openInsights, openHub, homeShuffle, itemMenu, removedFromContinueWatching, openShelf, openPlaylists, openAllCollections, openMergedLibrary } from '../nav.js';
 import { shelves, barShelves, arrangeHubs, homeRows, nameThemed, withShelfRows, shelvesVersion, slimHub } from '../util/shelves.js';
@@ -32,8 +33,11 @@ import { onLibraryChange, onTitleChange } from '../plex/events.js';
 import { isAdmin } from '../homeUsers.js';
 import { publishPreview } from '../platform/preview.js';
 import { showMenu } from '../ui/menu.js';
+import { SideMenu, sideMenu, sideEdge, sideContent } from '../ui/sidemenu.js';
 
 const ROWS_TOP = 600;
+const SIDE_PINNED = 6; // the most pinned ones in the left menu, then a list
+const PIN = MENU_ICONS.find(x => x[0] === 'pin')[2];
 const NAV_PAD = 80; // wider than the 64px edge fade in app.css
 
 export function heroArtPath(item) {
@@ -82,10 +86,33 @@ export function HomeScreen() {
   const track = h('div', 'rows-track', rowsClip);
   const empty = h('div', 'home-empty', el);
 
+  // Settings → Home → Menu → Place: down the left side (ui/sidemenu.js), with
+  // the page moved over to make room, or the bar along the top.
+  let side = null;
+  let placed = '';
+  function placeMenu() {
+    const now = sideMenu() ? 'side ' + sideEdge() : 'top';
+    if (now === placed) return false;
+    placed = now;
+    const on = sideMenu();
+    toggleClass(el, 'side', on);
+    if (on && !side) side = new SideMenu(el);
+    if (side) [side.el, side.shade, side.tag].forEach(x => { x.style.display = on ? '' : 'none'; });
+    const x = on ? sideContent() + 'px' : '';
+    top.style.left = x; info.style.left = x; empty.style.left = x;
+    // The rows are cut off beside the menu, not drawn on under it.
+    rowsClip.style.left = on ? sideEdge() + 2 + 'px' : '';
+    rowsClip.style.width = on ? W - sideEdge() - 2 + 'px' : '';
+    return true;
+  }
+  const rowPlace = () => (sideMenu() ? { left: sideContent() - sideEdge() - 2, width: W - sideEdge() - 2 } : {});
+
   let rows = [];
   let offsets = [];
   let rowIndex = 0;
   let zone = pref('heroCarousel') ? 'hero' : 'rows';
+  let navFrom = zone; // where the focus was when it went to the left menu: the page stays as it was
+  const page = () => (zone === 'nav' && sideMenu() ? navFrom : zone);
   let featured = [];
   let featuredLabel = '';    // e.g. Theme of the day's "Thriller night"
   let featuredPending = false; // a server pick on its way: the hero waits for it
@@ -126,7 +153,8 @@ export function HomeScreen() {
     homeSections = sections; // the carousel's random picks come from these
     const all = barShelves();
     // Settings → Home → Shelves in the top bar: as many as fit, or all in the list.
-    const inline = pref('shelvesInBar') === 'list' ? [] : all.slice(0, inlineShelves);
+    const fits = sideMenu() ? (all.length > SIDE_PINNED ? SIDE_PINNED - 1 : SIDE_PINNED) : inlineShelves;
+    const inline = pref('shelvesInBar') === 'list' ? [] : all.slice(0, fits);
     navTrack.innerHTML = '';
     // Settings → Home → Top bar: this user's order; Home stays first. The
     // shelves are one block, opened up here into names and the Shelves list.
@@ -155,11 +183,23 @@ export function HomeScreen() {
     })));
     builtTopBar = topBarVersion();
     navIndex = Math.min(navIndex, navItems.length - 1);
+    // A line between names and icons, wherever one turns into the other, and
+    // around the pinned ones, so they don't read as libraries.
+    const pinned = x => x.id === 'shelf' || x.id === 'shelves';
+    const sepAt = i => i > 0 && (!!navItems[i].icon !== !!navItems[i - 1].icon || pinned(navItems[i]) !== pinned(navItems[i - 1]));
+    if (sideMenu()) {
+      const seps = navItems.map((n, i) => sepAt(i));
+      navItems.forEach((n, i) => {
+        n.sepBefore = seps[i];
+        n.icon = n.icon || (n.id === 'home' ? icons.home : n.id === 'shelves' ? PIN : (n.iconKey && givenIcon(n.iconKey)) || usualIcon(n.shelf || n.section));
+      });
+      side.setItems(navItems);
+      navFitted = true;
+      renderNav();
+      return;
+    }
     navItems.forEach((n, i) => {
-      // A line between names and icons, wherever one turns into the other, and
-      // around the pinned ones, so they don't read as libraries.
-      const pinned = x => x.id === 'shelf' || x.id === 'shelves';
-      if (i > 0 && (!!n.icon !== !!navItems[i - 1].icon || pinned(n) !== pinned(navItems[i - 1]))) h('i', 'nav-sep', navTrack);
+      if (sepAt(i)) h('i', 'nav-sep', navTrack);
       n.el = h('div', 'nav-item' + (n.icon ? ' nav-icon' : '') + (n.id === 'shelf' ? ' nav-shelf' : ''), navTrack);
       if (n.icon) n.el.innerHTML = n.icon;
       const given = !n.icon && n.iconKey && givenIcon(n.iconKey);
@@ -207,6 +247,11 @@ export function HomeScreen() {
   }
 
   function renderNav() {
+    if (sideMenu()) {
+      side.render(zone === 'nav' ? navIndex : -1);
+      toggleClass(el, 'in-nav', zone === 'nav');
+      return;
+    }
     scrollNav(); // measure before the class writes below dirty the style
     navItems.forEach((n, i) => {
       toggleClass(n.el, 'focus', zone === 'nav' && i === navIndex);
@@ -305,12 +350,29 @@ export function HomeScreen() {
   function setZone(z) {
     zone = z;
     if (zone !== 'rows') hero.stopTrailer(); // the carousel turns its slides over
-    toggleClass(el, 'in-hero', zone === 'hero');
+    toggleClass(el, 'in-hero', page() === 'hero');
     renderNav();
     renderRows();
     if (zone === 'hero') showSlide();
     else if (zone === 'rows' && rows[rowIndex]) showHero(rows[rowIndex].shown());
     armSlides();
+  }
+
+  // ◀ at the start of the page opens the left menu, on a press of its own: a
+  // held arrow stops there first.
+  function openSide() {
+    if (isFast()) return;
+    settle.cancel();
+    navFrom = zone;
+    navIndex = 0;
+    setZone('nav');
+  }
+
+  // Back to where the focus was, or somewhere there is still something.
+  function closeSide() {
+    if (navFrom === 'hero' && !heroOn()) navFrom = 'rows';
+    if (navFrom !== 'hero' && !rows.length && heroOn()) navFrom = 'hero';
+    setZone(navFrom);
   }
 
   const heroOn = () => pref('heroCarousel') && (featured.length > 0 || featuredPending);
@@ -383,7 +445,7 @@ export function HomeScreen() {
           // Posters by default, Continue Watching included (an episode shows its
           // show's poster, with the progress bar).
           title: hb.title, kind, caption: kind === 'wide', items: hb.Metadata,
-          onFocus: onFocusItem, onSelect: select, more,
+          onFocus: onFocusItem, onSelect: select, more, ...rowPlace(),
         });
         row.hubId = hb.hubIdentifier;
         track.appendChild(row.el);
@@ -398,12 +460,17 @@ export function HomeScreen() {
       if (dead) return;
       featuredPending = false;
       setFeatured(r);
-      if (zone === 'hero') { if (heroOn()) showSlide(); else setZone(rows.length ? 'rows' : 'nav'); }
+      if (page() === 'hero') {
+        if (heroOn()) showSlide();
+        else if (zone === 'nav') { navFrom = 'rows'; setZone('nav'); }
+        else setZone(rows.length || sideMenu() ? 'rows' : 'nav');
+      }
       armSlides();
     });
     featuredPending = !pick;
     if (pick) setFeatured(pick);
     if (zone === 'hero' && !heroOn()) zone = 'rows';
+    if (navFrom === 'hero' && !heroOn()) navFrom = 'rows';
     setText(empty, rows.length ? '' : 'Nothing here yet. Add some media to your Plex server.');
     setZone(zone);
     if (!reportedPaint && rows.length) {
@@ -538,6 +605,7 @@ export function HomeScreen() {
 
   const cached = store.get('homeCache');
   extraSections = store.get('homeSharedSections') || [];
+  placeMenu();
   if (cached && session.server && cached.server === session.server.id) {
     buildNav(cached.sections || []);
     setHubs(cached.hubs || []);
@@ -581,7 +649,12 @@ export function HomeScreen() {
   }
 
   function activateNav(n) {
-    if (n.id === 'section' && n.also && n.also.length) libraryMenu(n);
+    // Home, from down the page with the left menu: its top.
+    if (n.id === 'home' && sideMenu()) {
+      rowIndex = 0;
+      navFrom = heroOn() ? 'hero' : 'rows';
+      closeSide();
+    } else if (n.id === 'section' && n.also && n.also.length) libraryMenu(n);
     else if (n.id === 'section') openLibrary(n.section);
     else if (n.id === 'shelf') openShelf(n.shelf);
     else if (n.id === 'shelves') {
@@ -622,6 +695,7 @@ export function HomeScreen() {
       ambience.restore();
       if (hideWatched !== (pref('hideWatched') !== 'off')) { hideWatched = pref('hideWatched') !== 'off'; load(); }
       toggleClass(top, 'no-brand', !pref('homeLogo'));
+      if (placeMenu()) { navFrom = heroOn() ? 'hero' : 'rows'; refitNav(); }
       if (!navFitted || builtShelves !== shelvesVersion() || builtTopBar !== topBarVersion()) refitNav();
       renderNav(); // widths can't be measured while the screen was hidden
       if (builtWith !== prefsVersion()) {
@@ -642,6 +716,13 @@ export function HomeScreen() {
       if (Date.now() - loadedAt > 5000 || builtShelves !== shelvesVersion()) load();
     },
     onKey(action) {
+      if (zone === 'nav' && sideMenu()) {
+        if (action === 'up' || action === 'down') { navIndex = Math.max(0, Math.min(navItems.length - 1, navIndex + (action === 'up' ? -1 : 1))); renderNav(); }
+        else if (action === 'right' || action === 'back') closeSide();
+        else if (action === 'enter') activateNav(navItems[navIndex]);
+        else if (action === 'menu') navIcon(navItems[navIndex]);
+        return true;
+      }
       if (zone === 'nav') {
         if (action === 'left') { navIndex = Math.max(0, navIndex - 1); renderNav(); return true; }
         if (action === 'right') { navIndex = Math.min(navItems.length - 1, navIndex + 1); renderNav(); return true; }
@@ -655,9 +736,9 @@ export function HomeScreen() {
       if (zone === 'hero') {
         const item = featured[slide];
         switch (action) {
-          case 'left': moveSlide(-1); return true;
+          case 'left': if (sideMenu() && slide === 0) openSide(); else moveSlide(-1); return true;
           case 'right': moveSlide(1); return true;
-          case 'up': setZone('nav'); return true;
+          case 'up': if (!sideMenu()) setZone('nav'); return true;
           case 'down': if (rows.length) setZone('rows'); return true;
           case 'enter': case 'play': case 'playpause': if (item) playItem(item, { offset: item.viewOffset || 0 }); return true;
           case 'info': if (item) openItem(item); return true;
@@ -668,14 +749,17 @@ export function HomeScreen() {
       }
       const row = rows[rowIndex];
       if (!row) {
-        if (action === 'up') { zone = 'nav'; renderNav(); return true; }
+        if (sideMenu()) { if (action === 'left') { openSide(); return true; } }
+        else if (action === 'up') { zone = 'nav'; renderNav(); return true; }
         if (action === 'enter') { load(); return true; }
         return false;
       }
       switch (action) {
-        case 'left': case 'right': along = true; row.move(action === 'left' ? -1 : 1); along = false; return true;
+        case 'left': case 'right':
+          if (action === 'left' && row.index === 0 && sideMenu()) { openSide(); return true; }
+          along = true; row.move(action === 'left' ? -1 : 1); along = false; return true;
         case 'up':
-          if (rowIndex === 0) { settle.cancel(); setZone(heroOn() ? 'hero' : 'nav'); return true; }
+          if (rowIndex === 0) { settle.cancel(); if (heroOn()) setZone('hero'); else if (!sideMenu()) setZone('nav'); return true; }
           // The old details tuck down behind their row; the new come down with theirs.
           stepDetails(info, rows[rowIndex - 1].height, -(rows[rowIndex - 1].height + DETAILS_H));
           rowIndex--; renderRows(); onFocusItem(rows[rowIndex].shown()); return true;

@@ -21,6 +21,7 @@ import { error } from './util/log.js';
 import { clock, episodeLabel, duration } from './util/format.js';
 import { episodeTitle } from './ui/tile.js';
 import { showMenu, relabel } from './ui/menu.js';
+import { menuPlace } from './ui/sidemenu.js';
 import { showKey, ownSkip, stepSkip, SKIP_TYPES, SKIP_LABELS } from './player/showskip.js';
 import { pref, setPref, hidesWatched, isWatched } from './util/prefs.js';
 import * as icons from './ui/icons.js';
@@ -532,12 +533,12 @@ export function shelfMenu(item, { onChange, onPage = false, anchor = null } = {}
     items.push(null);
   }
   items.push(bar
-    ? { icon: icons.close, label: 'Remove from the top bar', run: () => { unpinShelf(item.ratingKey); done(); } }
-    : { icon: icons.bookmark, label: 'Pin in the top bar', run: () => { pinShelf(item); done(); } });
+    ? { icon: icons.close, label: 'Remove from the ' + menuPlace(), run: () => { unpinShelf(item.ratingKey); done(); } }
+    : { icon: icons.bookmark, label: 'Pin in the ' + menuPlace(), run: () => { pinShelf(item); done(); } });
   items.push(row
     ? { icon: icons.close, label: 'Remove row from Home', run: () => { setShelfOnHome(item, false); done(); } }
     : { icon: icons.home, label: 'Show as a Home row', run: () => { setShelfOnHome(item, true); done(); } });
-  if (bar) items.push({ icon: shelfIcon(pinned), label: 'Icon in the top bar…', run: () => pickIcon({ key: shelfKey(pinned), title: pinned.title, usual: usualIcon(pinned), done }) });
+  if (bar) items.push({ icon: shelfIcon(pinned), label: 'Icon in the ' + menuPlace() + '…', run: () => pickIcon({ key: shelfKey(pinned), title: pinned.title, usual: usualIcon(pinned), done }) });
   const what = (item.type || (pinned && pinned.kind)) === 'playlist' ? 'Playlist' : 'Collection';
   // Admins: rename or delete a collection (for everyone; not a playlist,
   // which is this user's own and edited in Plex).
@@ -548,7 +549,7 @@ export function shelfMenu(item, { onChange, onPage = false, anchor = null } = {}
     items.push({ icon: icons.sort, label: 'Rename collection…', run: () => renameCollectionPrompt(item, done) });
     items.push({ icon: icons.close, label: 'Delete collection…', run: () => deleteCollectionConfirm(item, done) });
   }
-  const where = [bar ? 'in the top bar' : '', row ? 'a Home row' : ''].filter(Boolean).join(' and ');
+  const where = [bar ? 'in the ' + menuPlace() : '', row ? 'a Home row' : ''].filter(Boolean).join(' and ');
   showMenu({ title: item.title, subtitle: what + (pinned && where ? ' · ' + where + ' for ' + who() : ' · for ' + who()), items, anchor });
 }
 

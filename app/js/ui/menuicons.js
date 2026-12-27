@@ -1,11 +1,13 @@
 // The icons of the libraries and the pinned collections and playlists in
 // Home's top bar, chosen one by one: Settings → Home → Menu icons, holding OK
 // on one in the bar, or a pinned one's own menu. The bar shows names, with an
-// icon before the ones that were given one. Saved on this TV, per user.
+// icon before the ones that were given one; the left menu (ui/sidemenu.js) has
+// one for each. Saved on this TV, per user.
 import * as store from '../util/store.js';
 import { session } from '../session.js';
 import { touchTopBar } from '../util/topbar.js';
 import { showMenu } from './menu.js';
+import { menuPlace, sideMenu } from './sidemenu.js';
 import * as icons from './icons.js';
 
 const line = d => '<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + d + '</g></svg>';
@@ -101,14 +103,14 @@ export function resetIcons() {
 export function pickIcon({ key, title, usual, done, back }) {
   const now = chosen()[key];
   const row = (id, name, icon) => ({ icon, label: name, on: now === id, run: () => { give(key, id); if (done) done(); } });
-  showMenu({ title, subtitle: 'Its icon in the top bar', oneLine: true, onBack: back,
-    items: [{ icon: usual, label: 'None, just the name', on: !now, run: () => { give(key, null); if (done) done(); } }, null]
+  showMenu({ title, subtitle: 'Its icon in the ' + menuPlace(), oneLine: true, onBack: back,
+    items: [{ icon: usual, label: sideMenu() ? 'The usual one' : 'None, just the name', on: !now, run: () => { give(key, null); if (done) done(); } }, null]
       .concat(MENU_ICONS.map(([id, name, icon]) => row(id, name, icon))) });
 }
 
 // Settings → Home → Menu icons: each library and pinned one, with its icon.
 export function editIcons(entries, changed, focus = 0) {
-  showMenu({ title: 'Menu icons', subtitle: 'Shown before the name in the top bar', oneLine: true, focus, onClose: changed,
+  showMenu({ title: 'Menu icons', subtitle: sideMenu() ? 'Shown in the left menu' : 'Shown before the name in the top bar', oneLine: true, focus, onClose: changed,
     items: entries.map((e, i) => {
       const given = givenIcon(e.key);
       const again = () => editIcons(entries, changed, i);

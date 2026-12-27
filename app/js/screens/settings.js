@@ -39,6 +39,7 @@ import { SKY_BANDS, zoneBand } from '../ui/nightsky.js';
 import { FLY_PLACES } from '../ui/fireflies.js';
 import { shuffleLabel } from '../plex/shuffle.js';
 import { pickShuffle } from '../ui/shufflemenu.js';
+import { sideMenu } from '../ui/sidemenu.js';
 import { editIcons, givenCount, resetIcons, shelfIcon, shelfKey, usualIcon } from '../ui/menuicons.js';
 
 const SKIPS = { button: 'Show a button', auto: 'Skip automatically', off: 'Off' };
@@ -185,15 +186,17 @@ export function SettingsScreen() {
       { heading: 'When paused', sub: true },
       tip(toggleRow('Cast when paused', 'castOnPause'), 'Paused, who\'s starring shows under the title. ▲ from the seek bar picks a face, OK opens their page.'),
     ] },
-    { name: 'Home', icon: icons.home, blurb: 'What Velox opens on, the top bar, Shuffle, Home\'s rows and carousel.', rows: () => [
+    { name: 'Home', icon: icons.home, blurb: 'What Velox opens on, its menu, Shuffle, Home\'s rows and carousel.', rows: () => [
       { heading: 'Starting up' },
       tip({ label: 'Start on', value: startLabel(), run: () => pickStart() }, 'What Velox opens at launch: Home, Explore, a library or something pinned. Back from it goes to Home.'),
       tip(toggleRow('Startup animation', 'startupAnimation'), 'The Velox animation when the app opens.'),
       { heading: 'Menu' },
-      tip({ label: 'Top bar', value: topBarLabel(), run: () => editTopBar() }, 'Order the top bar\'s entries and hide the ones you don\'t use.'),
-      tip({ label: 'Menu icons', value: givenCount() ? givenCount() + ' chosen' : 'Names only', run: pickMenuIcons }, 'An icon of your choice before the name of a library or a pinned collection or playlist. Holding OK on one in the top bar does the same.'),
-      tip(cycleRow('Pinned', 'shelvesInBar', { fit: 'As many as fit, then a list', list: 'All in one list' }), 'Pinned collections and playlists in the top bar: as many as fit, then a list; or all in one list.'),
-      tip(toggleRow('Velox logo', 'homeLogo'), 'The Velox wordmark at the start of the top bar.'),
+      tip(cycleRow('Place', 'homeMenu', { top: 'Along the top', side: 'Down the left side' }), 'Where Home\'s menu is. On the left, ◀ from the first poster opens it.'),
+      ...(sideMenu() ? [tip(cycleRow('Names in the menu', 'menuNames', { open: 'When opened', always: 'Always', never: 'Icons only' }), 'Names beside the left menu\'s icons. With icons only, the focused one still shows its name.')] : []),
+      tip({ label: 'Menu entries', value: topBarLabel(), run: () => editTopBar() }, 'Order the menu\'s entries and hide the ones you don\'t use.'),
+      tip({ label: 'Menu icons', value: givenCount() ? givenCount() + ' chosen' : sideMenu() ? 'The usual ones' : 'Names only', run: pickMenuIcons }, 'An icon of your choice for each library and pinned collection or playlist. In the top bar it goes before the name. Holding OK on one in Home\'s menu does the same.'),
+      tip(cycleRow('Pinned', 'shelvesInBar', { fit: 'As many as fit, then a list', list: 'All in one list' }), 'Pinned collections and playlists in Home\'s menu: as many as fit, then a list; or all in one list.'),
+      tip(toggleRow('Velox logo', 'homeLogo'), 'The Velox wordmark at the top of Home.'),
       { heading: 'Shuffle' },
       tip({ label: 'Shuffle button plays', value: shuffleLabel(), run: () => pickShuffle(() => { if (el.isConnected) build(); }) },
         'Movies (all, unwatched or by genre), TV shows (all, unwatched or some), playlists and collections: what you pick is mixed. With nothing picked, unwatched movies.'),
@@ -347,8 +350,8 @@ export function SettingsScreen() {
       ...sharedRows(),
       { heading: 'Reset' },
       tip({ label: 'Reset all settings', value: 'Back to the defaults', run: confirmResetSettings }, 'Everything in Settings as it came. You stay signed in.'),
-      tip({ label: 'Reset top bar and Home rows', value: 'For ' + (session.user ? session.user.title : 'this user'), run: confirmResetLayout },
-        'The usual top bar and Home rows, nothing hidden. What you pinned stays pinned.'),
+      tip({ label: 'Reset menu and Home rows', value: 'For ' + (session.user ? session.user.title : 'this user'), run: confirmResetLayout },
+        'The usual menu and Home rows, nothing hidden. What you pinned stays pinned.'),
     ] },
     // Focusing a row with qr shows that link as a code on the left, for a phone to scan.
     { name: 'About', icon: icons.info, blurb: 'The version, the source code and supporting Velox.', single: true, rows: () => [
@@ -825,7 +828,7 @@ export function SettingsScreen() {
         },
       };
     }).concat([null, { label: 'Back to the usual order, all shown', run: () => { setTopBar({ order: [], hidden: [] }); build(); } }]);
-    menu = showMenu({ title: 'Top bar', subtitle: 'OK shows, hides or unpins  ·  ◀ ▶ move up or down', items, focus, onClose: build, oneLine: true });
+    menu = showMenu({ title: 'Menu entries', subtitle: 'OK shows, hides or unpins  ·  ◀ ▶ move up or down', items, focus, onClose: build, oneLine: true });
   }
 
   // Home, or a library to open at launch (Back from it goes to Home).
@@ -1168,7 +1171,7 @@ export function SettingsScreen() {
   // This user's top bar order and Home rows (hidden and order) back to the
   // usual. Pinned shelves stay pinned; playlist and collection rows go.
   function confirmResetLayout() {
-    showMenu({ title: 'Reset top bar and Home rows?', subtitle: 'For ' + (session.user ? session.user.title : 'this user') + ': the usual order and icons, nothing hidden. What you pinned stays pinned.',
+    showMenu({ title: 'Reset menu and Home rows?', subtitle: 'For ' + (session.user ? session.user.title : 'this user') + ': the usual order and icons, nothing hidden. What you pinned stays pinned.',
       start: 0, items: [
         { icon: icons.restart, label: 'Keep them', run: () => {} },
         { icon: icons.close, label: 'Reset', run: () => {

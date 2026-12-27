@@ -96,8 +96,14 @@ function placeUnder(overlay, box, anchor) {
   const a = anchor.getBoundingClientRect();
   if (!o.width || !a.width) return;
   const k = overlay.offsetWidth / o.width;
-  const top = (a.bottom - o.top) * k + 16;
   box.style.transform = 'none';
+  if (anchor.classList.contains('side-item')) { // in Home's left menu: beside it
+    box.style.right = 'auto';
+    box.style.left = Math.round((a.right - o.left) * k + 24) + 'px';
+    box.style.top = Math.round(Math.max(40, Math.min((a.top - o.top) * k - 20, overlay.offsetHeight - box.offsetHeight - 40))) + 'px';
+    return;
+  }
+  const top = (a.bottom - o.top) * k + 16;
   if ((a.left + a.right) / 2 - o.left < o.width / 2) {
     box.style.right = 'auto';
     box.style.left = Math.max(40, Math.round((a.left - o.left) * k)) + 'px';

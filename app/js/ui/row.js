@@ -2,6 +2,8 @@
 // the track slides under it (Settings → Look → Row focus: or focus moves right
 // until the middle, the track slides under it there, and near the end the
 // track stops and the ring moves on to the last tile). Every move is compositor-only transforms; the ring never repaints.
+// left: where the first tile goes; width: of what the row lies in (Home beside
+// its left menu).
 // more: { onSelect } adds a "View all" tile after the last item.
 import { h, setText, setTransform, toggleClass } from '../util/dom.js';
 import { arrowRight } from './icons.js';
@@ -16,7 +18,7 @@ const LEFT = 96;
 const RIGHT = 96;   // the last tile stops this far from the right edge
 
 export class Row {
-  constructor({ title, kind = 'poster', size = KINDS[kind], items = [], caption = false, onFocus, onSelect, more = null }) {
+  constructor({ title, kind = 'poster', size = KINDS[kind], items = [], caption = false, onFocus, onSelect, more = null, left = LEFT, width = W }) {
     this.kind = kind;
     this.size = size; // the kind's tile size unless given (Fix match uses bigger posters)
     this.step = this.size.w + GAP;
@@ -32,12 +34,14 @@ export class Row {
     this.el = h('section', 'row row-' + kind);
     this.titleEl = h('h2', 'row-title', this.el);
     setText(this.titleEl, title || '');
+    this.left = left;
+    if (left !== LEFT) this.titleEl.style.marginLeft = left + 'px';
     const clip = h('div', 'row-clip', this.el);
     this.track = h('div', 'row-track', clip);
-    this.track.style.left = LEFT + 'px';
+    this.track.style.left = left + 'px';
     this.ring = h('div', 'ring', clip);
-    this.ring.style.left = (LEFT - 8) + 'px';
-    this.viewW = W - LEFT - RIGHT;
+    this.ring.style.left = (left - 8) + 'px';
+    this.viewW = width - left - RIGHT;
     this.ring.style.width = (this.size.w + 16) + 'px';
     this.ring.style.height = (this.size.h + 16) + 'px';
 
@@ -148,7 +152,7 @@ export class Row {
     const centre = Math.round((this.viewW - this.size.w) / 2);
     this.scroll = pref('rowFocus') === 'left' ? x : Math.max(0, Math.min(maxScroll, x - centre));
     // Tiles from the screen's left edge to its right edge.
-    const first = Math.max(0, Math.floor((this.scroll - LEFT) / this.step));
+    const first = Math.max(0, Math.floor((this.scroll - this.left) / this.step));
     const last = Math.min(this.items.length, first + this.poolSize);
     for (let i = first; i < last; i++) {
       const tile = this.pool[i % this.poolSize];

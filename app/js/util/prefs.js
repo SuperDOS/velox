@@ -36,6 +36,8 @@ const DEFAULTS = {
   themeVolume: 35,       // theme music volume, percent of the TV's (ui/themeMusic.js THEME_VOLUMES)
   uiSounds: 'off',       // navigation sounds: 'off', 'soft' or 'normal' (ui/sounds.js)
   startupAnimation: true, // Velox logo animation while the app starts
+  homeMenu: 'top',       // Home's menu: 'top' (a bar along the top) or 'side' (down the left: ui/sidemenu.js)
+  menuNames: 'open',     // names in the left menu: 'open' (when it's in use), 'always' or 'never' (the focused one's, as a tag)
   homeLogo: true,        // Velox logo at the left of the home top bar
   stillWatching: 2,      // hours of autoplay with no key press before asking "Still watching?"; 0 = never
   stillWatchingEpisodes: 0, // or after this many episodes autoplayed in a row with no key press; 0 = no limit
