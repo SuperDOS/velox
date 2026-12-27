@@ -151,6 +151,21 @@ export function PictureSubs(container, onFail) {
   let drawn = null;     // rect last drawn, to clear
   let lastAt = 0;
 
+  let brightness = 1;   // the look's: the pictures' colours turned down
+  function dim(img) {
+    if (brightness >= 1) return img;
+    const d = img.data;
+    for (let i = 0; i < d.length; i += 4) { d[i] *= brightness; d[i + 1] *= brightness; d[i + 2] *= brightness; }
+    return img;
+  }
+  function setBrightness(b) {
+    if (b === brightness) return;
+    brightness = b;
+    if (!track) return;
+    shown = ''; // drawn again
+    show(lastAt);
+  }
+
   function clear() {
     if (drawn) ctx.clearRect(drawn.x, drawn.y, drawn.w, drawn.h);
     drawn = null;
@@ -328,7 +343,7 @@ export function PictureSubs(container, onFail) {
     comp.objects.forEach(o => {
       const obj = state.objects[o.id];
       if (!obj || !obj.w || !obj.h) return;
-      const img = decodeObject(ctx, obj, rgba);
+      const img = dim(decodeObject(ctx, obj, rgba));
       const c = o.crop || { x: 0, y: 0, w: obj.w, h: obj.h };
       ctx.putImageData(img, o.x - c.x, o.y - c.y, c.x, c.y, c.w, c.h);
       const r = { x: o.x, y: o.y, w: c.w, h: c.h };
@@ -348,7 +363,7 @@ export function PictureSubs(container, onFail) {
     const r = set.r;
     const img = decodeSpu(ctx, set.spu, r, track.header.palette);
     if (!img) return;
-    ctx.putImageData(img, r.x, r.y);
+    ctx.putImageData(dim(img), r.x, r.y);
     drawn = { x: r.x, y: r.y, w: r.w, h: r.h };
     setLow(r.y + r.h / 2 > track.header.h / 2);
   }
@@ -384,5 +399,5 @@ export function PictureSubs(container, onFail) {
     canvas.remove();
   }
 
-  return { load, show, stop, destroy, get stream() { return forStream; } };
+  return { load, show, stop, destroy, setBrightness, get stream() { return forStream; }, get visible() { return !!drawn; } };
 }

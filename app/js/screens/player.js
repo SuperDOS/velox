@@ -16,7 +16,8 @@ import { clearLogo } from './home.js';
 import * as router from '../router.js';
 import { log, warn, error } from '../util/log.js';
 import { parseSubtitles, AssReader, assTags, CueTrack, cleanSubtitle } from '../player/subtitles.js';
-import { SUB_SIZES, SUB_COLOURS, SUB_POSITIONS, SUB_BACKS, SUB_BACK_CLASS, SUB_FONTS, SUB_WEIGHTS, subColour, stepSubColour, loadSubStyle, saveSubStyle } from '../player/substyle.js';
+import { loadLook, applyLook, inkOf, lookSummary, fitted } from '../player/substyle.js';
+import { SubEditorPanel } from './subeditor.js';
 import * as store from '../util/store.js';
 import { pref, setPref, overChannelLimit, AUDIO_CHANNELS } from '../util/prefs.js';
 import { showFileInfo } from '../ui/fileinfo.js';
@@ -345,8 +346,8 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   let quality = pref('quality'); // this video's; Options changes it without touching the setting
   let convertKbps;          // what Convert automatically settled on: a cap, or 0 for the original
   let subDelay = 0;         // ms, positive = subtitles later
-  const subStyle = loadSubStyle();
-  const colourWas = subColour(subStyle); // what a new Custom colour starts from
+  let look = loadLook();    // how subtitles look
+  let editor = null;        // Options → Subtitle look, while it's open: { panel, resume }
   const playSession = uuid();
 
   const listener = {
@@ -424,34 +425,64 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
 
   let shownCues = [];
   let shownKey = '';
+  let fadeTimer = 0;
   function applySubStyle() {
-    subs.style.fontSize = SUB_SIZES[subStyle.size][1] + 'px';
-    subs.style.color = subColour(subStyle);
-    const pos = SUB_POSITIONS[subStyle.position][1];
-    toggleClass(subs, 'subs-top', !pos);
-    subs.style.setProperty('--sub-bottom', (pos || 90) + 'px');
-    subs.style.fontFamily = SUB_FONTS[subStyle.font][1];
-    subs.style.fontWeight = SUB_WEIGHTS[subStyle.weight][1];
-    SUB_BACK_CLASS.forEach((c, i) => { if (c) toggleClass(subs, c, i === subStyle.back); });
-    // Placed lines: the same look, only their place (and maybe colour) is the file's.
-    ['fontSize', 'fontFamily', 'fontWeight'].forEach(k => { subsPlaced.style[k] = subs.style[k]; });
-    SUB_BACK_CLASS.forEach((c, i) => { if (c) toggleClass(subsPlaced, c, i === subStyle.back); });
+    look = loadLook();
+    const v = streamsOf(part, 1)[0];
+    const aspect = pref('displayMode') === 'stretch' ? 0 : displayAspect() || (v && v.width && v.height ? v.width / v.height : 0);
+    applyLook(look, subs, subsPlaced, fitted(aspect));
+    pictureSubs.setBrightness(look.brightness / 100);
+    if (fadeTimer) return; // a line on its way out
     shownKey = null;
-    showCues(shownCues);
+    drawCues(shownCues);
+  }
+
+  // Lines come and go as the look says; one straight after another just changes.
+  function fadeSubs(opacity, tenths) {
+    [subs, subsPlaced].forEach(e => {
+      e.style.transition = tenths ? 'opacity ' + tenths / 10 + 's linear' : 'none';
+      e.style.opacity = opacity;
+    });
+  }
+  function showCues(list) {
+    if (editor && !list.length && !pictureSubs.visible) list = [{ text: SAMPLE }];
+    const was = shownCues.length > 0;
+    if (!list.length && was && look.fadeOut && !editor) {
+      shownCues = list;
+      fadeSubs(0, look.fadeOut);
+      clearTimeout(fadeTimer);
+      fadeTimer = setTimeout(() => { fadeTimer = 0; drawCues([]); fadeSubs(1, 0); }, look.fadeOut * 100);
+      return;
+    }
+    if (!list.length && fadeTimer) return;
+    if (list.length && (fadeTimer || !was)) {
+      clearTimeout(fadeTimer);
+      fadeTimer = 0;
+      if (look.fadeIn && !editor) {
+        fadeSubs(0, 0);
+        drawCues(list);
+        subs.getBoundingClientRect(); // so it starts from nothing
+        fadeSubs(1, look.fadeIn);
+        return;
+      }
+      fadeSubs(1, 0);
+    }
+    drawCues(list);
   }
 
   // What's showing: unplaced lines in the usual block (in the file's colour
   // when it gives one), placed ones each where the file puts them.
-  function showCues(list) {
-    const plain = list.filter(c => !c.place);
-    const placed = list.filter(c => c.place);
+  function drawCues(list) {
+    const own = c => c.place && !look.placement;
+    const plain = list.filter(c => !own(c));
+    const placed = list.filter(own);
     const key = list.map(c => c.text + (c.place ? '@' + c.place.x + ',' + c.place.y : '')).join('|');
+    shownCues = list;
     if (key === shownKey) return;
     shownKey = key;
-    shownCues = list;
     setText(subsText, plain.map(c => c.text).join('\n'));
     const colour = plain.length && plain[0].colour;
-    subs.style.color = colour || subColour(subStyle);
+    subs.style.color = inkOf(look, colour);
     subsPlaced.innerHTML = '';
     // Lines sharing a spot stack: each moves past the lines of the ones before
     // it, downwards from the top, upwards from the bottom.
@@ -471,7 +502,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       if (lift) box.style.marginTop = (lift * 1.25 * (p.v === 1 ? -1 : 1)) + 'em';
       const t = h('span', 'subs-text', box);
       t.textContent = c.text;
-      t.style.color = c.colour || subColour(subStyle);
+      t.style.color = inkOf(look, c.colour);
       t.style.textAlign = p.h === -1 ? 'left' : p.h === 1 ? 'right' : 'center';
       setTransform(t, 'translate(' + [-0, -50, -100][p.h + 1] + '%,' + [-0, -50, -100][p.v + 1] + '%)');
     });
@@ -630,6 +661,8 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     clearSubs();
     toggleClass(spinner, 'on', false);
     errorEl.classList.add('hidden');
+    if (editor) editor.resume = false;
+    closeLook();
     closePanel();
     closeChapters();
     closeQueue();
@@ -740,6 +773,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
 
   async function open(atMs) {
     tagAt = 0; // stream tags: ask the server again
+    applySubStyle(); // by this video's shape
     const gen = ++openGen;
     try {
       await openStream(atMs, gen);
@@ -1609,7 +1643,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     panel.classList.remove('hidden');
     // Subtitles move into the space left of the panel.
     toggleClass(el, 'side-on', true);
-    toggleClass(el, 'side-wide', panelMode !== 'options' && panelMode !== 'fonts');
+    toggleClass(el, 'side-wide', panelMode !== 'options');
     hideOsd();
   }
 
@@ -1619,12 +1653,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   // steps forward (Sync: ◀ earlier, ▶ later, OK resets). Headings split
   // playback from the subtitle look.
   function optionRows() {
-    const look = (key, list) => dir => {
-      subStyle[key] = (subStyle[key] + dir + list.length) % list.length;
-      saveSubStyle(subStyle);
-      applySubStyle();
-    };
-    const sub = (label, value, step) => ({ label, value, step, subs: true });
+    const sub = (label, value, step) => ({ label, value, step });
     return [
       { heading: 'Playback' },
       { label: 'Quality', value: limitNow().label, pick: pickQuality },
@@ -1635,14 +1664,9 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       // Original / 5.1 / Stereo: reopens at the same spot (saved as the default too).
       { label: 'Audio channels', value: AUDIO_CHANNELS[pref('audioChannels')] || 'Original', step: dir => setChannels(dir) },
       { label: 'Display', value: pref('displayMode') === 'stretch' ? 'Stretch' : 'Fit',
-        step: () => { setPref('displayMode', pref('displayMode') === 'stretch' ? 'fit' : 'stretch'); player.setDisplay(pref('displayMode')); } },
+        step: () => { setPref('displayMode', pref('displayMode') === 'stretch' ? 'fit' : 'stretch'); player.setDisplay(pref('displayMode')); applySubStyle(); } },
       { heading: 'Subtitles' },
-      sub('Size', SUB_SIZES[subStyle.size][0], look('size', SUB_SIZES)),
-      sub('Colour', SUB_COLOURS[subStyle.colour][0], dir => { stepSubColour(subStyle, dir, colourWas); saveSubStyle(subStyle); applySubStyle(); }),
-      Object.assign(sub('Font', SUB_FONTS[subStyle.font][0], look('font', SUB_FONTS)), { pick: openFonts }),
-      sub('Weight', SUB_WEIGHTS[subStyle.weight][0], look('weight', SUB_WEIGHTS)),
-      sub('Position', SUB_POSITIONS[subStyle.position][0], look('position', SUB_POSITIONS)),
-      sub('Style', SUB_BACKS[subStyle.back], look('back', SUB_BACKS)),
+      { label: 'Subtitle look', value: lookSummary(), pick: openLook },
     ].concat(!subStream ? [] : [
       Object.assign(sub('Sync', syncLabel(), dir => setDelay(subDelay + dir * SYNC_STEP)), { reset: () => setDelay(0) }),
     ], subStream && item.type === 'episode' && item.grandparentRatingKey && (subDelay || delayByShow()) ? [
@@ -1650,45 +1674,39 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     ] : []);
   }
 
-  // Options → Font → OK: every font as a list, each name in its own face; the
-  // sample line follows the focus. OK keeps it, Back puts the old one back.
-  let fontWas = 0;
-  function openFonts() {
-    fontWas = subStyle.font;
-    panelMode = 'fonts';
-    panelHeads = [{ name: 'Font', icon: icons.gear }];
-    panelLists = [SUB_FONTS.map((f, i) => ({ label: f[0], font: f[1], on: i === fontWas }))];
-    panelIndex = [fontWas];
-    panelCol = 0;
-    showPanel();
-  }
-
-  function fontsKey(action) {
-    if (action === 'up' || action === 'down') {
-      panelIndex[0] = Math.max(0, Math.min(SUB_FONTS.length - 1, panelIndex[0] + (action === 'up' ? -1 : 1)));
-      subStyle.font = panelIndex[0];
-      applySubStyle();
-      renderPanel();
-      return true;
-    }
-    if (action === 'enter' || action === 'back') {
-      if (action === 'back') subStyle.font = fontWas;
-      saveSubStyle(subStyle);
-      applySubStyle();
+  // Options → Subtitle look: the editor over the paused video. Back returns
+  // to Options, and to playing if it was.
+  const SAMPLE = 'Subtitles will look like this,\nhere and in the player';
+  function openLook() {
+    const resume = !paused && started;
+    if (resume) togglePause();
+    hideOsd();
+    panel.classList.add('hidden');
+    toggleClass(el, 'side-on', false);
+    toggleClass(el, 'looking', true); // no pause badge over the picture
+    const note = burned ? 'Plex draws this subtitle into the picture, so the look doesn’t show on it.'
+      : pictureSubs.stream ? 'This subtitle is made of pictures: only Brightness changes it.' : '';
+    editor = { resume, panel: SubEditorPanel({ container: el, note, onChange: applySubStyle, onClose: () => {
+      closeLook();
       openOptions();
-      // Back on the Font row.
-      panelIndex[0] = Math.max(1, panelLists[0].findIndex(r => r.label === 'Font'));
+      panelIndex[0] = Math.max(1, panelLists[0].findIndex(r => r.pick === openLook));
       renderPanel();
-    }
-    return true;
+    } }) };
+    showCues(shownCues);
   }
 
-  // A sample line while a subtitle-look row is focused and nothing's showing,
-  // so changes can be seen.
-  const SAMPLE = 'Subtitles will look like this';
-  function previewSubs(on) {
-    if (on && !shownCues.length) showCues([{ text: SAMPLE }]);
-    else if (!on && shownCues.length === 1 && shownCues[0].text === SAMPLE) clearSubs();
+  function closeLook() {
+    if (!editor) return;
+    const { resume, panel: p } = editor;
+    editor = null;
+    p.destroy();
+    toggleClass(el, 'looking', false);
+    if (shownCues.length === 1 && shownCues[0].text === SAMPLE) { shownCues = []; drawCues([]); }
+    if (resume && paused && started) {
+      pausedAt.when = Date.now(); // not a pause to rewind after
+      togglePause();
+      hideOsd();
+    }
   }
 
   // --- Stream tags (Settings → Stream tags): what plays, under the title.
@@ -1852,7 +1870,6 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     panel.classList.add('hidden');
     toggleClass(el, 'side-on', false);
     toggleClass(el, 'side-wide', false);
-    previewSubs(false);
   }
 
   // The TV's language and English first, then the file's languages, then the rest.
@@ -1941,7 +1958,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   function renderPanel() {
     panel.innerHTML = '';
     toggleClass(panel, 'searching', panelMode === 'search');
-    toggleClass(panel, 'options', panelMode === 'options' || panelMode === 'fonts');
+    toggleClass(panel, 'options', panelMode === 'options');
     panelHeads.forEach((head, c) => {
       const col = h('div', 'tracks-col', panel);
       const headEl = h('div', 'tracks-head', col);
@@ -1954,7 +1971,6 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
         const i = first + j;
         if (opt.heading) { h('div', 'tracks-group', col).textContent = opt.heading; return; }
         const row = h('div', 'tracks-opt', col);
-        if (opt.font) row.style.fontFamily = opt.font;
         if (opt.step || opt.pick) {
           h('span', 'opt-label', row).textContent = opt.label;
           h('span', 'opt-value', row).textContent = opt.value;
@@ -1962,16 +1978,15 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
           row.textContent = opt.label;
         }
         toggleClass(row, 'on', !!opt.on);
+        toggleClass(row, 'picks', !!opt.pick && !opt.step);
         toggleClass(row, 'status', !!opt.status);
         toggleClass(row, 'focus', c === panelCol && i === panelIndex[c]);
       });
     });
     const focused = panelLists[panelCol][panelIndex[panelCol]] || {};
-    h('div', 'tracks-hint', panel).textContent = panelMode === 'fonts' ? '▲ ▼ Try   OK Choose   Back Cancel'
-      : panelMode === 'options' ? (focused.reset ? '◀ Earlier   ▶ Later   OK Reset' : focused.pick ? 'OK Choose' : '◀ ▶ Change   OK Next') + '   Back Close'
+    h('div', 'tracks-hint', panel).textContent = panelMode === 'options' ? (focused.reset ? '◀ Earlier   ▶ Later   OK Reset' : focused.pick ? 'OK Choose' : '◀ ▶ Change   OK Next') + '   Back Close'
       : panelMode === 'search' ? '◀ ▶ Column   OK Choose   Back Return'
         : '◀ ▶ Audio / Subtitles   OK Choose   Back Close';
-    if (panelMode === 'options' || panelMode === 'fonts') previewSubs(panelMode === 'fonts' || !!focused.subs);
   }
 
   async function choose(col, opt) {
@@ -2001,7 +2016,6 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   }
 
   function panelKey(action) {
-    if (panelMode === 'fonts') return fontsKey(action);
     if (action === 'back') {
       if (panelMode === 'search') openPanel();
       else closePanel();
@@ -2228,6 +2242,8 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   // The sleep timer ran out: pause and count down on a card; OK keeps
   // watching (timer off), Back stops now.
   function sleepCountdown() {
+    if (editor) editor.resume = false;
+    closeLook();
     if (!paused) togglePause();
     closePanel();
     if (!chapterStrip.classList.contains('hidden')) closeChapters();
@@ -2325,11 +2341,12 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       }
       // During the credits the card takes OK and Back; everything else still
       // works on the video.
-      if (upnextState === 'credits' && !upnext.classList.contains('hidden') && panel.classList.contains('hidden')
+      if (upnextState === 'credits' && !editor && !upnext.classList.contains('hidden') && panel.classList.contains('hidden')
           && chapterStrip.classList.contains('hidden') && queueStrip.classList.contains('hidden') && ctlIndex < 0 && seekTarget == null) {
         if (action === 'enter') { playNext(); return true; }
         if (action === 'back') { upnextDismissed = true; hideUpnext(); return true; }
       }
+      if (editor) return editor.panel.key(action);
       if (!panel.classList.contains('hidden')) return panelKey(action);
       if (!chapterStrip.classList.contains('hidden')) return chapterKey(action);
       if (!queueStrip.classList.contains('hidden')) return queueKey(action);

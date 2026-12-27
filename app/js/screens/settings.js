@@ -23,13 +23,14 @@ import { republishPreview, previewChoices, PREVIEW_MAX } from '../platform/previ
 import { showMenu, showPrompt } from '../ui/menu.js';
 import { SOUND_LEVELS, previewSound } from '../ui/sounds.js';
 import { THEME_VOLUMES, themeVolumeChanged } from '../ui/themeMusic.js';
-import { UI_SIZES } from '../util/screen.js';
+import { UI_SIZES, W } from '../util/screen.js';
 import { showScreensaver } from '../ui/screensaver.js';
 import { FOCUS_STYLES } from '../ui/focusfx.js';
 import { CAROUSEL_SOURCES, MIN_SCORES, RELEASED, hiddenCount, clearHidden } from '../ui/carousel.js';
 import { shelves, barShelves, homeRows, setHomeRows, setShelfOnHome, moveShelf, unpinShelf } from '../util/shelves.js';
 import * as icons from '../ui/icons.js';
-import { SUB_SIZES, SUB_COLOURS, SUB_POSITIONS, SUB_BACKS, SUB_BACK_CLASS, SUB_FONTS, SUB_WEIGHTS, SUB_CUSTOM, subColour, stepSubColour, loadSubStyle, saveSubStyle } from '../player/substyle.js';
+import { loadLook, applyLook, drawLine, lookSummary, fitted } from '../player/substyle.js';
+import { SubEditorScreen } from './subeditor.js';
 import { topBar, setTopBar, arrangeNav, NAV_ICONS, UNHIDEABLE } from '../util/topbar.js';
 import * as seerr from '../plex/seerr.js';
 import { LANGUAGES, languageName } from '../player/tracks.js';
@@ -99,7 +100,8 @@ export function SettingsScreen() {
   const stage = h('div', 'settings-stage', preview);
   const previewImg = h('img', 'settings-preview-img', stage);
   const previewSubs = h('div', 'subs', stage);
-  h('span', 'subs-text', previewSubs).textContent = 'Subtitles will look like this,\nhere and in the player';
+  h('span', 'subs-text', previewSubs);
+  setTransform(stage, 'scale(' + 534 / W + ')'); // the whole screen, small
   const sideQr = h('div', 'settings-qr', side);
   const sideText = h('div', 'settings-side-text', side);
   const foot = h('div', 'settings-foot', el); // fixed at the bottom, under the left side
@@ -120,7 +122,6 @@ export function SettingsScreen() {
   // Account and About. A category's headings are its sections (sub headings stay
   // inside one); single: one section, its settings straight away.
   const tip = (row, help) => Object.assign(row, { help });
-  const sample = tip; // a subtitle look row (the section shows the preview)
   const CATEGORIES = [
     { name: 'Playback', icon: icons.playRect, blurb: 'Picture, sound, subtitles, skipping and what plays next.', rows: () => [
       { heading: 'Video' },
@@ -134,12 +135,8 @@ export function SettingsScreen() {
       tip(cycleRow('Audio channels', 'audioChannels', AUDIO_CHANNELS), 'The most channels sent to the TV. More than this is mixed down by Plex.'),
       { heading: 'Subtitles' },
       ...trackRows('subtitles'),
-      sample(subRow('Size', 'size', SUB_SIZES.map(x => x[0])), 'How big subtitles are drawn.'),
-      ...subColourRows().map(r => sample(r, 'The colour of the letters. Custom has its own sliders. Subtitles that are pictures, or have colours of their own, keep theirs.')),
-      sample({ label: 'Font', value: SUB_FONTS[loadSubStyle().font][0], run: pickSubFont }, 'OK lists every font.'),
-      sample(subRow('Weight', 'weight', SUB_WEIGHTS.map(x => x[0])), 'Thin to bold letters.'),
-      tip(subRow('Position', 'position', SUB_POSITIONS.map(x => x[0])), 'How high on the screen subtitles sit.'),
-      sample(subRow('Style', 'back', SUB_BACKS), 'An outline, a shadow or a box behind the letters.'),
+      tip({ label: 'Subtitle look', value: lookSummary(), run: () => router.push(SubEditorScreen({ onClose: build })) },
+        'Size, font, colours, outline, shadow, box and place, over the whole screen on a picture. The player\u2019s Options has it too.'),
       tip({ label: 'After rewinding', value: pref('rewindSubs') ? 'Show them until it\'s back where it was' : 'Off',
         run: () => { setPref('rewindSubs', !pref('rewindSubs')); build(); } },
       'With subtitles off, rewinding shows them until the video is back where it was, for “what did they say?”.'),
@@ -468,8 +465,8 @@ export function SettingsScreen() {
     build();
   }
 
-  // Hue, Saturation and Brightness on ◀▶ for one colour (Theme's custom
-  // colours, the subtitles' custom colour); set(hex, hsb) saves a change.
+  // Hue, Saturation and Brightness on ◀▶ for one of the custom theme's
+  // colours; set(hex, hsb) saves a change.
   const HSB_STEP = { h: 10, s: 5, b: 2 };
   const HSB_MAX = { h: 360, s: 100, b: 100 };
   function hsbRows(hsb, set) {
@@ -488,21 +485,6 @@ export function SettingsScreen() {
       };
       return { label, value: fmt(hsb[k]), run: () => move(1), adjust: move, slider: { pos: hsb[k] / HSB_MAX[k], track: tracks[k] } };
     });
-  }
-
-  // Playback → Subtitles → Colour, with sliders under it for Custom.
-  const colourWas = subColour(loadSubStyle()); // what a new Custom colour starts from
-  let editingSub = { hex: '', hsb: null }; // as editing, below
-  function subColourRows() {
-    const st = loadSubStyle();
-    const step = dir => { const s = loadSubStyle(); stepSubColour(s, dir, colourWas); saveSubStyle(s); build(); };
-    const rows = [{ label: 'Colour', value: SUB_COLOURS[st.colour][0], run: () => step(1), adjust: step }];
-    if (st.colour !== SUB_CUSTOM) return rows;
-    if (editingSub.hex !== st.custom) editingSub = { hex: st.custom, hsb: toHsb(st.custom) };
-    return rows.concat(hsbRows(editingSub.hsb, (hex, hsb) => {
-      editingSub = { hex, hsb };
-      saveSubStyle(Object.assign(loadSubStyle(), { custom: hex, customSet: true }));
-    }));
   }
 
   // Settings → Theme. Presets switch on ◀▶ (live). Custom adds an editor: pick
@@ -562,29 +544,6 @@ export function SettingsScreen() {
     };
     const v = pref(key);
     return { label, value: v.length > 34 ? v.slice(0, 33) + '…' : v, run: () => edit() };
-  }
-
-  // Playback → Subtitles: the same look as the player's Options (saved as indexes).
-  function subRow(label, key, names) {
-    const step = dir => {
-      const st = loadSubStyle();
-      st[key] = (st[key] + dir + names.length) % names.length;
-      saveSubStyle(st);
-      build();
-    };
-    return { label, value: names[loadSubStyle()[key] % names.length], run: () => step(1), adjust: step };
-  }
-
-  // Every font, each name drawn in its own face.
-  function pickSubFont() {
-    const now = loadSubStyle().font;
-    showMenu({
-      title: 'Subtitle font', subtitle: 'Each name is shown in its font',
-      items: SUB_FONTS.map((f, i) => ({
-        label: f[0], font: f[1], on: i === now,
-        run: () => { const st = loadSubStyle(); st.font = i; saveSubStyle(st); build(); },
-      })),
-    });
   }
 
   // Steps a pref through the keys of a { value: label } map, wrapping around.
@@ -1083,18 +1042,12 @@ export function SettingsScreen() {
     foot.style.display = level === 'cats' ? '' : 'none';
   }
 
-  // The subtitle look on a backdrop, as the player draws it, at a third of
-  // the screen's size.
+  // The subtitle look on a backdrop, as the player draws it, at under a
+  // third of the screen's size.
   function showSubPreview() {
-    const st = loadSubStyle();
-    previewSubs.style.fontSize = SUB_SIZES[st.size][1] + 'px';
-    previewSubs.style.color = subColour(st);
-    const pos = SUB_POSITIONS[st.position][1];
-    toggleClass(previewSubs, 'subs-top', !pos);
-    previewSubs.style.setProperty('--sub-bottom', (pos || 90) + 'px');
-    previewSubs.style.fontFamily = SUB_FONTS[st.font][1];
-    previewSubs.style.fontWeight = SUB_WEIGHTS[st.weight][1];
-    SUB_BACK_CLASS.forEach((c, i) => { if (c) toggleClass(previewSubs, c, i === st.back); });
+    const look = loadLook();
+    applyLook(look, previewSubs, null, fitted(0));
+    drawLine(look, previewSubs, 'Subtitles will look like this,\nhere and in the player');
     previewBackdrop().then(url => { if (url && previewImg.getAttribute('src') !== url) previewImg.src = url; });
   }
 

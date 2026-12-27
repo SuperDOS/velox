@@ -266,8 +266,9 @@ are the app's own code, rendered in headless Chrome.</sub>
 - **Quality:** Original, a bitrate cap, or Auto. Per video, Convert automatically measures
   your connection and picks what fits; handy on weak Wi-Fi.
 - **Subtitles:** external `.srt` files, finding missing ones (your Plex server fetches them
-  from OpenSubtitles), and size, colour (softer whites for HDR,
-  or your own), font, position, style and sync. Text subtitles
+  from OpenSubtitles), sync, and a full-screen editor for their look over the
+  paused video: size, font, colour (softer whites for HDR, or your own), outline, shadow,
+  brightness, box, place and fades. Text subtitles
   inside the file stay text even when Plex converts the audio, so the picture isn't
   re-encoded for them.
 - **Subtitles after rewinding:** with subtitles off, a rewind shows them in the language

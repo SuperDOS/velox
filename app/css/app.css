@@ -860,6 +860,7 @@ html.btn-icons-only .detail-buttons .btn span { display: none; }
 }
 .pause-big svg { width: 88px; height: 88px; display: block; }
 .paused .pause-big { opacity: 1; }
+.looking .pause-big { opacity: 0; }
 
 .spinner {
   display: none; position: absolute; left: calc(var(--W) / 2 - 48px); top: calc(var(--H) / 2 - 48px); width: 96px; height: 96px;
@@ -870,41 +871,29 @@ html.btn-icons-only .detail-buttons .btn span { display: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 .subs {
-  position: absolute; left: 160px; right: 160px; bottom: var(--sub-bottom, 90px);
-  text-align: center; white-space: pre-line;
-  font: 600 46px/1.25 var(--body); color: #fff;
-  text-shadow: 0 2px 6px #000, 0 0 3px #000, 0 0 3px #000;
+  position: absolute; left: var(--sub-left, 160px); right: var(--sub-right, 160px); bottom: var(--sub-at, 86px);
+  text-align: center; white-space: pre-line; line-height: 1.25;
 }
-.osd-on .subs { bottom: calc(var(--sub-bottom, 90px) + 250px); }
-.subs.subs-top { top: 80px; bottom: auto; }
-.osd-on .subs.subs-top { top: 300px; }
-.subs-box .subs-text {
-  background: rgba(0, 0, 0, 0.78); padding: 2px 16px; border-radius: 6px; text-shadow: none;
-  -webkit-box-decoration-break: clone; box-decoration-break: clone;
-}
-.subs-shadow { text-shadow: 3px 3px 4px rgba(0, 0, 0, 0.95); }
-.subs-lightbox .subs-text {
-  background: rgba(0, 0, 0, 0.45); padding: 2px 16px; border-radius: 6px; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
-  -webkit-box-decoration-break: clone; box-decoration-break: clone;
-}
-.subs-plain { text-shadow: none; }
+/* The look's values (player/substyle.js): from the bottom, or from the top when it's in the upper half. */
+.osd-on .subs { bottom: var(--sub-osd, 340px); }
+.subs.subs-top { top: var(--sub-at); bottom: auto; }
+.osd-on .subs.subs-top { top: var(--sub-osd); }
+.subs-text { display: inline-block; text-align: var(--sub-align, center); }
+.subs-boxed .subs-text { padding: 6px 18px; border-radius: 8px; background: var(--sub-box); }
+.subs-soft .subs-text { padding: 6px 1.6em; border-radius: 0; }
 .subs-text:empty { display: none; }
 /* The chapter or queue strip, or a panel on the right: subtitles keep clear of it. */
-.strip-on .subs { bottom: calc(var(--sub-bottom, 90px) + 360px); }
+.strip-on .subs { bottom: var(--sub-strip, 450px); }
+.strip-on .subs.subs-top { bottom: auto; top: var(--sub-strip); }
 .side-on .subs { left: 60px; right: 700px; }
 .side-wide .subs { right: 1020px; }
 /* Lines the file places itself; the same look, only the place is the file's. */
 .subs-placed {
-  position: absolute; left: 0; top: 0; width: var(--W); height: var(--H); pointer-events: none;
-  font: 600 46px/1.25 var(--body); color: #fff; white-space: pre-line;
-  text-shadow: 0 2px 6px #000, 0 0 3px #000, 0 0 3px #000;
+  position: absolute; left: var(--pl-x, 0); top: var(--pl-y, 0); width: var(--pl-w, var(--W)); height: var(--pl-h, var(--H)); pointer-events: none;
+  line-height: 1.25; white-space: pre-line;
 }
-.side-on .subs-placed { width: calc(var(--W) - 640px); }
-.side-wide .subs-placed { width: calc(var(--W) - 960px); }
-/* Thicker outlines (Style): a ring of shadows, in em so it grows with the size.
-   After .subs-placed, so the file-placed lines get it too. */
-.subs-thick { text-shadow: 0.05em 0em 1px #000, 0.046em 0.019em 1px #000, 0.035em 0.035em 1px #000, 0.019em 0.046em 1px #000, 0em 0.05em 1px #000, -0.019em 0.046em 1px #000, -0.035em 0.035em 1px #000, -0.046em 0.019em 1px #000, -0.05em 0em 1px #000, -0.046em -0.019em 1px #000, -0.035em -0.035em 1px #000, -0.019em -0.046em 1px #000, -0em -0.05em 1px #000, 0.019em -0.046em 1px #000, 0.035em -0.035em 1px #000, 0.046em -0.019em 1px #000, 0 0.06em 0.12em #000; }
-.subs-heavy { text-shadow: 0.085em 0em 1px #000, 0.079em 0.033em 1px #000, 0.06em 0.06em 1px #000, 0.033em 0.079em 1px #000, 0em 0.085em 1px #000, -0.033em 0.079em 1px #000, -0.06em 0.06em 1px #000, -0.079em 0.033em 1px #000, -0.085em 0em 1px #000, -0.079em -0.033em 1px #000, -0.06em -0.06em 1px #000, -0.033em -0.079em 1px #000, -0em -0.085em 1px #000, 0.033em -0.079em 1px #000, 0.06em -0.06em 1px #000, 0.079em -0.033em 1px #000, 0.045em 0em 0 #000, 0.032em 0.032em 0 #000, 0em 0.045em 0 #000, -0.032em 0.032em 0 #000, -0.045em 0em 0 #000, -0.032em -0.032em 0 #000, -0em -0.045em 0 #000, 0.032em -0.032em 0 #000, 0 0.09em 0.16em #000; }
+.side-on .subs-placed { width: calc(var(--pl-w, var(--W)) - 640px); }
+.side-wide .subs-placed { width: calc(var(--pl-w, var(--W)) - 960px); }
 .subs-cue { position: absolute; width: 0; height: 0; }
 /* Picture subtitles (PGS), drawn on the video's own frame. */
 .subs-picture {
@@ -916,6 +905,42 @@ html.btn-icons-only .detail-buttons .btn span { display: none; }
 .subs-cue .subs-text { position: absolute; left: 0; top: 0; display: block; width: max-content; max-width: 1400px; }
 .osd-on .subs-cue.low { transform: translateY(-250px); }
 .strip-on .subs-cue.low { transform: translateY(-360px); }
+
+/* The subtitle look's editor (screens/subeditor.js). */
+.se-screen { background: #000; }
+.se-picture { position: absolute; left: 0; width: var(--W); overflow: hidden; background: linear-gradient(to bottom, #5B7FA6, #C9A27E, #3A3F36); }
+.se-picture img, .se-picture i { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+.se-picture img { opacity: 0; transition: opacity 300ms; }
+.se-picture img.in { opacity: 1; }
+.se-panel {
+  position: absolute; right: 60px; top: 50px; width: 660px; padding: 26px 20px; border-radius: 26px;
+  background: rgba(var(--bg-rgb), 0.94); color: var(--cream); font: 500 25px/1.3 var(--body); transition: opacity 200ms;
+}
+.se-panel.low { top: auto; bottom: 50px; }
+.se-panel.away { opacity: 0; }
+.se-title { padding-left: 20px; font: 700 36px/1.2 var(--display); }
+.se-tabs { display: flex; margin: 14px 0; }
+.se-tab { flex: 1; margin: 0 3px; border-radius: 26px; text-align: center; font: 600 24px/52px var(--body); color: var(--dim); }
+.se-tab.here { background: rgba(var(--cream-rgb), 0.14); color: var(--cream); }
+.se-tab.focus { background: var(--cream); color: var(--bg); }
+.se-list-name { margin: 14px 0; padding-left: 20px; font: 600 24px/52px var(--body); color: var(--dim); }
+.se-clip { height: 480px; overflow: hidden; }
+.se-clip.more-up { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 50px); }
+.se-clip.more-down { -webkit-mask-image: linear-gradient(to top, transparent, #000 50px); }
+.se-clip.more-up.more-down { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 50px, #000 430px, transparent); }
+.se-track { transition: transform 220ms var(--ease); }
+.se-row { display: flex; align-items: center; height: 56px; margin-bottom: 4px; padding: 0 20px; border-radius: 15px; white-space: nowrap; }
+.se-row.focus { background: var(--cream); color: var(--bg); }
+.se-label { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.se-value { margin-left: 14px; opacity: 0.7; }
+.se-value.num { min-width: 92px; text-align: right; }
+.se-bar { position: relative; width: 130px; height: 6px; border-radius: 3px; overflow: hidden; background: rgba(var(--cream-rgb), 0.2); }
+.se-bar i { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: currentColor; transform-origin: 0 0; }
+.se-row.focus .se-bar { background: rgba(var(--bg-rgb), 0.25); }
+.se-dot { flex: none; width: 26px; height: 26px; margin-right: 14px; border: 2px solid rgba(128, 128, 128, 0.6); border-radius: 50%; }
+.se-value + .se-dot, .se-label + .se-dot { margin-right: 0; margin-left: 14px; }
+.se-help { white-space: pre-wrap; height: 84px; margin-top: 14px; padding: 0 20px; font: 500 21px/1.3 var(--body); color: var(--dim); overflow: hidden; }
+.se-note { padding: 4px 20px 0; font: 500 21px/1.3 var(--body); color: var(--accent); }
 
 .tracks {
   position: absolute; right: 0; top: 0; width: 960px; height: var(--H);
@@ -942,6 +967,9 @@ html.btn-icons-only .detail-buttons .btn span { display: none; }
 .tracks-opt.focus .opt-value { color: var(--bg); }
 .tracks-opt.focus .opt-value::before { content: '‹  '; }
 .tracks-opt.focus .opt-value::after { content: '  ›'; }
+.tracks-opt.picks.focus .opt-value::before, .tracks-opt.picks.focus .opt-value::after { content: none; }
+.tracks-opt.picks .opt-label { flex: none; margin-right: 24px; }
+.tracks-opt.picks .opt-value { flex: 1; min-width: 0; text-align: right; overflow: hidden; text-overflow: ellipsis; }
 .tracks.options .tracks-opt { display: flex; }
 .tracks-hint { position: absolute; left: 72px; right: 72px; bottom: 56px; font: 500 22px var(--body); color: var(--dim); white-space: pre; }
 .tracks.options { width: 640px; }
@@ -1030,7 +1058,7 @@ html.no-glow .whos-user.focus .whos-pic { box-shadow: 0 0 0 6px var(--accent); }
   position: relative; width: 534px; height: 300px; margin: 0 auto; overflow: hidden; border-radius: 14px; background: #000;
   box-shadow: inset 0 0 0 2px rgba(var(--cream-rgb), 0.15);
 }
-.settings-stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform: scale(0.278125); transform-origin: 0 0; }
+.settings-stage { position: absolute; left: 0; top: 0; width: var(--W); height: var(--H); transform-origin: 0 0; }
 .settings-preview-img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
 /* About: a code to scan, on white with its quiet zone, as phones read it best. */
 .settings-qr { width: 260px; height: 260px; margin: 20px auto 0; padding: 20px; border-radius: 16px; background: #fff; }
