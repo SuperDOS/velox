@@ -91,9 +91,10 @@ const DEFAULTS = {
   scrollTitles: true,    // a cut-off title (focused tile, menu title) scrolls round in a loop (ui/focusfx.js); off: it ends in "…"
   focusGlow: true,       // the soft glow around the focus border
   ratingLogos: 'colour', // rating source logos: 'colour' or 'mono' (one colour)
-  showOscars: true,
+  showOscars: true,      // a film's Oscars next to its ratings (from plex.tv)
+  showAwards: true,      // BAFTAs and Golden Globes after them (plex/awards.js)
   reviews: 'both',       // title pages' Ratings & Reviews row: 'both' (Plex users and Rotten Tomatoes critics), 'users', 'critics' or 'off'
-  showAdvisory: true,    // Common Sense Media's age and one line on detail pages (from plex.tv)      // a film's Oscars next to its ratings (from plex.tv)
+  showAdvisory: true,    // Common Sense Media's age and one line on detail pages (from plex.tv)
   clockOnDetails: true,  // the clock on detail and season pages too (off: Home only)
   pickUserAtStart: false, // Plex Home: "Who's watching?" when the app starts (off: the last user)
   buttonLabels: 'always', // title pages' buttons: 'always' icon and words, 'focused' (icons, words on the focused one) or 'never' (icons only)

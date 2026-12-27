@@ -1,9 +1,11 @@
 // Critic/audience scores with source icons (Rotten Tomatoes, IMDb, TMDB),
-// and a film's Oscars (from plex.tv, filled in when they arrive).
+// a film's Oscars (from plex.tv) and a title's BAFTAs and Golden Globes
+// (plex/awards.js), filled in when they arrive.
 // Settings → Library → Rating logos: One colour shows them in grey.
 import { ratings } from '../util/format.js';
 import { pref } from '../util/prefs.js';
 import { cachedOscars, loadOscars } from '../plex/discover.js';
+import { cachedAwards, loadAwards } from '../plex/awards.js';
 import * as icons from './icons.js';
 
 // Official logos as images; the plain star is inline SVG. One colour keeps
@@ -14,8 +16,8 @@ function logo(icon) {
   return '<img' + (pref('ratingLogos') === 'mono' ? ' class="mono"' : '') + ' src="img/ratings/' + icon + '.png" alt="">';
 }
 
-// "×4" for wins; a film only nominated shows its nominations, "4 nom.".
-function oscarText(o) {
+// "×4" for wins; only nominated, the nominations, "4 nom.".
+function awardText(o) {
   return o.wins ? '×' + o.wins : o.nominations + ' nom.';
 }
 
@@ -23,7 +25,10 @@ export function renderRatings(el, item) {
   const parts = ratings(item).map(r =>
     '<span class="rating rating-' + r.icon + '">' + (LOGOS[r.icon] ? logo(r.icon) : icons[r.icon]) + r.text + '</span>');
   const oscars = pref('showOscars') ? cachedOscars(item) : null;
-  if (oscars) parts.push('<span class="rating rating-oscar" title="Oscars">' + icons.statuette + oscarText(oscars) + '</span>');
+  if (oscars) parts.push('<span class="rating rating-oscar" title="Oscars">' + icons.statuette + awardText(oscars) + '</span>');
+  const awards = pref('showAwards') ? cachedAwards(item) : null;
+  if (awards && awards.bafta) parts.push('<span class="rating rating-bafta" title="BAFTAs">' + icons.mask + awardText(awards.bafta) + '</span>');
+  if (awards && awards.globe) parts.push('<span class="rating rating-globe" title="Golden Globes">' + icons.goldGlobe + awardText(awards.globe) + '</span>');
   const html = parts.join('');
   el._item = item;
   // Skip the write when nothing changed; hero/focus updates call this often.
@@ -33,4 +38,5 @@ export function renderRatings(el, item) {
   }
   // Not asked yet: ask, and redraw if this item is still the one shown.
   if (oscars === undefined) loadOscars(item).then(o => { if (o && el._item === item) renderRatings(el, item); });
+  if (awards === undefined) loadAwards(item).then(a => { if (a && el._item === item) renderRatings(el, item); });
 }

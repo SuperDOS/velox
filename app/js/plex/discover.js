@@ -136,6 +136,7 @@ export async function exploreHubs(count = 20) {
 // --- A title's Discover record (plex.tv) ----------------------------------
 // Fetched once per title per run, for what the library doesn't have:
 // oscars: { wins, nominations } or null (films only)
+// imdb: its IMDb number (without the tt) or null
 // advisory: Common Sense Media's { age, line } or null
 // reviews: Rotten Tomatoes critics' [{ critic, source, text, fresh }]
 const detailCache = new Map();
@@ -153,12 +154,14 @@ function readDetails(json, type) {
   const m = ((json.MediaContainer || {}).Metadata || [])[0] || {};
   const oscarList = (m.AwardNominee || []).filter(a => a.award === 'Oscar');
   const csm = (m.CommonSenseMedia || [])[0];
+  const imdb = (m.Guid || []).find(g => /^imdb:\/\/tt\d+/.test(g.id));
   const age = csm && (csm.AgeRating || []).find(a => a.age);
   return {
     summary: m.summary || '', tagline: m.tagline || '', year: m.year || null, contentRating: m.contentRating || '', released: m.originallyAvailableAt || '',
     art: m.art || pic(m, 'background'), thumb: m.thumb || pic(m, 'coverPoster'),
     people: people(m.Role).concat(people(m.Director, 'Director'), people(m.Writer, 'Writer')),
     oscars: type === 'movie' && oscarList.length ? { wins: oscarList.filter(a => a.isWinner).length, nominations: oscarList.length } : null,
+    imdb: imdb ? imdb.id.slice(9) : null,
     advisory: csm && (age || csm.oneLiner) ? { age: age ? age.age : null, line: csm.oneLiner || '' } : null,
     reviews: (m.Review || []).filter(r => r.text).map(r => ({
       critic: r.tag || '', source: r.source || '', text: r.text,

@@ -257,6 +257,7 @@ export function SettingsScreen() {
       { heading: 'Ratings and awards' },
       tip(cycleRow('Rating logos', 'ratingLogos', { colour: 'Colour', mono: 'One colour' }), 'Rotten Tomatoes, IMDb and TMDB logos in their colours, or all in one.'),
       tip(toggleRow('Oscars', 'showOscars'), 'A film\'s Oscar wins, or nominations, after its ratings.'),
+      tip(toggleRow('BAFTAs and Golden Globes', 'showAwards'), 'A film\'s or show\'s wins, or nominations, after its ratings: a gold face for BAFTAs, a globe on a stand for Golden Globes. A show\'s craft BAFTAs aren\'t counted. From the Kometa project\'s lists, fetched at most once a week.'),
       tip(toggleRow('Common Sense Media age', 'showAdvisory'), 'The age Common Sense Media recommends, beside a title\'s scores. ▲ from the buttons and OK opens its review: why that age, what parents should know, and what parents and kids say.'),
       tip(cycleRow('Ratings & Reviews row', 'reviews', { both: 'Plex users and critics', users: 'Plex users', critics: 'Rotten Tomatoes critics', off: 'Off' }),
         'Reviews on a title\'s page: from Plex users, Rotten Tomatoes critics, both, or none.'),

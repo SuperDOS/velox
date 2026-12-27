@@ -581,6 +581,9 @@ html.painted-edges .grid:not(.scrolled) { -webkit-mask-image: linear-gradient(to
 .rating-star svg { color: var(--accent); }
 .rating img.mono { -webkit-filter: grayscale(1) brightness(1.5); filter: grayscale(1) brightness(1.5); }
 .rating-oscar svg { width: calc(13px * var(--ts, 1)); } /* the figure is narrow: its viewBox is cropped to it */
+.rating-bafta svg { width: calc(19px * var(--ts, 1)); }
+.rating-globe svg { width: calc(16px * var(--ts, 1)); }
+html.mono-ratings .rating-bafta svg, html.mono-ratings .rating-globe svg,
 html.mono-ratings .rating-oscar svg { -webkit-filter: grayscale(1) brightness(1.5); filter: grayscale(1) brightness(1.5); } /* grey like the logos */
 .detail-tags { margin-top: 10px; font: 400 calc(21px * var(--ts, 1)) var(--body); color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 1100px; }
 /* Settings → Title pages → Hide spoilers: the summary keeps its place but is

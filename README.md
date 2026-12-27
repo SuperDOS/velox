@@ -223,6 +223,8 @@ are the app's own code, rendered in headless Chrome.</sub>
   has one that differs: as written, in Latin letters (千と千尋の神隠し → Sen to Chihiro no
   Kamikakushi, from Wikipedia or worked out by Velox), or both (Settings → Title pages).
 - **Oscars:** a statuette with the number a film won.
+- **BAFTAs and Golden Globes:** the same for films and shows, a mask and a globe (the
+  wins, or the nominations). A show's craft BAFTAs aren't counted.
 - **Media flags:** 4K, HDR10 / Dolby Vision, Atmos, DTS, 5.1, subtitles.
 - **Cast & crew**, a **Trailer** button and the full synopsis.
 - **Episode pages** with the rest of the season in a row: move along it to read
@@ -551,7 +553,9 @@ by [plx-native](https://github.com/GLinnik21/plx-native). Headings use
 [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) by Kazuhiko Arase
 (MIT). The Matrix rain screensaver is modelled on
 [MatrixRainWallpaper](https://github.com/FrostedxFlames/MatrixRainWallpaper) (MIT), with the
-glyph font from [Rezmason/matrix](https://github.com/Rezmason/matrix) (MIT). Rating logos belong to Rotten Tomatoes, IMDb and TMDB; the DVD Video logo to
+glyph font from [Rezmason/matrix](https://github.com/Rezmason/matrix) (MIT). BAFTA and Golden Globe
+results come from the [Kometa](https://kometa.wiki) project's
+[IMDb-Awards](https://github.com/Kometa-Team/IMDb-Awards) lists (MIT). Rating logos belong to Rotten Tomatoes, IMDb and TMDB; the DVD Video logo to
 DVD Format/Logo Licensing Corporation; Plex and the Plex logo belong to Plex, Inc.
 
 Velox is an independent project, not affiliated with Plex or Samsung.
