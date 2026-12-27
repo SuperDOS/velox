@@ -46,7 +46,7 @@ const QUAD_VS = 'attribute vec2 aPos; varying vec2 vUv; void main() { vUv = aPos
 const COPY_FS = 'precision mediump float; uniform sampler2D uTex; varying vec2 vUv; void main() { gl_FragColor = texture2D(uTex, vUv); }';
 
 // uView: latitude, sidereal time, the way we face, the tilt (nightsky.js's
-// camera); uMoon: 1 if it's up, its phase (0 new, 0.5 full), -1 seen from the south, how much is lit.
+// camera); uMoon: 1 if it's up, its phase (0 new, 0.5 full), how it leans (nightsky.js moonLean), how much is lit.
 const SKY_FS = NOISE + MOON_AT + 'uniform vec4 uView, uMoon; varying vec2 vUv;'
   + 'void main() {'
   + '  vec2 u = vUv; float x = u.x * 1.7778, lit = uMoon.w;'
@@ -73,7 +73,7 @@ const SKY_FS = NOISE + MOON_AT + 'uniform vec4 uView, uMoon; varying vec2 vUv;'
   + '  const float R = 0.034; vec2 m = vec2(x, u.y) - moonAt; float r = length(m), c = cos(6.2832 * uMoon.y);'
   + '  col += (vec3(0.25, 0.3, 0.38) * exp(-r * 9.0) * 0.6 + vec3(0.02, 0.028, 0.036)) * lit;'
   + '  float whole = 1.0 - smoothstep(R - 0.0008, R + 0.0008, r), disc = whole * uMoon.x;'
-  + '  vec2 d = uMoon.z * m / R; float w = sqrt(max(1.0 - d.y * d.y, 0.0));'
+  + '  float lc = cos(uMoon.z), ls = sin(uMoon.z); vec2 d = vec2(m.x * lc + m.y * ls, m.y * lc - m.x * ls) / R; float w = sqrt(max(1.0 - d.y * d.y, 0.0));'
   + '  float day = smoothstep(-0.05, 0.05, uMoon.y < 0.5 ? d.x - w * c : -w * c - d.x);'
   // Its seas, and a rougher shore between them.
   + '  float seas = smoothstep(0.42, 0.62, noise(d * 1.7 + 5.0) * 0.7 + 0.3 * noise(d * 4.5 + 9.0));'
@@ -356,7 +356,7 @@ export function startFireflies(container) {
     gl.disable(gl.BLEND);
     gl.useProgram(skyP.prog);
     gl.uniform4f(skyP.u('uView'), v.lat, v.lst, v.face, v.tilt);
-    gl.uniform4f(skyP.u('uMoon'), up ? 1 : 0, phase, stars.flip ? -1 : 1, moon);
+    gl.uniform4f(skyP.u('uMoon'), up ? 1 : 0, phase, stars.lean(phase), moon);
     drawQuad(skyP);
   };
   const over = () => gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA), add = () => gl.blendFunc(gl.ONE, gl.ONE);

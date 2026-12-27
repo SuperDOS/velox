@@ -54,6 +54,38 @@ function siderealTime(ms, lon) {
   return (deg < 0 ? deg + 360 : deg) * Math.PI / 180;
 }
 
+// How the moon leans: the way to its lit side when it's waxing (the way to its
+// sunset side), in radians anticlockwise from the screen's right. Upright in
+// the north as it's highest, upside down in the south; it leans one way
+// rising and the other setting, and in the tropics lies on its side.
+// phase: 0 new, 0.5 full. The moon stands in one place in the picture, whatever the hour.
+const LOW = 12 * Math.PI / 180, // as good as down
+  TILT = 23.44 * Math.PI / 180;
+function moonLean(ms, phase, lat, lst) {
+  // Near enough: the sun and the moon both on the ecliptic (the moon is within 5° of it).
+  const sun = (280.46 + 0.9856474 * (ms / 86400000 + 2440587.5 - 2451545)) * Math.PI / 180;
+  const l = sun + phase * 2 * Math.PI;
+  const dec = Math.asin(Math.sin(TILT) * Math.sin(l)), ra = Math.atan2(Math.cos(TILT) * Math.sin(l), Math.cos(l));
+  const turn = 2 * Math.PI;
+  let h = ((lst - ra) % turn + turn) % turn; // how far past due south (north, down there) it is
+  const most = Math.acos(Math.max(-1, Math.min(1, (Math.sin(LOW) - Math.sin(lat) * Math.sin(dec)) / (Math.cos(lat) * Math.cos(dec)))));
+  if (h > Math.PI) h -= turn;
+  // It's always night here: by day, or with the moon down, as at the nearest
+  // hour it's up in the dark (a crescent's lit side is never on top then).
+  const past = phase * turn; // the sun is this far ahead of it
+  let from = Math.max(-most, Math.PI / 2 - past), to = Math.min(most, 1.5 * Math.PI - past);
+  if (from > to) from = to = phase < 0.5 ? most : -most;
+  if (h < from || h > to) {
+    const off = a => Math.abs(Math.atan2(Math.sin(h - a), Math.cos(h - a)));
+    h = off(from) < off(to) ? from : to;
+  }
+  // How far straight up is turned from the way to the Pole Star, then from
+  // there to the ecliptic, along which the light comes.
+  const pole = Math.atan2(Math.sin(h), Math.tan(lat) * Math.cos(dec) - Math.sin(dec) * Math.cos(h));
+  const along = Math.atan2(Math.sin(TILT) * Math.cos(l), Math.cos(TILT)); // the ecliptic's slope against due east there
+  return -pole - along;
+}
+
 const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 function decode() {
   const n = STARS.length / 6;
@@ -125,11 +157,21 @@ export function makeSky(gl, prelude, program) {
   gl.uniform1f(u('uFace'), band.face * Math.PI / 180);
   gl.uniform1f(u('uTilt'), Math.atan((0.5 - HORIZON) / FOCAL));
   const lon = longitude();
-  const lst = () => siderealTime(Date.now() + (DEV && window.__skyHours ? window.__skyHours * 3600000 : 0), lon); // __skyHours: dev tools
+  const skyMs = () => Date.now() + (DEV && window.__skyHours ? window.__skyHours * 3600000 : 0); // __skyHours: dev tools
+  const lst = () => siderealTime(skyMs(), lon);
   const uScale = u('uScale');
   const count = data.length / 4;
+  let leans = null; // how the moon leans now
   return {
-    flip: band.lat < 0, // the moon upside down
+    // Asked once a minute; at most 3° further each time: from one night to the
+    // next, and passing overhead in the tropics, it swings half round at once.
+    lean(phase) {
+      const to = moonLean(skyMs(), phase, band.lat * Math.PI / 180, lst());
+      if (leans == null) leans = to;
+      const by = Math.atan2(Math.sin(to - leans), Math.cos(to - leans)), most = 3 * Math.PI / 180;
+      leans += Math.max(-most, Math.min(most, by));
+      return leans;
+    },
     view: () => ({ lat: band.lat * Math.PI / 180, lst: lst(), face: band.face * Math.PI / 180, tilt: Math.atan((0.5 - HORIZON) / FOCAL) }),
     draw(seconds, scale = 1) {
       gl.useProgram(prog);
