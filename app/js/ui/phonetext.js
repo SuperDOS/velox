@@ -33,20 +33,23 @@ function startService() {
   });
 }
 
-// The page's address ends in a word, easy to type: a new one each time, so an
+// The page's address ends in a film's or show's name, one easy word to type: a new one each time, so an
 // old page or someone else on the network doesn't happen on this prompt (the
 // service closes the page after a few wrong ones).
-const WORDS = ('actor alien apple april arrow autumn badge baker balloon banana banjo basket beach beaver berry bicycle biscuit blanket blossom bottle bridge bronze '
-  + 'bubble butter button cabin cactus camel camera candle canoe canyon captain caravan carpet carrot castle cello cherry chess cinema circus cloud clover '
-  + 'cobra cocoa coffee comedy comet compass cookie copper coral cotton cowboy coyote cricket crown crystal curtain daisy dancer desert diamond dolphin '
-  + 'donkey dragon drama drum eagle echo ember engine falcon feather ferry fiddle field finale flamingo flute forest fossil fountain garden garlic ginger '
-  + 'giraffe glacier goblin guitar hammer harbor harvest hazel hero hollow honey horizon hotel iceberg island ivory jacket jaguar jasmine jelly jester '
-  + 'jungle kettle kitten koala ladder lagoon lantern lemon leopard lizard lobster locket magic magnet mango maple marble meadow melon mirror monkey moose '
-  + 'mosaic mountain movie mustard ninja nutmeg oasis ocean olive orange orbit orchid otter oyster paddle panda papaya parade parrot peanut pebble pencil '
-  + 'penguin pepper piano picnic pilot pirate planet pocket popcorn potato prairie premiere pumpkin puppet puzzle rabbit raccoon radio rainbow raven ribbon '
-  + 'river robot rocket saddle saffron sailor salmon sandal satin scarlet scooter sequel shadow shark signal silver singer spider spinach squirrel stage '
-  + 'star station stereo summer sunset tango teapot thunder ticket tiger toffee tomato trailer trumpet tulip tunnel turtle umbrella valley vanilla velvet '
-  + 'village violin volcano waffle wagon walnut walrus whale willow window winter wizard yellow yogurt zebra').split(' ');
+const WORDS = ('airplane aladdin alien aliens amadeus amelie arrival atlantis avatar babe babylon bambi barbie batman beetlejuice bewitched blacula blade bluey '
+  + 'bonanza bones borat brazil bridgerton bullitt cabaret cars casablanca casino castle charade cheers chernobyl chicago chinatown clueless coco columbo '
+  + 'conclave coneheads congo contact coraline creed cujo dallas daredevil dexter dinosaurs dracula drive dumbo dune dynasty elvis encanto enchanted '
+  + 'eraserhead evita fallout fame fargo firefly flashdance flipper footloose frankenstein frasier friends frozen futurama gandhi ghost ghostbusters gilda '
+  + 'gladiator godzilla goldfinger goodfellas gravity grease gremlins hacks hairspray halloween hamilton hamlet hannibal heat hercules heroes homeland hook '
+  + 'house inception insomnia interstellar jaws jumanji juno kojak labyrinth lassie laura leon lilo logan looper lost luca lucifer luther macgyver '
+  + 'madagascar magnolia magnum mallrats manhattan maniac mash matilda matlock maverick megalopolis memento merlin metropolis minions misery moana moon '
+  + 'moonlight moonraker moonstruck mulan munich narcos nashville network nikita nope nosferatu notorious octopussy oklahoma oppenheimer outlander ozark '
+  + 'paddington parasite patton persepolis philadelphia pinocchio platoon poltergeist predator psycho rambo rango ratatouille rawhide reacher rebecca '
+  + 'riverdale robocop rocky roma roots roseanne rushmore sabrina scandal scarface scream scrubs seinfeld selma serpico severance shaft shameless shane '
+  + 'sherlock shogun shrek sicario sideways signs simpsons skyfall smallville soul spaceballs spartacus speed spellbound splash stargate succession '
+  + 'superbad superman supernatural survivor suspiria taxi thunderball titanic tombstone tootsie traffic tremors tron troy twilight twister unforgiven '
+  + 'utopia vertigo vikings vinyl volver watchmen wednesday weeds westworld whiplash wicked wings xena yellowstone yentl zelig zodiac zoolander zootopia '
+  + 'zorro zulu').split(' ');
 let lastWord = '';
 function newToken() {
   const n = new Uint32Array(1);
