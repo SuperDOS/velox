@@ -19,7 +19,7 @@ It runs on Samsung TVs from 2020 on and was made on a 2021 Frame (Tizen 6.0). It
 built on [SamSUCKS](https://github.com/rfaile313/samsucks) by rfaile313.
 
 <p align="center">
-  <img src="docs/media/home.jpg" alt="Home screen" width="100%">
+  <img src="docs/media/home.jpg" alt="Home with the left menu and a row of BAFTA-winning shows" width="100%">
 </p>
 
 ## Why use it
@@ -42,7 +42,15 @@ built on [SamSUCKS](https://github.com/rfaile313/samsucks) by rfaile313.
   <tr>
     <td><img src="docs/media/detail.jpg" alt="Show page with season posters"></td>
     <td><img src="docs/media/season.jpg" alt="Season page with episodes"></td>
-    <td><img src="docs/media/movie.jpg" alt="Movie page with ratings and media flags"></td>
+    <td><img src="docs/media/movie.jpg" alt="Movie page with ratings, awards and media flags"></td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td><img src="docs/media/library-awards.jpg" alt="Movie library showing only Oscar winners"></td>
+    <td><img src="docs/media/home-rows.jpg" alt="Rows on Home: every row with its posters, to move or hide"></td>
+    <td><img src="docs/media/subtitle-look.jpg" alt="Subtitle look: the editor over a test picture"></td>
   </tr>
 </table>
 
@@ -59,14 +67,14 @@ built on [SamSUCKS](https://github.com/rfaile313/samsucks) by rfaile313.
 
 <table>
   <tr>
-    <td><img src="docs/media/screensaver-pipes.jpg" alt="3D Pipes screensaver"></td>
-    <td><img src="docs/media/screensaver-beziers.jpg" alt="Bezier curves screensaver"></td>
+    <td><img src="docs/media/screensaver-fireflies.jpg" alt="Fireflies screensaver: a pond under tonight's moon"></td>
+    <td><img src="docs/media/screensaver-matrix.jpg" alt="Matrix rain screensaver"></td>
   </tr>
 </table>
 
 <sub>Screenshots of the real app with a real Plex library. The shared-server and Diary shots
-use a made-up library, watch history and ratings. The 3D Pipes and Bezier screensavers
-are the app's own code, rendered in headless Chrome.</sub>
+use a made-up library, watch history and ratings. Taken in Chrome on a computer, which
+runs the same app code as the TV.</sub>
 
 **Quick install:** with Developer Mode on and
 [Apps2Samsung](https://github.com/Apps2Samsung/Apps2Samsung/releases) on your computer,
