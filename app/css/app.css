@@ -496,6 +496,8 @@ html.fast .row-track, html.fast .rows-track, html.fast .grid-track, html.fast .r
 }
 .grid-list .ring { border-radius: 20px; }
 .grid.scrolled { -webkit-mask-image: linear-gradient(to bottom, transparent 32px, #000 40px); }
+/* Tizen 6: there from the start, hiding nothing. Switching it on at the second row stalled up to 180 ms. */
+html.painted-edges .grid:not(.scrolled) { -webkit-mask-image: linear-gradient(to bottom, #000 32px, #000 40px); }
 
 /* ---------- detail ---------- */
 
@@ -1478,6 +1480,11 @@ html.focus-magnify .row-title { transform: translateY(-14px); } /* room for the 
    change per press, so it costs least of the styles. */
 html.focus-pop .tile-frame { will-change: auto; }
 html.focus-pop .tile-frame, html.focus-pop .tile-cap, html.focus-pop .tile-sub { transition: transform 80ms ease-out, box-shadow 80ms ease-out; }
+/* Tizen 6, grids: each poster its own layer, and the border and caption switch at once. Fading
+   them redrew two whole rows at every step (41 fps scrolling a library; 46 like this). */
+html.painted-edges.focus-pop .grid:not(.grid-list) .tile-frame { will-change: transform; }
+html.painted-edges.focus-pop:not(.no-anim) .grid:not(.grid-list) .tile-frame { transition: transform 80ms ease-out; }
+html.painted-edges.focus-pop .grid:not(.grid-list) .tile-cap, html.painted-edges.focus-pop .grid:not(.grid-list) .tile-sub { transition: none; }
 html.focus-pop .row.active .tile.mag1 .tile-frame, html.focus-pop .row.active .tile.mag2 .tile-frame,
 html.focus-pop .grid .tile.mag1 .tile-frame, html.focus-pop .grid .tile.mag2 .tile-frame,
 html.focus-pop .row.active .tile.mag1 .tile-cap, html.focus-pop .row.active .tile.mag1 .tile-sub,
