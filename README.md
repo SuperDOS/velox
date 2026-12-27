@@ -136,6 +136,9 @@ are the app's own code, rendered in headless Chrome.</sub>
   column reaches them and ▲▼ jump straight to each letter.
 - **Filters:** unwatched, in progress, title, studio, year, genre, critic and audience
   rating, runtime (or episode resolution) and more, saved per library.
+- **Award filters:** Oscar, BAFTA and Golden Globe winners or nominees, in a library's
+  Filter menu and with the Awards button on collections and playlists; Play and Shuffle
+  then keep to them.
 - **Sorts:** every sort the server has for the library, plus plays, file size, bitrate,
   last updated, year and your rating where they work, and Random; the one in use again
   turns it around, and each library remembers its sort.

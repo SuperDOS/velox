@@ -25,6 +25,7 @@ export function HubScreen(hub, { select, menu, play, tools = [] }) {
   const count = h('div', 'lib-count', head);
   const toolsEl = h('div', 'lib-tools', head);
   const focusInfo = h('div', 'lib-focus', el);
+  const emptyEl = h('div', 'lib-empty-msg', el); // hub.none: what a loadAll() with nothing in it says
   let items = [];
   let loading = new Set();
   let alive = true;
@@ -84,6 +85,8 @@ export function HubScreen(hub, { select, menu, play, tools = [] }) {
         for (let q = 0; q * PAGE < items.length; q++) loading.add(q);
         grid.setTotal(items.length);
         setText(count, items.length + (items.length === 1 ? ' title' : ' titles'));
+        setText(emptyEl, items.length ? '' : hub.none || '');
+        toggleClass(el, 'lib-empty', !items.length && !!hub.none);
         grid.focusIndex(0);
         return;
       }
@@ -111,6 +114,8 @@ export function HubScreen(hub, { select, menu, play, tools = [] }) {
     items = [];
     loading = new Set();
     grid.setTotal(0);
+    setText(emptyEl, '');
+    toggleClass(el, 'lib-empty', false);
     loadPage(0);
   }
 

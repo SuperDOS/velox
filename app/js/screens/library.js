@@ -22,13 +22,17 @@ import { error } from '../util/log.js';
 import { metaLine } from '../util/format.js';
 import * as store from '../util/store.js';
 import { pref, prefsVersion, SPACING, hidesWatched, isWatched } from '../util/prefs.js';
+import { awardedKeys, forgetLibrary } from '../plex/awards.js';
+import { awardRows, awardMenu, awardLabel, awardButton } from '../ui/awardfilter.js';
 import { onLibraryChange, onTitleChange } from '../plex/events.js';
 
 const PAGE = 140;
+const MOST_KEYS = 2000; // titles Plex takes in one address
 // Server filters offered under Filter, in this order (unwatched has its own button;
 // people/locations/labels have too many values to pick from a list).
 const FILTER_KEYS = ['genre', 'decade', 'year', 'contentRating', 'resolution', 'hdr', 'dovi', 'hdr10plus', 'atmos',
   'inProgress', 'audioLanguage', 'subtitleLanguage', 'country', 'studio', 'videoCodec', 'audioCodec', 'editionTitle'];
+const FIRST_KEYS = FILTER_KEYS.slice(0, 4); // the awards come after these
 const SORTS = [
   { id: 'titleSort', label: 'A–Z' },
   { id: 'addedAt:desc', label: 'Recently added' },
@@ -189,6 +193,7 @@ export function LibraryScreen(section, { collection = null, collections = false,
   function filterQuery() {
     const q = {};
     for (const k in filters) {
+      if (k.indexOf('award.') === 0) continue; // ours: awarded()
       const v = String(filters[k].value);
       // A comparison in the value ("<<5400000"): Plex has it in the key (duration<<=5400000).
       if (/^(<<|>>)/.test(v)) q[k + v.slice(0, 2)] = v.slice(2);
@@ -196,6 +201,27 @@ export function LibraryScreen(section, { collection = null, collections = false,
     }
     return q;
   }
+  // The award filters ('award.oscar': 'won'…): the titles that have them (a Set of
+  // ratingKeys); undefined: none are on; null: there are no award lists to go by.
+  const awardPicks = () => {
+    const p = {};
+    Object.keys(filters).forEach(k => { if (k.indexOf('award.') === 0) p[k.slice(6)] = filters[k].value; });
+    return p;
+  };
+  const setAward = (k, how) => {
+    if (how) filters['award.' + k] = { value: how, label: awardLabel(k, how) }; else delete filters['award.' + k];
+  };
+  let noLists = false;
+  async function awarded() {
+    const picks = awardPicks();
+    noLists = false;
+    if (!Object.keys(picks).length) return undefined;
+    const keys = await awardedKeys(srv, section.key, type, picks);
+    noLists = !keys;
+    return keys || new Set();
+  }
+  // Every filter as a query, for a list Plex makes itself.
+  const wholeQuery = keys => (keys ? Object.assign(filterQuery(), { id: Array.from(keys).join(',') || '0' }) : filterQuery());
   const filterLabels = () => Object.keys(filters).map(k => filters[k].label).join(', ');
   function countText(total) {
     const labels = filterLabels();
@@ -221,13 +247,14 @@ export function LibraryScreen(section, { collection = null, collections = false,
     return out.sort((a, b) => a.tile.title.localeCompare(b.tile.title));
   }
 
-  function fetchPage(start, size) {
+  async function fetchPage(start, size) {
     const server = srv;
-    // Hiding watched ones in a collection: all of it at once, without them (no pages).
-    if (collection && hidesWatched()) {
+    const has = collectionList ? undefined : await awarded();
+    // Hiding watched ones in a collection, or by award: all of it at once, without the rest (no pages).
+    if (collection && (hidesWatched() || has)) {
       if (start > 0) return Promise.resolve({ total: items.length, items: [] });
       return server.collectionItems(collection.ratingKey, 0, 2000).then(r => {
-        const left = r.items.filter(m => !isWatched(m));
+        const left = r.items.filter(m => !(hidesWatched() && isWatched(m)) && (!has || has.has(String(m.ratingKey))));
         return { total: left.length, items: left };
       });
     }
@@ -250,7 +277,18 @@ export function LibraryScreen(section, { collection = null, collections = false,
       });
     }
     if (collections) return server.collections(section.key, start, size).then(r => Object.assign(r, { items: r.items.map(c => Object.assign({ librarySectionID: section.key }, c)) }));
-    return server.items(section.key, start, size, { sort, type, unwatched, query: filterQuery(), summary: listView() });
+    // More than Plex takes in an address: the list without them, and the rest left out here.
+    if (has && has.size > MOST_KEYS) {
+      if (start > 0) return { total: items.length, items: [] };
+      const left = [];
+      for (let at = 0, total = 1; at < total; at += 1000) {
+        const r = await server.items(section.key, at, 1000, { sort, type, unwatched, query: filterQuery(), summary: listView() });
+        total = r.total;
+        r.items.forEach(m => { if (has.has(String(m.ratingKey))) left.push(m); });
+      }
+      return { total: left.length, items: left };
+    }
+    return server.items(section.key, start, size, { sort, type, unwatched, query: wholeQuery(has), summary: listView() });
   }
 
   async function loadPage(p) {
@@ -292,7 +330,7 @@ export function LibraryScreen(section, { collection = null, collections = false,
     setText(count, countText(0));
     const make = tools.findIndex(t => t.make);
     setText(emptyEl, collections ? 'No collections in ' + section.title + ' yet.' + (make >= 0 ? ' Make one with ' + newLabel + '.' : '')
-      : group ? 'No collections here.' : 'No ' + noun + (filterLabels() || unwatched ? ' match.' : ' here yet.'));
+      : group ? 'No collections here.' : noLists ? 'The award lists couldn\'t be fetched. Try again in a while.' : 'No ' + noun + (filterLabels() || unwatched ? ' match.' : ' here yet.'));
     if (tools.length && zone === 'grid') {
       toolIndex = make >= 0 ? make : 0;
       zone = side ? 'tabs' : 'tools';
@@ -305,7 +343,9 @@ export function LibraryScreen(section, { collection = null, collections = false,
     if (!whole || sort !== 'titleSort') return;
     const gen = generation;
     try {
-      const mc = await srv.get('/library/sections/' + section.key + '/firstCharacter', Object.assign({ type, unwatched: unwatched ? 1 : undefined }, filterQuery()));
+      const has = await awarded();
+      if (gen !== generation || (has && has.size > MOST_KEYS)) return;
+      const mc = await srv.get('/library/sections/' + section.key + '/firstCharacter', Object.assign({ type, unwatched: unwatched ? 1 : undefined }, wholeQuery(has)));
       if (gen !== generation) return;
       let start = 0;
       letters = (mc.Directory || []).map(d => {
@@ -433,6 +473,7 @@ export function LibraryScreen(section, { collection = null, collections = false,
   });
   const unwatch = onLibraryChange(ids => {
     if (ids.size && !ids.has(String(section.key))) return;
+    forgetLibrary(srv, section.key);
     if (visible) softRefresh(); else refreshedAt = 0;
   });
 
@@ -449,6 +490,16 @@ export function LibraryScreen(section, { collection = null, collections = false,
       tools.push({ el: b, run });
     };
     if (movies && !collections) add(icons.shuffle, 'Shuffle', doShuffle);
+    if (collection && section.key) {
+      add(icons.filter, awardButton(Object.keys(filters).length), () => {
+        const picks = awardPicks();
+        awardMenu(picks, () => {
+          filters = {};
+          Object.keys(picks).forEach(k => setAward(k, picks[k]));
+          reload();
+        }, { films: movies });
+      });
+    }
     // A library's collections: admins can make a smart one (rules, like Plex Web's).
     if (collections && isAdmin()) {
       add(icons.filter, newLabel, () => editSmartCollection({ section, onDone: reload }));
@@ -501,6 +552,7 @@ export function LibraryScreen(section, { collection = null, collections = false,
       }
     }
     let dirty = false;
+    const awards = awardRows(k => (filters['award.' + k] || {}).value, (k, how) => { setAward(k, how); dirty = true; }, { films: movies });
     const set = (key, f) => {
       if (f) filters[key] = f; else delete filters[key];
       dirty = true;
@@ -543,6 +595,7 @@ export function LibraryScreen(section, { collection = null, collections = false,
       const cur = filters[x.key];
       items.push({ label: x.title + (cur ? '  ·  ' + cur.label.replace(x.title + ': ', '') : ''), on: !!cur, run: () => pickExtra(x) });
     });
+    items.splice(1 + filterKinds.filter(d => FIRST_KEYS.indexOf(d.filter) >= 0).length, 0, ...awards);
     // Clear all at the top, where it's quick to reach; the menu still opens on
     // Title (or the first filter in use), so OK on opening can't clear them.
     const clearable = Object.keys(filters).length > 0;
@@ -639,8 +692,9 @@ export function LibraryScreen(section, { collection = null, collections = false,
   }
 
   function doShuffle() {
-    if (collection) shuffle({ collection, total: grid.total });
-    else shuffle({ sections: [section], unwatched });
+    if (collection) { shuffle({ collection, total: grid.total, list: Object.keys(filters).length ? items : null }); return; }
+    awarded().then(has => (has && has.size > MOST_KEYS ? shuffle({ list: items }) : shuffle({ sections: [section], unwatched, query: wholeQuery(has) })))
+      .catch(e => error('shuffle failed', e));
   }
 
   reload();

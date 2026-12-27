@@ -17,6 +17,8 @@ import { DiaryScreen } from './screens/diary.js';
 import { ArtworkScreen } from './screens/artwork.js';
 import { isAdmin } from './homeUsers.js';
 import { session, onUserChange, serverOf, isShared } from './session.js';
+import { onlyAwarded } from './plex/awards.js';
+import { awardMenu, awardButton } from './ui/awardfilter.js';
 import { error } from './util/log.js';
 import { clock, episodeLabel, duration } from './util/format.js';
 import { episodeTitle } from './ui/tile.js';
@@ -343,17 +345,20 @@ async function mapLimit(list, n, fn) {
 // Play movies in random order, one after another (up-next between them).
 // From whole libraries the server picks at random; a collection can't be
 // sorted server side, so pick random positions in it instead.
-export async function shuffle({ sections = [], collection = null, total = 0, unwatched = false }) {
+// query: filters, as server.items takes them. list: these titles instead (a filtered collection).
+export async function shuffle({ sections = [], collection = null, total = 0, unwatched = false, query = null, list = null }) {
   const server = session.server;
   let picks = [];
   try {
-    if (collection) {
+    if (list) {
+      picks = shuffled(list.filter(Boolean)).slice(0, SHUFFLE_SIZE);
+    } else if (collection) {
       const at = shuffled(Array.from({ length: total }, (_, i) => i)).slice(0, SHUFFLE_SIZE);
       const pages = await Promise.all(at.map(i => server.collectionItems(collection.ratingKey, i, 1)));
       picks = pages.map(p => p.items[0]).filter(Boolean);
     } else {
       const lists = await Promise.all(sections.map(s =>
-        server.items(s.key, 0, SHUFFLE_SIZE, { sort: 'random', type: 1, unwatched })));
+        serverOf(s).items(s.key, 0, SHUFFLE_SIZE, { sort: 'random', type: 1, unwatched, query })));
       picks = shuffled([].concat.apply([], lists.map(l => l.items))).slice(0, SHUFFLE_SIZE);
     }
   } catch (e) {
@@ -483,13 +488,20 @@ export function openPlaylists() {
 export function openPlaylist(pl) {
   pl = Object.assign({ type: 'playlist' }, pl); // from a shelf: just its key and title
   const menu = (item, reload) => itemMenu(item, { playlist: pl, onChange: reload });
-  router.push(HubScreen({ title: pl.title, key: playlistKey(pl) }, {
+  const awards = {}; // the Awards button's picks
+  const hub = { title: pl.title, key: playlistKey(pl), none: 'Nothing here has those awards.' };
+  router.push(HubScreen(hub, {
     select: item => (item.type === 'episode' ? selectEpisode(item) : openItem(item)),
     menu,
-    play: item => playPlaylist(pl, { from: item }),
+    play: item => playPlaylist(pl, { from: item, awards }),
     tools: [
-      { icon: icons.play, label: 'Play', run: () => playPlaylist(pl) },
-      { icon: icons.shuffle, label: 'Shuffle', run: () => playPlaylist(pl, { random: true }) },
+      { icon: icons.play, label: 'Play', run: () => playPlaylist(pl, { awards }) },
+      { icon: icons.shuffle, label: 'Shuffle', run: () => playPlaylist(pl, { random: true, awards }) },
+      { icon: icons.filter, label: () => awardButton(Object.keys(awards).length), run: ({ refresh, reload }) => awardMenu(awards, () => {
+        hub.loadAll = Object.keys(awards).length ? () => playlistItems(pl, awards) : null;
+        refresh();
+        reload();
+      }) },
       { icon: icons.bookmark, label: () => (inBar(pl.ratingKey) || onHome(pl.ratingKey) ? 'Pinned' : 'Pin'),
         run: ({ refresh, el }) => shelfMenu(pl, { onPage: true, anchor: el, onChange: refresh }) },
     ],
@@ -497,10 +509,16 @@ export function openPlaylist(pl) {
 }
 
 // A whole playlist back to back (from one item on, or shuffled).
-export async function playPlaylist(pl, { random = false, from = null } = {}) {
+// awards: only what has these (plex/awards.js onlyAwarded).
+async function playlistItems(pl, awards) {
+  const list = (await session.server.page(playlistKey(pl), 0, PLAYLIST_MAX)).items;
+  return awards && Object.keys(awards).length ? onlyAwarded(session.server, list, awards) : list;
+}
+
+export async function playPlaylist(pl, { random = false, from = null, awards = null } = {}) {
   let list = [];
   try {
-    list = (await session.server.page(playlistKey(pl), 0, PLAYLIST_MAX)).items;
+    list = await playlistItems(pl, awards);
   } catch (e) {
     error('playlist failed', e);
     return;
