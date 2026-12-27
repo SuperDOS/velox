@@ -10,6 +10,7 @@ import { isFast } from '../input.js';
 import { serverOf } from '../session.js';
 import { clearLogo, heroArtPath } from './home.js';
 import { Row } from '../ui/row.js';
+import { W } from '../util/screen.js';
 import { openItem, playItem, itemMenu } from '../nav.js';
 import { error } from '../util/log.js';
 import { LibTabs } from '../ui/libtabs.js';
@@ -89,6 +90,8 @@ export function RowsScreen(title, load, { tabs: tabSection = null, tab = null, h
   const libTabs = tabSection ? LibTabs(h('header', 'lib-head', el), tabSection, tab) : null;
   const titleEl = libTabs ? null : h('h1', 'lib-title rows-title', el);
   if (titleEl) titleEl.textContent = title;
+  const x = libTabs && libTabs.side ? libTabs.x : 0; // beside the library's left menu
+  if (x && info) info.style.left = x + 'px';
   let inTabs = false;
   const status = h('div', 'rows-status', el);
   const clip = h('div', 'rows-clip', el);
@@ -96,6 +99,7 @@ export function RowsScreen(title, load, { tabs: tabSection = null, tab = null, h
   // go on up past its details and off the top (ui/stepinfo.js).
   const base = withHero ? HERO_TOP : 0;
   clip.style.top = (withHero ? 0 : TOP) + 'px';
+  if (x) { clip.style.left = (x - 42) + 'px'; clip.style.width = (W - x + 42) + 'px'; } // cut off beside the menu, as Home's
   const body = h('div', 'rows-body', clip);
   let rows = [];
   let rowIndex = 0;
@@ -133,7 +137,7 @@ export function RowsScreen(title, load, { tabs: tabSection = null, tab = null, h
       const kind = g.wide ? 'wide' : 'poster';
       const row = new Row({
         title: g.title, kind, caption: true, items: g.items,
-        onFocus: onFocusItem, onSelect: g.onSelect || openItem, expand: withHero,
+        onFocus: onFocusItem, onSelect: g.onSelect || openItem, expand: withHero, ...(x ? { left: 42, width: W - x + 42 } : {}),
       });
       row.title = g.title;
       row.kind = kind;
@@ -186,21 +190,23 @@ export function RowsScreen(title, load, { tabs: tabSection = null, tab = null, h
     onHide() { if (art) art.stopTrailer(); },
     onKey(action) {
       if (inTabs) {
-        if ((action === 'down' || action === 'back') && rows.length) { inTabs = false; render(); return true; }
+        if (libTabs.leaves(action) && rows.length) { inTabs = false; render(); return true; }
         return libTabs.onKey(action);
       }
       const row = rows[rowIndex];
       if (!row) {
-        if (action === 'up' && libTabs) { inTabs = true; render(); return true; }
+        if (libTabs && (x ? libTabs.opens(action) : action === 'up')) { inTabs = true; render(); return true; }
         return false;
       }
       switch (action) {
         case 'up':
           if (rowIndex > 0) { if (info) { const d = row.top - rows[rowIndex - 1].top; stepDetails(info, d, -(d + DETAILS_H)); } rowIndex--; render(); return true; }
-          if (libTabs) { inTabs = true; render(); return true; }
+          if (libTabs && !x) { inTabs = true; render(); return true; }
           return false; // the Home button
         case 'down': if (rowIndex < rows.length - 1) { if (info) { const d = rows[rowIndex + 1].top - row.top; stepDetails(info, -(d + DETAILS_H), d); } rowIndex++; render(); } return true;
-        case 'left': case 'right': along = true; row.move(action === 'left' ? -1 : 1); along = false; return true;
+        case 'left': case 'right':
+          if (x && row.index === 0 && libTabs.opens(action)) { settle.cancel(); inTabs = true; render(); return true; }
+          along = true; row.move(action === 'left' ? -1 : 1); along = false; return true;
         case 'enter': row.select(); return true;
         case 'play': case 'playpause': if (row.current()) row.onPlay(row.current()); return true;
         case 'menu': if (row.current()) row.onMenu(row.current()); return true;

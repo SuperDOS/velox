@@ -2,8 +2,8 @@
 // OK opens the library filtered to that genre.
 import { h, setText, toggleClass } from '../util/dom.js';
 import { useAmbience } from '../ui/backdrop.js';
-import { Grid } from '../ui/grid.js';
-import { H } from '../util/screen.js';
+import { Grid, placeGrid } from '../ui/grid.js';
+import { W, H } from '../util/screen.js';
 import { serverOf } from '../session.js';
 import { sectionLabel } from '../plex/shared.js';
 import { error } from '../util/log.js';
@@ -23,11 +23,15 @@ export function GenresScreen(section, { onPick, tabs: withTabs = false }) {
   let genres = [];
   let alive = true;
 
+  const x = libTabs && libTabs.side ? libTabs.x : 0;
+  const w = x ? Math.floor((W - 56 - x - 3 * 41) / 4) : 0; // four across beside the left menu
+  const top = x ? 160 : 200;
   const grid = new Grid({
-    cols: 4, kind: 'wide', top: 200, height: H - 200,
+    cols: 4, kind: 'wide', top, height: H - top, ...(x ? { size: { w, h: Math.round(w * 9 / 16) } } : {}),
     getItem: i => genres[i],
     onSelect: g => onPick({ key: 'genre', value: g.key, label: g.title }),
   });
+  if (x) placeGrid(grid, x);
   el.appendChild(grid.el);
 
   async function load() {
@@ -70,14 +74,14 @@ export function GenresScreen(section, { onPick, tabs: withTabs = false }) {
     onShow() { ambience.restore(); },
     onKey(action) {
       if (inTabs) {
-        if (action === 'down' || action === 'back') { setTabs(false); return true; }
+        if (libTabs.leaves(action)) { setTabs(false); return true; }
         return libTabs.onKey(action);
       }
       switch (action) {
-        case 'left': grid.move(-1, 0); return true;
+        case 'left': if (!grid.move(-1, 0) && x && libTabs.opens(action)) setTabs(true); return true;
         case 'right': grid.move(1, 0); return true;
         case 'up':
-          if (grid.index < grid.cols) { if (libTabs) { setTabs(true); return true; } return false; }
+          if (grid.index < grid.cols) { if (libTabs && !x) { setTabs(true); return true; } return false; }
           grid.move(0, -1); return true;
         case 'down': grid.move(0, 1); return true;
         case 'enter': grid.select(); return true;

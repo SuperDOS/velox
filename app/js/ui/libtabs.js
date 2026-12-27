@@ -6,6 +6,11 @@
 import { h, toggleClass } from '../util/dom.js';
 import * as icons from './icons.js';
 import * as router from '../router.js';
+import { SideMenu, sideContent } from './sidemenu.js';
+import { MENU_ICONS } from './menuicons.js';
+import { sectionLabel } from '../plex/shared.js';
+import { isFast } from '../input.js';
+import { pref } from '../util/prefs.js';
 import { libraryTab } from '../nav.js';
 
 export const TABS = { recommended: 'Recommended', library: 'Library', collections: 'Collections', genres: 'Genres' };
@@ -14,6 +19,7 @@ const ORDER = Object.keys(TABS);
 // head: where they go (a .lib-head); current: the tab this page is;
 // onRight: ▶ past Genres (the library's toolbar, on the same row).
 export function LibTabs(head, section, current, { onRight = null } = {}) {
+  if (pref('libraryMenu') === 'side') return SideTabs(head, section, current);
   const icon = h('div', 'lib-title lib-icon', head);
   icon.innerHTML = section.type === 'show' ? icons.tv : icons.film;
   head.classList.add('lib-head-icon');
@@ -33,6 +39,9 @@ export function LibTabs(head, section, current, { onRight = null } = {}) {
 
   return {
     el,
+    side: false,
+    // These keys go back to the page.
+    leaves: action => action === 'down' || action === 'back',
     get active() { return active; },
     // last: coming back from the toolbar, onto Genres.
     setActive(on, last) {
@@ -52,6 +61,54 @@ export function LibTabs(head, section, current, { onRight = null } = {}) {
           return true;
         case 'up': return false;
       }
+      return true;
+    },
+  };
+}
+
+// The same down the left side (Settings → Library → Library menu), with the
+// page's buttons (Shuffle, Sort, Filter…) under the tabs: ◀ from the first
+// column opens it, ▲▼ move, ▶ or Back returns. x: where the page starts.
+function SideTabs(head, section, current) {
+  const page = head.parentNode, x = sideContent('libraryNames');
+  page.classList.add('lib-side');
+  head.style.left = x + 'px';
+  h('h1', 'lib-title', head).textContent = sectionLabel(section);
+  const menu = new SideMenu(page, 'libraryNames');
+  const TAB_ICONS = { recommended: icons.sparkles, library: section.type === 'show' ? icons.tv : icons.film,
+    collections: icons.collection, genres: MENU_ICONS.find(i => i[0] === 'theatre')[2] };
+  const tabs = ORDER.map(id => ({ id, label: TABS[id], icon: TAB_ICONS[id], current: id === current }));
+  let items = tabs;
+  let index = ORDER.indexOf(current);
+  let active = false;
+  const render = () => menu.render(active ? index : -1);
+  const set = () => { index = Math.min(index, items.length - 1); menu.setItems(items); render(); };
+  set();
+
+  return {
+    el: menu.el,
+    side: true,
+    x,
+    get active() { return active; },
+    leaves: action => action === 'right' || action === 'back' || (action === 'enter' && !!items[index].current),
+    // Whether ◀ at the page's edge opens it: a held arrow stops there first.
+    opens: action => action === 'left' && !isFast(),
+    // tools: [{ icon, label, run }]
+    setTools(tools) {
+      items = tabs.concat(tools.map((t, i) => ({ icon: t.icon, label: t.label, run: t.run, sepBefore: i === 0 })));
+      set();
+    },
+    // tool: the button to be on; else the tab this page is.
+    setActive(on, tool = -1) {
+      if (on && !active) index = tool >= 0 ? ORDER.length + tool : ORDER.indexOf(current);
+      active = on;
+      render();
+    },
+    onKey(action) {
+      if (action === 'up' && index === 0) return false; // the Home button
+      if (action === 'up' || action === 'down') { index = Math.max(0, Math.min(items.length - 1, index + (action === 'up' ? -1 : 1))); render(); }
+      else if (action === 'enter' && items[index].run) items[index].run();
+      else if (action === 'enter' && !items[index].current) router.replace(libraryTab(section, items[index].id));
       return true;
     },
   };

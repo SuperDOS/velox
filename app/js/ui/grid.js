@@ -6,8 +6,15 @@ import { h, setTransform, toggleClass } from '../util/dom.js';
 import { createTile, fillTile, KINDS } from './tile.js';
 import { magnify } from './focusfx.js';
 import { holdJump } from '../input.js';
+import { W } from '../util/screen.js';
 
 const PAD = 40;
+
+// Its tiles from x on, beside a left menu (the sides as in app.css .grid).
+export function placeGrid(grid, x) {
+  grid.el.style.left = (x - PAD) + 'px';
+  grid.el.style.width = (W - 16 - x + PAD) + 'px';
+}
 
 export class Grid {
   // size overrides the kind's tile size (libraries fit tiles to their column count).

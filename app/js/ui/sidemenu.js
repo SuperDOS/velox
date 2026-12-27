@@ -1,7 +1,7 @@
 // Home's menu down the left side instead of along the top (Settings → Home →
-// Menu): the same entries in the same order, an icon each. Names beside them
-// when it's opened, always, or never (then only the focused one's, as a tag:
-// two film libraries may share an icon). Home itself moves the focus
+// Menu), and a library's tabs and buttons (ui/libtabs.js): the same
+// entries in the same order, an icon each. Names beside them when it's opened, always, or never (then the focused one's as a
+// tooltip, as two film libraries may share an icon, or none at all). Home itself moves the focus
 // (screens/home.js); this draws it. Its size changes at once and only the
 // names, the dark behind it and the scroll are animated: cheap on any TV.
 import { h, setText, setTransform, toggleClass } from '../util/dom.js';
@@ -16,11 +16,13 @@ export const sideMenu = () => pref('homeMenu') === 'side';
 // What it's called in Settings and the menus.
 export const menuPlace = () => (sideMenu() ? 'left menu' : 'top bar');
 // Where it ends while it isn't in use, and where Home's page starts beside it.
-export const sideEdge = () => X + (pref('menuNames') === 'always' ? WIDE : NARROW);
-export const sideContent = () => sideEdge() + 44;
+// names: the setting for its names (Home's, or 'libraryNames').
+export const sideEdge = (names = 'menuNames') => X + (pref(names) === 'always' ? WIDE : NARROW);
+export const sideContent = names => sideEdge(names) + 44;
 
 export class SideMenu {
-  constructor(parent) {
+  constructor(parent, names = 'menuNames') {
+    this.names = names;
     this.shade = h('div', 'side-shade', parent);
     this.el = h('nav', 'side-menu', parent);
     this.clip = h('div', 'side-clip', this.el);
@@ -54,7 +56,7 @@ export class SideMenu {
 
   // focused: the entry's place, or -1 while the menu isn't in use.
   render(focused) {
-    const how = pref('menuNames'), open = focused >= 0, names = how === 'always' || (how !== 'never' && open);
+    const how = pref(this.names), open = focused >= 0, names = how === 'always' || (how === 'open' && open);
     // As wide as its longest name while it's in use, so none is cut short.
     if (names && open && !this.longest) this.longest = this.items.reduce((w, n) => Math.max(w, n.nameEl.scrollWidth), 0);
     const width = !names ? NARROW : open ? Math.min(WIDEST, Math.max(WIDE, this.longest + 64 + 14 + 26 + 2 * PAD)) : WIDE;
@@ -67,8 +69,8 @@ export class SideMenu {
     // Longer than the screen: the focused one kept mid-way.
     const scroll = at ? Math.round(Math.max(0, Math.min(this.inner - this.room, at.y + ITEM / 2 - this.room / 2))) : 0;
     setTransform(this.track, 'translateY(' + (-scroll) + 'px)');
-    this.items.forEach((n, i) => { toggleClass(n.el, 'focus', i === focused); toggleClass(n.el, 'current', n.id === 'home'); });
-    const tag = open && !names && !!at;
+    this.items.forEach((n, i) => { toggleClass(n.el, 'focus', i === focused); toggleClass(n.el, 'current', !!n.current || n.id === 'home'); });
+    const tag = open && how === 'never' && !!at;
     if (tag) {
       setText(this.tag, at.label);
       setTransform(this.tag, 'translateY(' + (this.top + PAD + at.y - scroll) + 'px)');

@@ -55,6 +55,7 @@ const MATRIX_SPEEDS = { slow: 'Slow', normal: 'Normal', fast: 'Fast' };
 const MATRIX_SIZES = { tiny: 'Tiny', small: 'Small', normal: 'Normal', large: 'Large' };
 const MATRIX_TRAILS = { short: 'Short', normal: 'Normal', long: 'Long' };
 // A setting with more values than this: OK opens a list of them to pick from.
+const MENU_NAMES = { open: 'When opened', always: 'Always', never: 'Icons with tooltip', none: 'Icons only' }; // a left menu's
 const LIST_FROM = 5;
 // Night sky: Auto names the band the time zone gives.
 const nightSkies = () => Object.assign({ auto: 'Auto (' + SKY_BANDS[zoneBand()].name + ')' },
@@ -192,7 +193,7 @@ export function SettingsScreen() {
       tip(toggleRow('Startup animation', 'startupAnimation'), 'The Velox animation when the app opens.'),
       { heading: 'Menu' },
       tip(cycleRow('Place', 'homeMenu', { top: 'Along the top', side: 'Down the left side' }), 'Where Home\'s menu is. On the left, ◀ from the first poster opens it.'),
-      ...(sideMenu() ? [tip(cycleRow('Names in the menu', 'menuNames', { open: 'When opened', always: 'Always', never: 'Icons only' }), 'Names beside the left menu\'s icons. With icons only, the focused one still shows its name.')] : []),
+      ...(sideMenu() ? [tip(cycleRow('Names in the menu', 'menuNames', MENU_NAMES), 'Names beside the left menu\'s icons. With a tooltip, only the one you\'re on shows its name.')] : []),
       tip({ label: 'Menu entries', value: topBarLabel(), run: () => editTopBar() }, 'Order the menu\'s entries and hide the ones you don\'t use.'),
       tip({ label: 'Menu icons', value: givenCount() ? givenCount() + ' chosen' : sideMenu() ? 'The usual ones' : 'Names only', run: pickMenuIcons }, 'An icon of your choice for each library and pinned collection or playlist. In the top bar it goes before the name. Holding OK on one in Home\'s menu does the same.'),
       tip(cycleRow('Pinned', 'shelvesInBar', { fit: 'As many as fit, then a list', list: 'All in one list' }), 'Pinned collections and playlists in Home\'s menu: as many as fit, then a list; or all in one list.'),
@@ -234,6 +235,8 @@ export function SettingsScreen() {
     ] },
     { name: 'Library', icon: icons.books, blurb: 'How libraries open and look, and watched titles.', rows: () => [
       { heading: 'Opening and layout' },
+      tip(cycleRow('Library menu', 'libraryMenu', { top: 'Along the top', side: 'Down the left side' }), 'Where Recommended, Library, Collections and Genres are in Movies and TV Shows. On the left, Shuffle, Sort and Filter go with them, and ◀ from the first poster opens it.'),
+      ...(pref('libraryMenu') === 'side' ? [tip(cycleRow('Names in the library menu', 'libraryNames', MENU_NAMES), 'Names beside the icons in a library\'s left menu. With a tooltip, only the one you\'re on shows its name.')] : []),
       tip(cycleRow('Movies open on', 'libraryTabMovies', TABS), 'The tab a movie library opens on.'),
       tip(cycleRow('TV shows open on', 'libraryTabShows', TABS), 'The tab a TV library opens on.'),
       tip(cycleRow('View', 'libraryView', VIEWS), 'A library\'s titles as a grid of posters or a list.'),

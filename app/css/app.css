@@ -234,6 +234,16 @@ html.painted-edges .hero-summary, html.painted-edges .detail-summary { text-shad
 .home.side .home-rows { -webkit-mask-image: linear-gradient(to right, transparent, #000 26px); }
 html.painted-edges .home.side .home-rows { -webkit-mask-image: none; } /* a mask over moving rows is too much for Tizen 6: cut straight */
 
+/* A library's (ui/libtabs.js SideTabs): its name and count on top, the grid higher up. */
+.lib-side .side-shade, .lib-side .side-menu, .lib-side .side-tag { z-index: 4; }
+.lib-side .lib-head { top: 44px; }
+.lib-side .lib-title { font-size: 44px; }
+.lib-side .lib-tools { display: none; }
+.lib-side .lib-focus { top: 98px; }
+.lib-side .lib-hint { top: 54px; }
+.lib-side.rows-hero .rows-clip { -webkit-mask-image: linear-gradient(to right, transparent, #000 26px); }
+html.painted-edges .lib-side.rows-hero .rows-clip { -webkit-mask-image: none; }
+
 /* ---------- home ---------- */
 
 .hero-info { position: absolute; left: 96px; bottom: calc(var(--H) - 562px); width: 880px; } /* text grows up from a fixed line */
@@ -476,7 +486,7 @@ html.fast .row-track, html.fast .rows-track, html.fast .grid-track, html.fast .r
 .grid-track .ring-pos { position: absolute; top: 0; left: 0; will-change: transform; transition: transform 220ms var(--ease); }
 .grid-track .ring { top: 0; } /* the grid positions its ring's holder itself */
 .tile-list .tile-frame { border-radius: 12px; }
-.tile-body { position: absolute; left: 128px; top: 14px; width: calc(var(--W) - 192px - 128px - 24px); }
+.tile-body { position: absolute; left: 128px; top: 14px; right: 24px; }
 .tile-list .tile-cap { margin-top: 6px; font-size: 28px; }
 .tile-list .tile-sub { margin-top: 6px; font-size: 21px; }
 .tile-text {
