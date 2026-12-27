@@ -13,7 +13,8 @@ import { screensaverRunning } from './trailer.js';
 import { startStarfield } from './starfield.js';
 import { startMatrix } from './matrix.js';
 import { startBeziers } from './beziers.js';
-import { startAurora, startNebula, startPlasma, startFireflies, startLava, startWaves, startPool } from './scenes.js';
+import { startAurora, startNebula, startPlasma, startLava, startWaves, startPool } from './scenes.js';
+import { startFireflies } from './fireflies.js';
 import { startBlackHole } from './blackhole.js';
 import { startPosterWall } from './posterwall.js';
 import { startPosterSpot } from './posterspot.js';
@@ -37,9 +38,11 @@ function startScenes(container) {
   };
   let stopScene = (fixed || pick())(container);
   if (!stopScene) return null;
-  const timer = fixed ? 0 : setInterval(() => {
+  // Fireflies go round their places the same way.
+  const stays = fixed && !(fixed === startFireflies && pref('flyPlace') === 'random');
+  const timer = stays ? 0 : setInterval(() => {
     stopScene();
-    stopScene = pick()(container) || (() => {});
+    stopScene = (fixed || pick())(container) || (() => {});
   }, SCENE_MS);
   return () => { clearInterval(timer); stopScene(); };
 }

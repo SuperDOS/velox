@@ -19,6 +19,7 @@ const DEFAULTS = {
   screensaver: 5,        // minutes without a key press (may be fractional); 0 = off
   screensaverLogo: 'logo', // 'logo', 'dvd', 'backdrops', 'posters', 'wall', 'spot', 'pipes', 'starfield', 'matrix', 'beziers' or 'scenes'
   screensaverScene: 'random', // scenes: 'random', 'aurora', 'nebula', 'plasma' (shown as Silk), 'fireflies', 'lava', 'waves', 'pool' or 'blackhole'
+  flyPlace: 'random',      // where the Fireflies are: 'random', 'meadow', 'pond' or 'clearing' (ui/fireflies.js)
   nightSky: 'auto',        // Fireflies' stars: 'auto' (the time zone's), 'far', 'north', 'tropics' or 'south' (ui/nightsky.js)
   spotLook: 'spotlight',   // Poster spotlight: 'spotlight' or 'pan' (ui/posterspot.js, ui/posterone.js)
   wallLook: 'collage',    // Poster wall: 'collage' or 'street' (ui/posterwall.js)

@@ -36,6 +36,7 @@ import * as seerr from '../plex/seerr.js';
 import { LANGUAGES, languageName } from '../player/tracks.js';
 import { trackSettings, setTrackSetting, languageList, tagName, SUBTITLE_MODES, SDH_MODES, FORCED_MODES } from '../plex/tracklangs.js';
 import { SKY_BANDS, zoneBand } from '../ui/nightsky.js';
+import { FLY_PLACES } from '../ui/fireflies.js';
 import { shuffleLabel } from '../plex/shuffle.js';
 import { pickShuffle } from '../ui/shufflemenu.js';
 import { editIcons, givenCount, resetIcons, shelfIcon, shelfKey, usualIcon } from '../ui/menuicons.js';
@@ -314,7 +315,8 @@ export function SettingsScreen() {
       ...(/^(posters|wall|spot)$/.test(pref('screensaverLogo')) ? [tip(toggleRow('Clock', 'screensaverText'), 'The time under the posters.')] : []),
       ...(pref('screensaverLogo') === 'scenes' ? [{ label: 'Scene', value: SAVER_SCENES[pref('screensaverScene')] || 'Random', run: () => pickFrom('Scene', 'screensaverScene', SAVER_SCENES), adjust: moveSaverScene }] : []),
       ...(pref('screensaverLogo') === 'scenes' && /^(random|fireflies)$/.test(pref('screensaverScene'))
-        ? [tip(cycleRow('Night sky', 'nightSky', nightSkies()), 'The stars over the Fireflies meadow, as they are tonight where you are: by the TV\'s time zone, or a part of the world.')] : []),
+        ? [tip(cycleRow('Fireflies scenery', 'flyPlace', Object.assign({ random: 'Random' }, FLY_PLACES)), 'Where the fireflies are: a meadow, a pond that mirrors the sky, or a clearing in the forest. Random changes every few minutes.'),
+          tip(cycleRow('Night sky', 'nightSky', nightSkies()), 'The stars over the fireflies, as they are tonight where you are: by the TV\'s time zone, or a part of the world.')] : []),
       ...(pref('screensaverLogo') === 'matrix' ? [
         tip(cycleRow('Reveal backdrops', 'matrixPictures', MATRIX_PICTURES), 'The falling code uncovers backdrops from your library: drawn in the code, or the full picture, which the code then wipes away before the next.'),
         tip(cycleRow('Colour', 'matrixColour', MATRIX_COLOURS), 'Green as in the film, another colour, or all of them in turn.'),

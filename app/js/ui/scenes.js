@@ -1,11 +1,10 @@
 // Ambient scenes: northern lights, a nebula, silk, a lava lamp, a wave
-// machine, a pool and fireflies. All but fireflies are one fragment shader over the whole screen, drawn at half
-// resolution (the TV's GPU manages about 16 fps at 1080p, 45+ at 540p) and
-// stretched, which suits their soft shapes. Fireflies are points, like the
-// starfield, so they draw at full resolution.
+// machine and a pool (the fireflies are in fireflies.js). Each is one fragment
+// shader over the whole screen, drawn at half resolution (the TV's GPU manages
+// about 16 fps at 1080p, 45+ at 540p) and stretched, which suits their soft
+// shapes.
 import { glCanvas } from './glsaver.js';
 import { DEV } from '../config.js';
-import { makeSky } from './nightsky.js';
 import { makeFloaters, DUCK_SIZE } from './floaters.js';
 
 const QUAD_VS = 'attribute vec2 aPos; void main() { gl_Position = vec4(aPos, 0.0, 1.0); }';
@@ -620,96 +619,6 @@ export const startLava = quadScene(LAVA, (gl, prog) => {
   };
 });
 
-// Fireflies over a summer meadow at night: a sky with stars and the moon,
-// hazy hills and a tree line, grass in front. The meadow doesn't move, so
-// it's drawn once into a texture (half size, stretched like the other
-// scenes); each frame copies it and adds the fireflies, glowing points that
-// wander on slow loops and pulse, each from its own seed, so the vertex
-// shader does all the moving.
-const FLIES = 60;
-// The land's outline, shared with the stars (nightsky.js) so they set behind
-// it: far hills in the haze, then the tree line, rounded crowns of different
-// heights in two rows. x runs 0..16/9 across, heights are of the screen.
-const TERRAIN = 'float hillsAt(float x) { return 0.30 + 0.07 * noise(vec2(x * 1.6, 3.0)) + 0.03 * noise(vec2(x * 5.0, 7.0)); }'
-  + 'float treesAt(float x) { float c1 = x * 13.0, c2 = x * 9.0 + 0.5;'
-  + '  float d1 = (fract(c1) - 0.5) * 2.0, d2 = (fract(c2) - 0.5) * 2.0;'
-  + '  float crowns = max(sqrt(max(1.0 - d1 * d1, 0.0)) * (0.02 + 0.045 * hash(vec2(floor(c1), 3.0))),'
-  + '    sqrt(max(1.0 - d2 * d2, 0.0)) * (0.03 + 0.05 * hash(vec2(floor(c2), 8.0))));'
-  + '  return 0.19 + 0.03 * noise(vec2(x * 3.0, 1.0)) + crowns + 0.006 * noise(vec2(x * 90.0, 9.0)); }'
-  + 'float skyTop(float x) { return max(hillsAt(x), treesAt(x)); }'
-  + 'const vec2 moonAt = vec2(1.38, 0.78);';
-const MEADOW = NOISE + TERRAIN + 'uniform float uPhase, uFlip;' + 'void main() {'
-  + '  vec2 u = gl_FragCoord.xy / uRes; float x = u.x * 1.7778;'
-  // The sky: deep blue overhead, a faint teal glow low down.
-  + '  vec3 col = mix(vec3(0.03, 0.06, 0.11), vec3(0.006, 0.012, 0.035), smoothstep(0.2, 1.0, u.y));'
-  + '  col += vec3(0.02, 0.05, 0.06) * exp(-abs(u.y - 0.33) * 9.0);'
-  // The stars are nightsky.js's, drawn over this each frame.
-  // The moon in tonight's phase (uPhase: 0 new, 0.5 full), as seen from the
-  // north: waxing lit on the right, waning on the left; upside down from the
-  // south (uFlip -1). The line between day and night is half an ellipse
-  // across the disc; the halo follows how much is lit. Within a day or two
-  // of new it isn't in the night sky at all (it sets with the sun), so it
-  // isn't drawn; a thin crescent's dark side is only a breath of earthshine
-  // over the sky, never a disc of its own.
-  + '  vec2 m = vec2(x, u.y) - moonAt; float r = length(m);'
-  + '  float k = cos(6.2832 * uPhase), lit = 0.5 - 0.5 * k, shown = smoothstep(0.02, 0.05, lit);'
-  + '  col += vec3(0.25, 0.3, 0.38) * exp(-r * 9.0) * 0.6 * lit * shown;'
-  + '  float whole = smoothstep(0.042, 0.038, r), disc = whole * shown;'
-  + '  vec2 d = uFlip * m / 0.04; float w = sqrt(max(1.0 - d.y * d.y, 0.0));'
-  + '  float side = uPhase < 0.5 ? d.x - w * k : -w * k - d.x;'
-  + '  float day = smoothstep(-0.04, 0.04, side);'
-  + '  vec3 face = vec3(0.86, 0.88, 0.8) * (0.85 + 0.15 * noise(m * 70.0));'
-  + '  vec3 night = col + vec3(0.012, 0.015, 0.02) * (1.0 - lit);'
-  + '  col = mix(col, mix(night, face, day), disc);'
-  // A thin crescent glows along its lit edge, so it reads as the moon.
-  + '  vec2 lt = vec2(uPhase < 0.5 ? 1.0 : -1.0, 0.0);'
-  + '  col += vec3(0.55, 0.6, 0.65) * 0.22 * shown * (1.0 - lit) * exp(-max(r - 0.04, 0.0) * 60.0)'
-  + '    * smoothstep(-0.2, 0.9, dot(normalize(d + 1e-4), lt)) * (1.0 - whole * (1.0 - day));'
-  // Far hills in the haze, then the tree line, near black.
-  + '  float hills = hillsAt(x);'
-  + '  col = mix(col, vec3(0.025, 0.045, 0.07), smoothstep(hills + 0.003, hills - 0.003, u.y));'
-  + '  float trees = treesAt(x);'
-  + '  col = mix(col, vec3(0.008, 0.016, 0.022), smoothstep(trees + 0.003, trees - 0.003, u.y));'
-  // A low mist along the foot of the trees.
-  + '  col += vec3(0.03, 0.05, 0.06) * exp(-abs(u.y - 0.17) * 22.0) * (0.6 + 0.4 * noise(vec2(x * 4.0, 2.0)));'
-  // Grass in front: blades of different heights, their tips caught by the moon.
-  + '  float col1 = floor(gl_FragCoord.x / 2.0);'
-  + '  float blade = 0.075 + 0.04 * noise(vec2(x * 9.0, 4.0)) + 0.07 * hash(vec2(col1, 1.0)) * hash(vec2(col1, 2.0));'
-  + '  float g = smoothstep(blade + 0.002, blade - 0.002, u.y);'
-  + '  vec3 grass = vec3(0.004, 0.01, 0.008) + vec3(0.05, 0.10, 0.08) * smoothstep(blade - 0.04, blade, u.y);'
-  + '  col = mix(col, grass, g);'
-  + '  col += (hash(gl_FragCoord.xy) - 0.5) / 255.0;' // no banding in the dark gradient
-  + '  gl_FragColor = vec4(col, 1.0);'
-  + '}';
-const COPY_VS = 'attribute vec2 aPos; varying vec2 vUv; void main() { vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }';
-const COPY_FS = 'precision mediump float; uniform sampler2D uTex; varying vec2 vUv; void main() { gl_FragColor = texture2D(uTex, vUv); }';
-const FLY_VS = 'attribute vec4 aFly; uniform float uTime; varying float vLight; varying float vWarm;'
-  + 'void main() {'
-  + '  float s = aFly.z * 6.2832; float t = uTime * (0.05 + 0.07 * aFly.w);'
-  + '  vec2 p = aFly.xy + vec2(sin(t * 1.3 + s) * 0.22 + sin(t * 3.1 + s * 2.0) * 0.05, cos(t * 1.1 + s * 1.7) * 0.16 + sin(t * 2.7 + s) * 0.05);'
-  + '  gl_Position = vec4(p, 0.0, 1.0);'
-  + '  float blink = sin(uTime * (0.5 + aFly.w * 0.9) + s * 5.0);'
-  + '  vLight = pow(max(blink, 0.0), 4.0) * 0.85;' // a short glow now and then, dark most of the time
-  + '  vWarm = aFly.z;'
-  + '  gl_PointSize = 22.0 + 34.0 * aFly.w;'
-  + '}';
-const FLY_FS = 'precision mediump float; varying float vLight; varying float vWarm;'
-  + 'void main() {'
-  + '  float r = length(gl_PointCoord - 0.5) * 2.0;'
-  + '  float glow = r < 0.1 ? mix(1.0, 0.3, r / 0.1) : 0.3 * max(1.0 - r, 0.0) / 0.9;'
-  + '  vec3 col = mix(vec3(0.75, 1.0, 0.25), vec3(1.0, 0.8, 0.3), vWarm);'
-  + '  gl_FragColor = vec4(col * glow * vLight, 1.0);'
-  + '}';
-
-// The moon's phase on date: 0 new, 0.25 first quarter, 0.5 full, 0.75 last
-// quarter. Days since a known new moon (6 January 2000, 18:14 UTC) over the
-// average lunar month; within about half a day of the real thing.
-export function moonPhase(date) {
-  const days = (date.getTime() - Date.UTC(2000, 0, 6, 18, 14)) / 86400000;
-  const p = (days / 29.530588853) % 1;
-  return p < 0 ? p + 1 : p;
-}
-
 function program(gl, vs, fs) {
   const shader = (type, src) => { const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh); return sh; };
   const p = gl.createProgram();
@@ -717,86 +626,6 @@ function program(gl, vs, fs) {
   gl.attachShader(p, shader(gl.FRAGMENT_SHADER, fs));
   gl.linkProgram(p);
   return p;
-}
-
-export function startFireflies(container) {
-  const g = glCanvas(container, FLY_VS, FLY_FS, { antialias: false });
-  if (!g) return null;
-  const { gl, prog, canvas } = g;
-  const BW = 960, BH = 540;
-
-  // The meadow, once, into a texture.
-  const quad = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, quad);
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-  const tex = gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D, tex);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, BW, BH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  const fb = gl.createFramebuffer();
-  gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
-  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-  const meadow = program(gl, QUAD_VS, MEADOW);
-  gl.useProgram(meadow);
-  const mPos = gl.getAttribLocation(meadow, 'aPos');
-  gl.enableVertexAttribArray(mPos);
-  gl.vertexAttribPointer(mPos, 2, gl.FLOAT, false, 0, 0);
-  const phase = DEV && window.__moonPhase != null ? window.__moonPhase : moonPhase(new Date()); // __moonPhase: dev tools
-  const moonUp = 0.5 - 0.5 * Math.cos(2 * Math.PI * phase) > 0.03;
-  const sky = makeSky(gl, NOISE + TERRAIN + 'const float moonUp = ' + (moonUp ? '1.0' : '0.0') + ';', program);
-  gl.useProgram(meadow);
-  gl.uniform2f(gl.getUniformLocation(meadow, 'uRes'), BW, BH);
-  gl.uniform1f(gl.getUniformLocation(meadow, 'uFlip'), sky.flip ? -1 : 1);
-  gl.uniform1f(gl.getUniformLocation(meadow, 'uTime'), Math.random() * 600);
-  gl.uniform1f(gl.getUniformLocation(meadow, 'uPhase'), phase);
-  gl.viewport(0, 0, BW, BH);
-  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  gl.viewport(0, 0, canvas.width, canvas.height);
-  gl.deleteProgram(meadow);
-  gl.deleteFramebuffer(fb);
-  const copy = program(gl, COPY_VS, COPY_FS);
-  const cPos = gl.getAttribLocation(copy, 'aPos');
-
-  // The fireflies, mostly over the meadow and the trees.
-  const data = new Float32Array(FLIES * 4);
-  for (let i = 0; i < FLIES; i++) {
-    data[i * 4] = Math.random() * 2 - 1;
-    data[i * 4 + 1] = Math.random() * 1.15 - 0.95;
-    data[i * 4 + 2] = Math.random();
-    data[i * 4 + 3] = Math.random();
-  }
-  const flies = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, flies);
-  gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
-  const aFly = gl.getAttribLocation(prog, 'aFly');
-  const uTime = gl.getUniformLocation(prog, 'uTime');
-  gl.blendFunc(gl.ONE, gl.ONE); // glows add up where they cross
-  const from = Math.random() * 600;
-  let running = true;
-  const t0 = performance.now();
-  (function frame(now) {
-    if (!running) return;
-    gl.disable(gl.BLEND);
-    gl.useProgram(copy);
-    gl.bindBuffer(gl.ARRAY_BUFFER, quad);
-    gl.enableVertexAttribArray(cPos);
-    gl.vertexAttribPointer(cPos, 2, gl.FLOAT, false, 0, 0);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    gl.enable(gl.BLEND);
-    sky.draw(from + (now - t0) / 1000);
-    gl.useProgram(prog);
-    gl.bindBuffer(gl.ARRAY_BUFFER, flies);
-    gl.enableVertexAttribArray(aFly);
-    gl.vertexAttribPointer(aFly, 4, gl.FLOAT, false, 0, 0);
-    gl.uniform1f(uTime, from + (now - t0) / 1000);
-    gl.drawArrays(gl.POINTS, 0, FLIES);
-    requestAnimationFrame(frame);
-  })(t0);
-  return () => { running = false; sky.dispose(); gl.deleteTexture(tex); g.dispose(); };
 }
 
 // Northern lights: the rays added up into a texture, their glow, the screen.
