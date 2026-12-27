@@ -21,7 +21,7 @@ import { startPosterSpot } from './posterspot.js';
 import { startPan } from './posterone.js';
 
 // The full-screen styles; each returns a stop function (the WebGL ones null without WebGL).
-const GL_STYLES = { pipes: startPipes, starfield: startStarfield, matrix: el => startMatrix(el, pref('matrixPictures') !== 'off' ? nextBackdrop : null, pref('matrixPictures') === 'full'), beziers: startBeziers, scenes: startScenes };
+const GL_STYLES = { pipes: startPipes, starfield: startStarfield, matrix: el => startMatrix(el, pref('matrixPictures') !== 'off' ? nextBackdrop : null, pref('matrixPictures') === 'full', matrixTitle), beziers: startBeziers, scenes: startScenes };
 
 // Ambient scenes: the one chosen in Settings, or with Random a different one
 // each time, changing every few minutes while the screensaver stays up.
@@ -151,6 +151,7 @@ function stop() {
   stopPosters();
   stopWall();
   stopSpot();
+  clearMatrixTitle();
   if (stopPipes) { stopPipes(); stopPipes = null; }
 }
 
@@ -203,7 +204,36 @@ async function nextBackdrop() {
   if (!server) return null;
   if (!slides.length || slidesFrom !== whereFrom()) await loadSlides();
   if (!slides.length || slidesFrom !== whereFrom()) return null;
-  return server.image(slides[slideIndex++ % slides.length].art, 1920, 1080);
+  uncovered = slides[slideIndex++ % slides.length];
+  return server.image(uncovered.art, 1920, 1080);
+}
+
+// Its title and year, while the full picture stands: up once it's whole (after
+// ms), and gone before the new code, falling from the top, gets down to it.
+let uncovered = null, mx = null, mxTimers = [];
+function matrixTitle(after, stands) {
+  if (!running || !uncovered || !pref('screensaverText')) return;
+  if (!mx) {
+    mx = h('div', 'saver-mx', el);
+    const cap = h('div', 'saver-bd-cap', mx);
+    mx.titleEl = h('div', 'saver-bd-title', cap);
+    mx.sub = h('div', 'saver-bd-sub', cap);
+  }
+  const it = uncovered;
+  clearMatrixTitle();
+  mxTimers = [
+    setTimeout(() => { mx.titleEl.textContent = it.title; mx.sub.textContent = aboutSlide(it); mx.classList.add('on'); }, after + 300),
+    setTimeout(() => mx.classList.remove('on'), after + stands + 1500),
+  ];
+}
+function clearMatrixTitle() {
+  mxTimers.forEach(clearTimeout);
+  if (mx) mx.classList.remove('on');
+}
+
+// "2019", or "2019 · 3 seasons".
+function aboutSlide(it) {
+  return [it.year, it.type === 'show' && it.childCount ? it.childCount + (it.childCount === 1 ? ' season' : ' seasons') : ''].filter(Boolean).join('  ·  ');
 }
 
 function showSlide() {
@@ -218,7 +248,7 @@ function showSlide() {
     bd.layers[bd.front].classList.remove('on');
     bd.front = 1 - bd.front;
     bd.titleEl.textContent = it.title;
-    bd.sub.textContent = [it.year, it.type === 'show' && it.childCount ? it.childCount + (it.childCount === 1 ? ' season' : ' seasons') : ''].filter(Boolean).join('  ·  ');
+    bd.sub.textContent = aboutSlide(it);
   };
   back.src = session.server.image(it.art, 1920, 1080);
 }

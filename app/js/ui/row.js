@@ -160,7 +160,7 @@ export class Row {
     toggleClass(this.el, 'xopen', !!key);
     toggleClass(this.el, 'xshut', !key);
     clearTimeout(this.shutTimer);
-    if (!key) this.shutTimer = setTimeout(() => this.el.classList.remove('xshut'), 400);
+    if (!key) this.shutTimer = setTimeout(() => this.el.classList.remove('xshut'), 560);
     this.render();
   }
 

@@ -1367,6 +1367,9 @@ html.no-glow .whos-user.focus .whos-pic { box-shadow: 0 0 0 6px var(--accent); }
 .pone-pan.wide .pan-text { opacity: 1; transform: translateY(-50%); transition-delay: 1400ms; }
 /* Backdrops with Settings → Screensaver title and clock off: just the pictures. */
 
+/* Matrix rain's full picture: its title while it stands (ui/screensaver.js matrixTitle). */
+.saver-mx { position: absolute; left: 0; bottom: 0; width: var(--W); height: 360px; z-index: 1; opacity: 0; transition: opacity 700ms ease; background: linear-gradient(0deg, rgba(0, 0, 0, 0.75), transparent); }
+.saver-mx.on { opacity: 1; }
 .saver-bd.bare .saver-bd-cap, .saver-bd.bare .saver-bd-clock, .saver-bd.bare::after { display: none; }
 
 /* Media flags on detail pages: 4K, HDR, Atmos, 5.1… */
@@ -1500,12 +1503,13 @@ html.focus-pop .row-person.active .tile.mag0 .tile-frame.pic-in { background: va
 html.focus-pop .season:not(.in-grid) .grid .tile.mag0 .tile-frame.pic-in, html.focus-pop .library.in-tools .grid .tile.mag0 .tile-frame.pic-in { background: var(--raised); }
 
 /* Expand cards (ui/opencard.js): the wide card over its poster, uncovered by transforms. */
-.xcard { position: absolute; left: 0; top: 0; z-index: 2; opacity: 0; visibility: hidden; transition: opacity 200ms ease, visibility 0s 260ms; pointer-events: none; }
+.xcard { position: absolute; left: 0; top: 0; z-index: 2; opacity: 0; visibility: hidden; transition: opacity 180ms ease 320ms, visibility 0s 500ms; pointer-events: none; } /* folds back to the poster first, then fades into it */
 .xcard.in { opacity: 1; visibility: visible; transition: opacity 160ms ease; }
 .xcard-body, .xcard-clip, .xcard-inner { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
-html.focus-magnify .xcard-body { transform: scale(1.05); }
-.xcard-clip, .xcard-inner { border-radius: 20px; overflow: hidden; transition: transform 260ms var(--ease); will-change: transform; }
-.xcard.in .xcard-clip, .xcard.in .xcard-inner { transition: transform 380ms var(--ease); }
+html.focus-magnify .xcard-body { transition: transform 500ms var(--ease); }
+html.focus-magnify .xcard.in .xcard-body { transform: scale(1.05); transition: none; }
+.xcard-clip, .xcard-inner { border-radius: 20px; overflow: hidden; transition: transform 500ms var(--ease); will-change: transform; }
+.xcard.in .xcard-clip, .xcard.in .xcard-inner { transition: transform 750ms var(--ease); }
 .square-tiles .xcard-clip, .square-tiles .xcard-inner { border-radius: 4px; }
 .xcard-art { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
 .xcard.tile-missing .xcard-art { filter: grayscale(1); opacity: 0.4; }
@@ -1518,7 +1522,7 @@ html.focus-magnify .xcard-body { transform: scale(1.05); }
 .xcard-ring { position: absolute; left: -8px; top: -8px; right: -8px; bottom: -8px; border: 6px solid var(--accent); border-radius: 28px; box-shadow: 0 0 36px var(--accent-glow); opacity: 0; }
 .square-tiles .xcard-ring { border-radius: 12px; }
 html.no-glow .xcard-ring { box-shadow: none; }
-.xcard.in .xcard-ring { opacity: 1; transition: opacity 120ms ease 180ms; }
+.xcard.in .xcard-ring { opacity: 1; transition: opacity 200ms ease 400ms; }
 html.focus-magnify .xcard-ring { display: none; }
 html.focus-pop .xcard-ring { display: block; left: -3px; top: -3px; right: -3px; bottom: -3px; border-width: 3px; border-radius: 23px; box-shadow: none; }
 html.focus-pop.square-tiles .xcard-ring, html.focus-pop .square-tiles .xcard-ring { border-radius: 7px; }
@@ -1528,11 +1532,12 @@ html.focus-magnify .row.active .tile.mag0.xon .tile-frame { transform: scale(1.0
 html .row.active .tile.mag0.xon .tile-frame { visibility: hidden; transition: transform 80ms ease-out, visibility 0s 180ms; }
 html.focus-pop .row.active .tile.mag0.xon .tile-frame, html.focus-pop .row.active .tile.mag0.xon .tile-frame.pic-in { box-shadow: none; background: var(--raised); }
 html.no-anim .row.active .tile.mag0.xon .tile-frame { transition: none; }
-.xopen .tile, .xopen .row-track { transition: transform 380ms var(--ease); }
-.xshut .tile { transition: transform 260ms var(--ease); }
-html.fast .xshut .tile, html.fast .xcard-clip, html.fast .xcard-inner { transition-duration: 110ms; }
-html.no-anim .xcard, html.no-anim .xcard-clip, html.no-anim .xcard-inner, html.no-anim .xcard-ring,
-html.no-anim .xopen .tile, html.no-anim .xopen .row-track, html.no-anim .xshut .tile { transition: none !important; }
+.xopen .tile, .xopen .row-track { transition: transform 750ms var(--ease); } /* with the card */
+.xshut .tile, .xshut .row-track { transition: transform 500ms var(--ease); }
+html.fast .xshut .tile, html.fast .xshut .row-track, html.fast .xcard-clip, html.fast .xcard-inner { transition-duration: 110ms; }
+html.fast .xcard:not(.in) { transition: opacity 80ms ease 60ms, visibility 0s 140ms; }
+html.no-anim .xcard, html.no-anim .xcard-body, html.no-anim .xcard-clip, html.no-anim .xcard-inner, html.no-anim .xcard-ring,
+html.no-anim .xopen .tile, html.no-anim .xopen .row-track, html.no-anim .xshut .tile, html.no-anim .xshut .row-track { transition: none !important; }
 
 /* Settings → Appearance → Focus animation off: every style jumps (after the rules above, to win). */
 html.no-anim .tile-list,

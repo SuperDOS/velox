@@ -210,8 +210,9 @@ async function loadPicture(url) {
 }
 
 // nextPicture: gives (a promise of) the next backdrop's address, or null for
-// none; left out, it's rain alone. full: each picture uncovered whole.
-export function startMatrix(container, nextPicture, full = false) {
+// none; left out, it's rain alone. full: each picture uncovered whole, and
+// onPicture told when it will be (ms from now) and for how long.
+export function startMatrix(container, nextPicture, full = false, onPicture = null) {
   const reveal = !!nextPicture;
   const kind = { reveal, full: reveal && full, all: pref('matrixColour') === 'all' };
   const g = glCanvas(container, VS(kind), FS(kind), { antialias: false });
@@ -260,6 +261,7 @@ export function startMatrix(container, nextPicture, full = false) {
         gl.activeTexture(gl.TEXTURE0);
         came = performance.now();
         wait = stay * 1000;
+        if (kind.full && onPicture) onPicture((round + fall) * 1000, LOOK_FULL * 1000);
       }
       if (img) img.close();
     } catch (e) { /* the next one, then */ }

@@ -326,6 +326,7 @@ export function SettingsScreen() {
           tip(cycleRow('Night sky', 'nightSky', nightSkies()), 'The stars over the fireflies, as they are tonight where you are: by the TV\'s time zone, or a part of the world.')] : []),
       ...(pref('screensaverLogo') === 'matrix' ? [
         tip(cycleRow('Reveal backdrops', 'matrixPictures', MATRIX_PICTURES), 'The falling code uncovers backdrops from your library: drawn in the code, or the full picture, which the code then wipes away before the next.'),
+        ...(pref('matrixPictures') === 'full' ? [tip(toggleRow('Title', 'screensaverText'), 'The title and year of each picture, while it stands uncovered.')] : []),
         tip(cycleRow('Colour', 'matrixColour', MATRIX_COLOURS), 'Green as in the film, another colour, or all of them in turn.'),
         tip(cycleRow('Rain', 'matrixRain', MATRIX_RAIN), 'How much code falls at once.'),
         tip(cycleRow('Speed', 'matrixSpeed', MATRIX_SPEEDS), 'How fast it falls.'),
