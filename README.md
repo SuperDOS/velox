@@ -329,9 +329,11 @@ are the app's own code, rendered in headless Chrome.</sub>
 - **Reset:** put every setting back to its default, or one user's top bar and Home rows
   (Settings → Account); sign-in, what you pinned, playlists and collections stay.
 - **Settings** laid out in three levels: categories (Playback, Home, Library, Title pages,
-  Look, Screensaver, Account), then each one's sections with their values in short, then
+  Look, Screensaver, Account, About), then each one's sections with their values in short, then
   the settings. The focused one's icon stands large on the left with a line saying what
   it does; under Subtitles, a preview of your subtitle look on a random backdrop instead.
+  **Search settings** finds one by its name or what it does (typed on the TV or a phone),
+  and opens it where it is.
 - **Switching user** starts afresh: nothing the last user saw (Velox's rows, the
   carousel, cached details) shows for the next, so a kid's account sees only its own.
 

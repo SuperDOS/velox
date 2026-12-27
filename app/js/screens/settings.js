@@ -109,12 +109,15 @@ export function SettingsScreen() {
   const clip = h('div', 'settings-clip', el);
   const list = h('div', 'settings-list', clip);
 
-  let level = 'cats'; // 'cats', 'sections' or 'rows'
+  let level = 'cats'; // 'cats', 'sections', 'rows' or 'results' (of a search)
   let catIndex = 0;
   let secIndex = 0;
   let sections = [];
-  let index = 0;
+  let index = 1; // Playback: the first row is the search
   let items = [];
+  let query = '';
+  let hitIndex = 0;      // the result last opened...
+  let viaSearch = false; // ...and whether Back returns to them
   let seerrCheck = ''; // Library → Requests: who Seerr knows us as, or why not
   let sonarrCheck = '';
 
@@ -123,24 +126,27 @@ export function SettingsScreen() {
   // inside one); single: one section, its settings straight away.
   const tip = (row, help) => Object.assign(row, { help });
   const CATEGORIES = [
-    { name: 'Playback', icon: icons.playRect, blurb: 'Picture, sound, subtitles, skipping and what plays next.', rows: () => [
+    { name: 'Playback', icon: icons.playRect, blurb: 'Picture, sound, subtitles and languages, skipping and what plays next.', rows: () => [
       { heading: 'Video' },
       tip({ label: 'Streaming quality', value: qualityLabel(pref('quality')), run: pickQuality, adjust: moveQuality },
         'Original plays the file as it is. A lower quality makes Plex convert it, for a slow connection.'),
       tip(cycleRow('Display', 'displayMode', DISPLAYS), 'Fit shows the whole picture with bars if needed. Stretch fills the screen.'),
       tip({ label: 'Playback info', value: store.get('playbackInfo', false) ? 'On' : 'Off', run: () => { store.set('playbackInfo', !store.get('playbackInfo', false)); build(); } },
         'A box in the player with the file, the stream and what\'s being converted.'),
-      tip(toggleRow('Stream tags', 'streamTags'), 'Tags under the title in the player\u2019s controls: the picture and sound playing, and when Plex converts one, what it plays as and what it was.'),
       { heading: 'Audio' },
+      ...trackRows('audio'),
       tip(cycleRow('Audio channels', 'audioChannels', AUDIO_CHANNELS), 'The most channels sent to the TV. More than this is mixed down by Plex.'),
       { heading: 'Subtitles' },
       ...trackRows('subtitles'),
       tip({ label: 'Subtitle look', value: lookSummary(), run: () => router.push(SubEditorScreen({ onClose: build })) },
         'Size, font, colours, outline, shadow, box and place, over the whole screen on a picture. The player\u2019s Options has it too.'),
+      tip({ label: 'Second subtitle', value: pref('secondApart') ? 'Other side of the picture' : 'Under the first',
+        run: () => { setPref('secondApart', !pref('secondApart')); build(); } },
+      'Where a second subtitle goes, in another language with the first. Turn one on in the player: Options → Second subtitle.'),
       tip({ label: 'After rewinding', value: pref('rewindSubs') ? 'Show them until it\'s back where it was' : 'Off',
         run: () => { setPref('rewindSubs', !pref('rewindSubs')); build(); } },
       'With subtitles off, rewinding shows them until the video is back where it was, for “what did they say?”.'),
-      { heading: 'Skipping' },
+      { heading: 'Skipping and rewinding' },
       tip(cycleRow('Skip intro', 'introSkip', SKIPS), 'A Skip button over a show\'s intro, or skip it without asking.'),
       tip(cycleRow('Skip credits', 'credits', SKIPS), 'At the final credits: a button to go on, or go on by itself.'),
       // Plex marks intros and credits but never recaps: those come from IntroDB.
@@ -161,23 +167,29 @@ export function SettingsScreen() {
       ]),
       tip({ label: 'Fill in from IntroDB', value: pref('introDb') ? 'On (sends the show\'s IMDb id)' : 'Off', run: () => { setPref('introDb', !pref('introDb')); build(); } },
         'Fill in missing intro, recap and credits marks from IntroDB. This sends the show\'s IMDb id there.'),
-      { heading: 'Up next' },
+      { heading: 'Up next and trailers' },
       tip(autoplayRow(), 'At the end of an episode, the next one starts after this countdown.'),
       tip(stillWatchingRow(), 'Pause autoplay to ask after this long without a key press.'),
       tip(stillWatchingEpisodesRow(), 'Or ask after this many episodes autoplayed in a row.'),
       tip(trailersRow(), 'Trailers before a movie played from the start, with the server\'s pre-roll video, as Plex\'s Cinema Trailers.'),
-      { heading: 'When paused' },
-      tip(cycleRow('Summary with the controls', 'osdSummary', { off: 'Off', paused: 'When paused', always: 'Whenever the controls show' }), 'The story under the title in the player\'s controls.'),
-      tip(cycleRow('Title art with the controls', 'osdArt', { off: 'Off', poster: 'Poster', logo: 'Logo' }), 'In the player\'s controls: the poster beside the title, or the title\'s logo in place of its name (its name when it has none).'),
+      { heading: 'Controls and pausing' },
+      { heading: 'With the controls', sub: true },
+      tip(cycleRow('Summary', 'osdSummary', { off: 'Off', paused: 'When paused', always: 'Whenever the controls show' }), 'The story under the title in the player\'s controls.'),
+      tip(cycleRow('Title art', 'osdArt', { off: 'Off', poster: 'Poster', logo: 'Logo' }), 'In the player\'s controls: the poster beside the title, or the title\'s logo in place of its name (its name when it has none).'),
+      tip(toggleRow('Stream tags', 'streamTags'), 'Tags under the title in the player\u2019s controls: the picture and sound playing, and when Plex converts one, what it plays as and what it was.'),
+      { heading: 'When paused', sub: true },
       tip(toggleRow('Cast when paused', 'castOnPause'), 'Paused, who\'s starring shows under the title. ▲ from the seek bar picks a face, OK opens their page.'),
     ] },
-    { name: 'Home', icon: icons.home, blurb: 'What Velox opens on, the top bar, Home\'s rows and carousel.', rows: () => [
-      { heading: 'Start and top bar' },
+    { name: 'Home', icon: icons.home, blurb: 'What Velox opens on, the top bar, Shuffle, Home\'s rows and carousel.', rows: () => [
+      { heading: 'Starting up' },
       tip({ label: 'Start on', value: startLabel(), run: () => pickStart() }, 'What Velox opens at launch: Home, Explore, a library or something pinned. Back from it goes to Home.'),
+      tip(toggleRow('Startup animation', 'startupAnimation'), 'The Velox animation when the app opens.'),
+      { heading: 'Menu' },
       tip({ label: 'Top bar', value: topBarLabel(), run: () => editTopBar() }, 'Order the top bar\'s entries and hide the ones you don\'t use.'),
       tip(cycleRow('Pinned', 'shelvesInBar', { fit: 'As many as fit, then a list', list: 'All in one list' }), 'Pinned collections and playlists in the top bar: as many as fit, then a list; or all in one list.'),
-      tip({ label: 'Shuffle button plays', value: shuffleLabel(), run: () => pickShuffle() }, 'Unwatched or all movies, or episodes mixed from shows you pick.'),
       tip(toggleRow('Velox logo', 'homeLogo'), 'The Velox wordmark at the start of the top bar.'),
+      { heading: 'Shuffle' },
+      tip({ label: 'Shuffle button plays', value: shuffleLabel(), run: () => pickShuffle() }, 'Unwatched or all movies, or episodes mixed from shows you pick.'),
       { heading: 'Rows' },
       tip({ label: 'Rows on Home', value: rowsLabel(), run: () => router.push(HomeRowsScreen({ onClose: build })) }, 'Home\'s rows with their posters: move them, hide some, or add collections and playlists.'),
       tip({ label: 'Velox rows', value: pref('smartRows') ? 'Top 10 this week, Because you watched, moods, film series' : 'Off',
@@ -233,11 +245,12 @@ export function SettingsScreen() {
       tip(toggleRow('Common Sense Media age', 'showAdvisory'), 'The age Common Sense Media recommends, beside a title\'s scores. ▲ from the buttons and OK opens its review: why that age, what parents should know, and what parents and kids say.'),
       tip(cycleRow('Ratings & Reviews row', 'reviews', { both: 'Plex users and critics', users: 'Plex users', critics: 'Rotten Tomatoes critics', off: 'Off' }),
         'Reviews on a title\'s page: from Plex users, Rotten Tomatoes critics, both, or none.'),
-      { heading: 'Story' },
+      { heading: 'Names and episodes' },
       tip({ label: 'Original title', value: ORIGINAL_TITLES[originalTitleMode()], run: () => moveOriginalTitle(1), adjust: moveOriginalTitle },
         'A title\'s name in its own language under its title, when the server has one that differs: as written, in Latin letters (千と千尋の神隠し → Sen to Chihiro no Kamikakushi, from Wikipedia or worked out here), or both.'),
-      tip(spoilerRow(), 'For episodes you haven\'t watched to the end: hide their story; blur their pictures too; and their titles too (“Episode 3”). Home\'s trailers skip shows you\'re partway through. An episode\'s page can still show its story.'),
       tip(toggleRow('Missing seasons and episodes', 'showMissing'), 'Seasons and episodes that have aired but aren\'t in your library, greyed in their places.'),
+      { heading: 'Story and spoilers' },
+      tip(spoilerRow(), 'For episodes you haven\'t watched to the end: hide their story; blur their pictures too; and their titles too (“Episode 3”). Home\'s trailers skip shows you\'re partway through. An episode\'s page can still show its story.'),
       { heading: 'Recaps' },
       tip(toggleRow('Recaps', 'recapButton'), 'YouTube recaps of a season, to pick from up to three. A show\'s menu (hold OK, or ⋯ on its page): Recap… of any season, even one you don\'t have. A season\'s menu: Recap of the season before.'),
       ...(pref('recapButton') ? [tip(textRow('YouTube API key', 'youtubeKey', 'Google Cloud → YouTube Data API v3 → Credentials', null, true),
@@ -245,10 +258,11 @@ export function SettingsScreen() {
         tip(toggleRow('Subtitles', 'recapSubs'), 'YouTube\'s captions on recaps: written ones when the recap has them (CC in the list), else YouTube\'s automatic ones.'),
         tip({ label: 'Subtitle language', value: pref('recapSubLanguage') ? languageName(pref('recapSubLanguage')) : 'As your subtitles (' + languageName(pref('preferredLanguage')) + ')', run: pickRecapLanguage },
           'English when a recap has no captions in this language.')] : []),
-      { heading: 'People and sound' },
+      { heading: 'Cast and activity' },
       tip({ label: 'Cast photos', value: pref('castShape') === 'rounded' ? 'Rounded squares' : 'Circles',
         run: () => { setPref('castShape', pref('castShape') === 'rounded' ? 'round' : 'rounded'); build(); } }, 'The shape of cast and crew photos.'),
       tip(toggleRow('Activity from you and friends', 'showActivity'), 'Who of you and your Plex friends watched a title or put it on their Watchlist.'),
+      { heading: 'Theme music' },
       tip(toggleRow('Theme music', 'themeMusic'), 'A show\'s theme tune plays quietly on its pages.'),
       ...(pref('themeMusic') ? [tip({ label: 'Theme music volume', value: THEME_VOLUMES[pref('themeVolume')] || '35%', run: () => moveThemeVolume(1), adjust: moveThemeVolume },
         'How loud theme tunes play, as a share of the TV\'s volume. ◀▶ changes it.')] : []),
@@ -281,8 +295,6 @@ export function SettingsScreen() {
       { heading: 'Sounds' },
       tip({ label: 'Navigation sounds', value: SOUND_LEVELS[pref('uiSounds')] || 'Off', run: () => moveSound('uiSounds', SOUND_LEVELS, 1), adjust: dir => moveSound('uiSounds', SOUND_LEVELS, dir) },
         'A soft tick as you move, and a sound for OK and Back. Not while a video plays.'),
-      { heading: 'Starting up' },
-      tip(toggleRow('Startup animation', 'startupAnimation'), 'The Velox animation when the app opens.'),
     ]) },
     { name: 'Screensaver', icon: icons.saverTv, blurb: 'Velox\'s own screensaver.', single: true, rows: () => [
       tip(screensaverRow(), 'How long Velox waits without a key press before its screensaver.'),
@@ -305,7 +317,7 @@ export function SettingsScreen() {
       ] : []),
       tip({ label: 'Preview', value: 'Any key to exit', run: () => showScreensaver() }, 'See it now.'),
     ] },
-    { name: 'Account', icon: icons.person, blurb: 'Server, users, audio and subtitle languages, signing out and resetting.', single: true, rows: () => [
+    { name: 'Account', icon: icons.person, blurb: 'Server, users, servers shared with you, signing out and resetting.', single: true, rows: () => [
       // A Home user who isn't the admin sees these but can't change them.
       tip({ label: 'Server', value: session.server ? session.server.name : '—', run: isAdmin() ? switchServer : () => {} },
         isAdmin() ? 'The Plex server Velox plays from. OK looks again or picks another.' : 'The Plex server Velox plays from.'),
@@ -322,7 +334,6 @@ export function SettingsScreen() {
           run: () => { setPref('allowDelete', !pref('allowDelete')); build(); } },
         '“Delete…” in the item menu of movies and episodes. It deletes their files from the server too.'),
       ] : []),
-      ...trackRows('languages'),
       ...sharedRows(),
       { heading: 'Reset' },
       tip({ label: 'Reset all settings', value: 'Back to the defaults', run: confirmResetSettings }, 'Everything in Settings as it came. You stay signed in.'),
@@ -345,13 +356,12 @@ export function SettingsScreen() {
 
   // Each section's icon, by its heading (a category's own icon otherwise).
   const SECTION_ICONS = {
-    Video: icons.tv, Audio: icons.audio, Subtitles: icons.subtitles, Skipping: icons.forward,
-    'Intro and credits marks': icons.marks, 'Up next': icons.upNext, 'When paused': icons.pauseRect,
-    'Start and top bar': icons.menubar, Rows: icons.rowsIcon, Carousel: icons.stack, 'Pressing OK': icons.hand,
+    Video: icons.tv, Audio: icons.audio, Subtitles: icons.subtitles, 'Skipping and rewinding': icons.forward,
+    'Intro and credits marks': icons.marks, 'Up next and trailers': icons.upNext, 'Controls and pausing': icons.pauseRect,
+    'Starting up': icons.sparkles, Menu: icons.menubar, Shuffle: icons.shuffle, Rows: icons.rowsIcon, Carousel: icons.stack, 'Pressing OK': icons.hand,
     'The TV\'s home bar': icons.homeBar, 'Opening and layout': icons.grid3, Watched: icons.eye,
-    'Ratings and awards': icons.star, Story: icons.book, Recaps: icons.restart, 'Requests (Seerr)': icons.plusCircle, 'People and sound': icons.people,
+    'Ratings and awards': icons.star, 'Story and spoilers': icons.book, 'Names and episodes': icons.list, Recaps: icons.restart, 'Requests (Seerr)': icons.plusCircle, 'Cast and activity': icons.people, 'Theme music': icons.audio,
     Theme: icons.palette, 'Size and text': icons.textSize, Focus: icons.scope, 'Posters and badges': icons.picture,
-    'Starting up': icons.sparkles,
   };
 
   // A category's sections: its rows split at each heading (rows before the
@@ -377,7 +387,61 @@ export function SettingsScreen() {
   const lone = sec => { const rows = sec.rows.filter(r => !r.heading); return rows.length === 1 && rows.length === sec.rows.length ? rows[0] : null; };
   const inPlace = it => it && it.adjust && (level === 'rows' || it.lone);
 
+  // --- Search: every setting by its name, where it is and its help line.
+
+  // Without capitals and accents, and "color" as spelled here.
+  const plain = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/color/g, 'colour');
+
+  async function search() {
+    const text = await showPrompt({ title: 'Search settings', value: query, placeholder: 'Subtitles, clock, trailers…', phone: true });
+    if (text === null || !el.isConnected) return;
+    if (!text.trim()) { if (level === 'results') { level = 'cats'; index = 0; build(); } return; }
+    query = text.trim();
+    level = 'results';
+    viaSearch = false;
+    index = 1;
+    build();
+  }
+
+  // Every word has to be there; names come first.
+  function find(text) {
+    const words = plain(text).split(/\s+/).filter(Boolean);
+    const all = (where) => words.every(w => where.indexOf(w) >= 0);
+    const hits = [];
+    CATEGORIES.forEach((cat, ci) => {
+      const secs = sectionsOf(cat);
+      secs.forEach((sec, si) => {
+        let heading = '';
+        sec.rows.forEach(r => {
+          if (r.heading) { heading = r.heading; return; }
+          const name = plain(r.label), place = name + ' ' + plain([cat.name, sec.name, heading].join(' '));
+          if (!all(place + ' ' + plain(r.help) + ' ' + plain(r.value))) return;
+          const rank = all(name) ? (name.split(' ').some(w => w.indexOf(words[0]) === 0) ? 0 : 1) : all(place) ? 2 : 3;
+          // A category's only section, or a section's only setting, adds nothing to the way there.
+          const way = secs.length === 1 || lone(sec) || sec.name === r.label ? cat.name : cat.name + '  ·  ' + sec.name;
+          hits.push({ rank, at: hits.length, cat: ci, sec: si, icon: sec.icon, label: r.label, way, help: r.help });
+        });
+      });
+    });
+    return hits.sort((a, b) => a.rank - b.rank || a.at - b.at);
+  }
+
+  // Where it is, with it focused; Back returns to the results.
+  function openHit(hit) {
+    hitIndex = index;
+    catIndex = hit.cat;
+    secIndex = hit.sec;
+    sections = sectionsOf(CATEGORIES[catIndex]);
+    const sec = sections[secIndex];
+    const inList = !single() && lone(sec);
+    level = inList ? 'sections' : 'rows';
+    index = inList ? secIndex : Math.max(0, sec.rows.findIndex(r => r.label === hit.label));
+    viaSearch = true;
+    build();
+  }
+
   function enterCategory(i) {
+    viaSearch = false;
     catIndex = i;
     secIndex = 0;
     sections = sectionsOf(CATEGORIES[i]);
@@ -387,6 +451,7 @@ export function SettingsScreen() {
   }
 
   function enterSection(i) {
+    viaSearch = false;
     secIndex = i;
     level = 'rows';
     index = 0;
@@ -397,12 +462,20 @@ export function SettingsScreen() {
     const cat = CATEGORIES[catIndex];
     sections = sectionsOf(cat);
     secIndex = Math.max(0, Math.min(secIndex, sections.length - 1));
-    if (level === 'cats') items = CATEGORIES.map((c, i) => ({ label: c.name, value: '', chevron: true, run: () => enterCategory(i) }));
+    if (level === 'cats') {
+      items = [{ label: 'Search settings', value: '', icon: icons.search, run: search }]
+        .concat(CATEGORIES.map((c, i) => ({ label: c.name, value: '', chevron: true, run: () => enterCategory(i) })));
+    } else if (level === 'results') {
+      const hits = find(query);
+      items = [{ label: 'Search again', value: '“' + query + '”', icon: icons.search, run: search,
+        help: hits.length ? '' : 'Nothing in Settings matches that. Try fewer words, or another one for it.' }]
+        .concat(hits.map(hit => ({ label: hit.label, value: hit.way, icon: hit.icon, help: hit.help, chevron: true, run: () => openHit(hit) })));
+    }
     else if (level === 'sections') items = sections.map((sec, i) => lone(sec) ? Object.assign(lone(sec), { lone: true }) : { label: sec.name, value: summary(sec), chevron: true, run: () => enterSection(i) });
     else items = sections[secIndex] ? sections[secIndex].rows : [];
     const inSection = level === 'rows' && !single();
-    setText(eyebrow, inSection ? cat.name : '');
-    setText(titleEl, level === 'cats' ? 'Settings' : inSection ? sections[secIndex].name : cat.name);
+    setText(eyebrow, inSection ? cat.name : level === 'results' ? 'Settings' : '');
+    setText(titleEl, level === 'cats' ? 'Settings' : level === 'results' ? 'Search' : inSection ? sections[secIndex].name : cat.name);
     list.innerHTML = '';
     index = Math.max(0, Math.min(index, items.length - 1));
     if (items[index] && items[index].heading) index = nextRow(index, 1);
@@ -627,7 +700,7 @@ export function SettingsScreen() {
     if (!t.order.length && !t.hidden.length) return 'The usual order';
     return t.hidden.length ? t.hidden.length + ' hidden' : 'Your order';
   }
-  // Playback → Audio and subtitles: the preferred language, then each movie
+  // Audio and subtitles by library: the preferred language, then each movie
   // and TV library's audio and subtitles in it (player/tracks.js).
   // kind: 'audio' (the preferred language and each library's audio) or
   // 'subtitles' (each library's subtitles).
@@ -639,19 +712,17 @@ export function SettingsScreen() {
         .concat(LANGUAGES.slice().sort((a, b) => a[1].localeCompare(b[1])).map(([code, name]) => ({ label: name, on: code === now, run: () => { setPref('recapSubLanguage', code); build(); } }))),
     });
   }
-  // Your Plex account's audio and subtitle settings (plex.tv): the languages
-  // under Account, when subtitles show under Playback → Subtitles.
+  // Your Plex account's audio and subtitle settings (plex.tv), under
+  // Playback → Audio and → Subtitles.
   let tracks = null; // the account's profile, once read
   let tracksFailed = false;
   let tracksLoading = null;
-  // which: 'languages' (Account: audio and subtitle language) or 'subtitles'
-  // (Playback → Subtitles: when they show, SDH, forced).
+  // which: 'audio' (its language) or 'subtitles' (theirs, when they show, SDH, forced).
   function trackRows(which) {
-    const langs = which === 'languages';
-    const rows = langs ? [{ heading: 'Languages' }] : [];
+    const audio = which === 'audio';
     if (!tracks) {
       if (!tracksFailed && !tracksLoading) tracksLoading = trackSettings().then(p => { tracks = p; if (el.isConnected) build(); }, () => { tracksFailed = true; if (el.isConnected) build(); });
-      return rows.concat([{ label: langs ? 'Languages' : 'When subtitles show', value: tracksFailed ? 'Plex didn\u2019t answer' : 'Looking\u2026', run: () => {} }]);
+      return [{ label: audio ? 'Audio language' : 'Subtitle language', value: tracksFailed ? 'Plex didn\u2019t answer' : 'Looking\u2026', run: () => {} }];
     }
     const ACCOUNT = ' Your Plex account\u2019s setting: all Plex apps use it.';
     const change = (field, value) => {
@@ -669,19 +740,17 @@ export function SettingsScreen() {
       showMenu({ title, oneLine: true, items: languageList(now).map(l => ({ label: l.name, on: l.tag === now, run: () => change(field, l.tag) })) });
     };
     const modeRow = (label, field, map, help) => tip({ label, value: map[tracks[field]] || map[0], run: () => step(field, map)(1), adjust: step(field, map) }, help + ACCOUNT);
-    if (langs) {
-      return rows.concat([
-        tip({ label: 'Audio language', value: tagName(tracks.defaultAudioLanguage), run: () => pickTag('defaultAudioLanguage', 'Audio language') },
-          'Titles start with audio in this language when they have it.' + ACCOUNT),
-        tip({ label: 'Subtitle language', value: tagName(tracks.defaultSubtitleLanguage), run: () => pickTag('defaultSubtitleLanguage', 'Subtitle language') },
-          'The language subtitles are picked in.' + ACCOUNT),
-      ]);
+    if (audio) {
+      return [tip({ label: 'Audio language', value: tagName(tracks.defaultAudioLanguage), run: () => pickTag('defaultAudioLanguage', 'Audio language') },
+        'Titles start with audio in this language when they have it.' + ACCOUNT)];
     }
-    return rows.concat([
-      modeRow('Subtitles', 'autoSelectSubtitle', SUBTITLE_MODES, 'When titles start with subtitles on, in your subtitle language (Account).'),
+    return [
+      tip({ label: 'Subtitle language', value: tagName(tracks.defaultSubtitleLanguage), run: () => pickTag('defaultSubtitleLanguage', 'Subtitle language') },
+        'The language subtitles are picked in.' + ACCOUNT),
+      modeRow('Subtitles', 'autoSelectSubtitle', SUBTITLE_MODES, 'When titles start with subtitles on, in your subtitle language.'),
       modeRow('SDH subtitles', 'defaultSubtitleAccessibility', SDH_MODES, 'Subtitles for the deaf and hard of hearing, with sounds like [door slams].'),
       modeRow('Forced subtitles', 'defaultSubtitleForced', FORCED_MODES, 'Short subtitles only for signs and lines in another language.'),
-    ]);
+    ];
   }
 
   let barSections = null;
@@ -1020,7 +1089,11 @@ export function SettingsScreen() {
     const it = items[index];
     let icon = '';
     let text = '';
-    if (level === 'cats') { const c = CATEGORIES[index]; icon = c && c.icon; text = c && c.blurb || ''; }
+    if (level === 'cats') {
+      const c = CATEGORIES[index - 1];
+      icon = c ? c.icon : icons.search;
+      text = c ? c.blurb || '' : 'Find a setting by its name or what it does.';
+    } else if (level === 'results') { icon = it && it.icon; text = it && it.help || ''; }
     else if (level === 'sections') { const sec = sections[index]; icon = sec && sec.icon; text = it && it.lone && it.help || ''; }
     else { const sec = sections[secIndex]; icon = sec && sec.icon; text = it && it.help || ''; }
     const showPreview = level === 'rows' && sections[secIndex] && sections[secIndex].name === 'Subtitles';
@@ -1067,7 +1140,7 @@ export function SettingsScreen() {
 
   // Plex Home users (listed with the token the account signed in with).
   let home = [];
-  loadHomeUsers().then(users => { home = users; if (CATEGORIES[catIndex].name === 'Account' && level === 'rows') build(); }, () => {});
+  loadHomeUsers().then(users => { home = users; if (level === 'results' || (CATEGORIES[catIndex].name === 'Account' && level === 'rows')) build(); }, () => {});
 
   function pickUser() {
     const me = session.user && session.user.uuid;
@@ -1172,8 +1245,10 @@ export function SettingsScreen() {
           if (inPlace(it)) it.adjust(action === 'left' ? -1 : 1);
           return true;
         case 'back':
+          if (viaSearch) { viaSearch = false; level = 'results'; index = hitIndex; build(); return true; }
+          if (level === 'results') { level = 'cats'; index = 0; build(); return true; }
           if (level === 'rows' && !single()) { level = 'sections'; index = secIndex; build(); return true; }
-          if (level !== 'cats') { level = 'cats'; index = catIndex; build(); return true; }
+          if (level !== 'cats') { level = 'cats'; index = catIndex + 1; build(); return true; }
           return false;
       }
       return true;

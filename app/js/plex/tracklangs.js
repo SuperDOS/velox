@@ -1,5 +1,5 @@
-// Your Plex account's audio and subtitle settings (Settings → Account →
-// Audio and subtitles): kept on plex.tv, each Home user their own, and the
+// Your Plex account's audio and subtitle settings (Settings → Playback →
+// Audio and Subtitles): kept on plex.tv, each Home user their own, and the
 // server picks a title's tracks by them in every Plex app. Velox only adds
 // what you pick while watching carrying on to the next episodes
 // (player/tracks.js).

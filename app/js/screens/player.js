@@ -1328,7 +1328,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       renderTitles();
       mode = decideMode();
       if (offset == null) offset = item.viewOffset || 0;
-      // Settings → Skipping → Rewind when resuming; from the start stays 0.
+      // Settings → Skipping and rewinding → Rewind when resuming; from the start stays 0.
       position = Math.max(0, offset - Number(pref('resumeRewind')) * 1000);
       renderProgress(position);
       showOsd();
@@ -1368,7 +1368,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
 
   // --- Controls ---------------------------------------------------------
 
-  // Settings → Skipping → Rewind after a pause: how far to go back now. Not
+  // Settings → Skipping and rewinding → Rewind after a pause: how far to go back now. Not
   // after a short pause, nor when it was moved meanwhile.
   let pausedAt = { when: 0, position: 0 };
   function pauseRewind() {
