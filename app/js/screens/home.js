@@ -20,7 +20,8 @@ import { pref, prefsVersion } from '../util/prefs.js';
 import { shuffleFrom } from '../plex/shuffle.js';
 import { MENU_ICONS, givenIcon, shelfIcon, shelfKey, usualIcon, pickIcon } from '../ui/menuicons.js';
 import * as icons from '../ui/icons.js';
-import { openItem, playItem, selectEpisode, openLibrary, openSearch, openSettings, openWatchlist, openExplore, openInsights, openHub, homeShuffle, itemMenu, removedFromContinueWatching, openShelf, openPlaylists, openAllCollections, openMergedLibrary } from '../nav.js';
+import { openItem, playItem, selectEpisode, openLibrary, openSearch, openSettings, openWatchlist, openExplore, openInsights, openHub, openAwards, homeShuffle, itemMenu, removedFromContinueWatching, openShelf, openPlaylists, openAllCollections, openMergedLibrary } from '../nav.js';
+import { awardRow } from '../plex/awardrows.js';
 import { shelves, barShelves, arrangeHubs, homeRows, nameThemed, withShelfRows, shelvesVersion, slimHub } from '../util/shelves.js';
 import { smartRows, EARLY, refreshSmartTitles } from '../plex/smartrows.js';
 import { airingRows } from '../plex/airing.js';
@@ -439,7 +440,7 @@ export function HomeScreen() {
         const menu = item => itemMenu(item, { continueWatching: resumable && hb.hubIdentifier !== IN_PROGRESS, onChange: reloadFor(item) });
         // Plex says there's more than the row holds: a View all tile at the end.
         const more = hb.more && hb.key
-          ? { onSelect: () => openHub({ title: hb.title, key: hb.key, $srv: hb.$srv }, { select, menu, play: item => playItem(item) }) }
+          ? { onSelect: () => (hb.key.indexOf('award:') === 0 ? openAwards(hb.key, homeSections) : openHub({ title: hb.title, key: hb.key, $srv: hb.$srv }, { select, menu, play: item => playItem(item) })) }
           : null;
         const row = new Row({
           // Posters by default, Continue Watching included (an episode shows its
@@ -589,9 +590,21 @@ export function HomeScreen() {
     }));
   }
 
+  // A row of award winners; nothing until it's worked out (Home loads again then).
+  async function awardHub(server, sh) {
+    try {
+      const got = await awardRow(server, await server.sections(), sh.ratingKey, { onReady: () => { if (!dead && server === session.server) load(); } });
+      return got && { hubIdentifier: 'shelf:' + sh.ratingKey, title: sh.title, type: 'mixed', key: sh.ratingKey, more: got.total > got.items.length, size: got.items.length, Metadata: got.items };
+    } catch (e) {
+      error('award row failed', sh.title, e);
+      return null;
+    }
+  }
+
   // The Home-row shelves' items, as hubs.
   function loadShelfHubs(server) {
     return Promise.all(shelves().filter(sh => sh.onHome && homeRows().hidden.indexOf('shelf:' + sh.ratingKey) < 0).map(async sh => {
+      if (sh.kind === 'award') return awardHub(server, sh);
       const key = sh.kind === 'playlist' ? '/playlists/' + sh.ratingKey + '/items' : '/library/collections/' + sh.ratingKey + '/children';
       try {
         const { items, total } = await server.page(key, 0, 24, { full: true }); // the hero shows their summaries

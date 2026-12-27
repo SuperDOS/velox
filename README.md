@@ -115,6 +115,8 @@ are the app's own code, rendered in headless Chrome.</sub>
   second episode you've started of the same show has its place here.
 - **Your own rows:** each user can hide Home rows, put them in their own order, and
   turn their playlists and the collections into rows.
+- **Award rows:** Oscar, BAFTA and Golden Globe winners or nominees from your libraries as
+  Home rows, a different few each day (Settings → Home → Rows on Home → Add).
 - **Home's menu** along the top, or down the left side with an icon each: names when it's
   opened, always, or never.
 - **Your own top bar:** each user can reorder the libraries, pinned items and icons (and the

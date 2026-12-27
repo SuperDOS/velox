@@ -18,7 +18,8 @@ import { ArtworkScreen } from './screens/artwork.js';
 import { isAdmin } from './homeUsers.js';
 import { session, onUserChange, serverOf, isShared } from './session.js';
 import { onlyAwarded } from './plex/awards.js';
-import { awardMenu, awardButton } from './ui/awardfilter.js';
+import { readAwardRow } from './plex/awardrows.js';
+import { awardMenu, awardButton, awardLabel } from './ui/awardfilter.js';
 import { error } from './util/log.js';
 import { clock, episodeLabel, duration } from './util/format.js';
 import { episodeTitle } from './ui/tile.js';
@@ -180,6 +181,16 @@ export function openMergedLibrary(title, sections) {
 }
 
 // A row's View all: the whole hub as a grid.
+// An award row in full: its library, filtered (with more than one library of
+// its kind, which one is asked).
+export function openAwards(id, sections) {
+  const { award, how, type } = readAwardRow(id);
+  const open = s => router.push(LibraryScreen(s, { filter: { key: 'award.' + award, value: how, label: awardLabel(award, how) } }));
+  const mine = sections.filter(s => s.type === type);
+  if (mine.length === 1) open(mine[0]);
+  else if (mine.length) showMenu({ title: awardLabel(award, how), items: mine.map(s => ({ icon: type === 'show' ? icons.tv : icons.film, label: sectionLabel(s), run: () => open(s) })) });
+}
+
 export function openHub(hub, actions) {
   router.push(HubScreen(hub, actions));
 }

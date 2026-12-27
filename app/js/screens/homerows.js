@@ -1,8 +1,8 @@
 // Settings → Home → Rows on Home: every row Home has, with its posters. OK
 // picks one up, ▲▼ carry it, OK puts it down (Back: where it was); the eye
 // beside it shows or hides it; holding OK lists what can be done with it.
-// Under them the hidden rows that aren't up just now, then Add (collections
-// and playlists) and Back to the usual order. Saved per user (util/shelves.js).
+// Under them the hidden rows that aren't up just now, then Add (award winners,
+// collections and playlists) and Back to the usual order. Saved per user (util/shelves.js).
 import { h, setText, setTransform, toggleClass } from '../util/dom.js';
 import { session, serverOf } from '../session.js';
 import { W, H } from '../util/screen.js';
@@ -12,6 +12,7 @@ import { showMenu } from '../ui/menu.js';
 import { useAmbience } from '../ui/backdrop.js';
 import { error } from '../util/log.js';
 import { shelves, shelfFor, setShelfOnHome, homeRows, setHomeRows, arrangeHubs, withShelfRows, nameThemed, isThemed, isHidden, hideKey, ALL_THEMED } from '../util/shelves.js';
+import { AWARD_ROWS, awardRow, forgetAwardRow } from '../plex/awardrows.js';
 import { smartRows, EARLY, SMART } from '../plex/smartrows.js';
 import { airingRows, AIRING } from '../plex/airing.js';
 import { inProgressHub, IN_PROGRESS } from '../plex/inprogress.js';
@@ -72,6 +73,15 @@ export function HomeRowsScreen({ onClose } = {}) {
   // --- Loading ----------------------------------------------------------
 
   async function shelfHub(sh) {
+    if (sh.kind === 'award') {
+      const hub = { hubIdentifier: 'shelf:' + sh.ratingKey, title: sh.title, key: sh.ratingKey, Metadata: [] };
+      try {
+        const got = await awardRow(server, await server.sections(), sh.ratingKey, { now: true });
+        return Object.assign(hub, { Metadata: got.items, more: got.total > got.items.length });
+      } catch (e) {
+        return Object.assign(hub, { failed: true });
+      }
+    }
     const key = sh.kind === 'playlist' ? '/playlists/' + sh.ratingKey + '/items' : '/library/collections/' + sh.ratingKey + '/children';
     const hub = { hubIdentifier: 'shelf:' + sh.ratingKey, title: sh.title, key, Metadata: [] };
     try {
@@ -135,7 +145,7 @@ export function HomeRowsScreen({ onClose } = {}) {
     const n = hub.missing ? 'Not found on this server' : hub.failed ? 'Couldn\'t load it' : items.length === 1 ? '1 title' : items.length + (hub.more ? '+' : '') + ' titles';
     const r = {
       id: hub.hubIdentifier, hub, title: hub.title, shelf,
-      note: (shelf ? (shelf.kind === 'playlist' ? 'Playlist  ·  ' : 'Collection  ·  ') : '') + n,
+      note: (shelf ? (shelf.kind === 'playlist' ? 'Playlist  ·  ' : shelf.kind === 'award' ? 'Awards  ·  ' : 'Collection  ·  ') : '') + n,
       posters: items.map(m => ({ path: posterOf(m), server: serverOf(m) })).filter(p => p.path && p.server).slice(0, MOST),
       shown: !isHidden(hub, homeRows().hidden),
     };
@@ -165,7 +175,7 @@ export function HomeRowsScreen({ onClose } = {}) {
       g.eye = h('i', '', g.el);
       return g;
     });
-    actions = [[PLUS, 'Add a collection or playlist', openAdd], [icons.restart, 'Back to the usual order, all shown', reset]].map(([icon, label, run]) => {
+    actions = [[PLUS, 'Add award winners, a collection or a playlist', openAdd], [icons.restart, 'Back to the usual order, all shown', reset]].map(([icon, label, run]) => {
       const a = { run, el: h('div', 'hr-small hr-action', track) };
       a.el.innerHTML = icon;
       h('span', '', a.el).textContent = label;
@@ -324,11 +334,15 @@ export function HomeRowsScreen({ onClose } = {}) {
 
   function openAdd() {
     const say = text => showMenu({ title: 'Add a row', subtitle: text, items: [{ icon: icons.check, label: 'OK', run: () => {} }] });
-    if (!extras) { say('Still looking for your collections and playlists. Try again in a moment.'); return; }
-    const off = extras.filter(x => !rows.some(r => r.id === 'shelf:' + x.item.ratingKey));
-    if (!off.length) { say(extras.length ? 'They\'re all on Home already.' : 'No collections or playlists on this server.'); return; }
+    const isOff = item => !rows.some(r => r.id === 'shelf:' + item.ratingKey);
+    const awards = AWARD_ROWS.filter(isOff);
+    const off = (extras || []).filter(x => isOff(x.item));
+    if (!off.length && !awards.length) { say('They\'re all on Home already.'); return; }
+    const first = awards.length ? [{ icon: icons.star, label: 'Award winners and nominees…', run: () => showMenu({
+      title: 'Awards', subtitle: 'From your libraries, a different few each day.', oneLine: true, items: awards.map(a => ({ label: a.title, run: () => add(a) })),
+    }) }] : [];
     showMenu({ title: 'Add a row', subtitle: 'It goes after Continue Watching; pick it up to move it.', oneLine: true,
-      items: off.map(x => ({ icon: x.icon, label: x.item.title, end: x.note === 'Playlist' ? 'Playlist' : 'Collection', run: () => add(x.item) })) });
+      items: first.concat(off.map(x => ({ icon: x.icon, label: x.item.title, end: x.note === 'Playlist' ? 'Playlist' : 'Collection', run: () => add(x.item) }))) });
   }
 
   async function add(item) {
@@ -349,6 +363,7 @@ export function HomeRowsScreen({ onClose } = {}) {
   function remove(r) {
     unhide([r.id]); // added again later, it shows
     setShelfOnHome(r.shelf, false);
+    if (r.shelf.kind === 'award') forgetAwardRow(server, r.shelf.ratingKey);
     base = base.filter(hb => hb.hubIdentifier !== r.id);
     rows = rows.filter(x => x !== r);
     track.removeChild(r.el);
@@ -365,7 +380,7 @@ export function HomeRowsScreen({ onClose } = {}) {
       { icon: r.shown ? icons.eyeOff : icons.eye, label: r.shown ? 'Hide' : 'Show', run: () => toggleRow(r) },
     ];
     if (r.shelf) items.push(null, { icon: icons.close, label: 'Take off Home', run: () => remove(r) });
-    showMenu({ title: r.title, subtitle: r.shelf && !r.hub.missing ? 'Taken off Home, it stays on your server.' : null, items });
+    showMenu({ title: r.title, subtitle: r.shelf && r.shelf.kind !== 'award' && !r.hub.missing ? 'Taken off Home, it stays on your server.' : null, items });
   }
 
   function putDown(back) {

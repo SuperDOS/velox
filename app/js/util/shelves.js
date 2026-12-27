@@ -13,7 +13,7 @@ export const shelvesVersion = () => version;
 const who = () => (session.user && session.user.uuid) || '';
 const key = name => name + ':' + who();
 
-// [{ ratingKey, kind: 'collection' | 'playlist', title, thumb, sectionKey, sectionType, inBar, onHome }]
+// [{ ratingKey, kind: 'collection' | 'playlist' | 'award' (plex/awardrows.js; only a Home row), title, thumb, sectionKey, sectionType, inBar, onHome }]
 // inBar: pinned in Home's top bar (older entries without it were); onHome:
 // shown as a Home row. An entry with neither is dropped.
 export function shelves() {
@@ -25,6 +25,7 @@ export const barShelves = () => shelves().filter(s => s.inBar !== false);
 
 function entryFor(item) {
   const playlist = item.type === 'playlist' || item.kind === 'playlist';
+  if (item.type === 'award') return { ratingKey: item.ratingKey, kind: 'award', title: item.title, inBar: false, onHome: false };
   return {
     ratingKey: String(item.ratingKey),
     kind: playlist ? 'playlist' : 'collection',
