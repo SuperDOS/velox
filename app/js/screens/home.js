@@ -18,7 +18,7 @@ import * as store from '../util/store.js';
 import { pref, shuffleShows, prefsVersion } from '../util/prefs.js';
 import * as icons from '../ui/icons.js';
 import { openItem, playItem, selectEpisode, openLibrary, openSearch, openSettings, openWatchlist, openExplore, openInsights, openHub, homeShuffle, itemMenu, removedFromContinueWatching, openShelf, openPlaylists, openAllCollections, openMergedLibrary } from '../nav.js';
-import { shelves, barShelves, arrangeHubs, nameThemed, withShelfRows, shelvesVersion, slimHub } from '../util/shelves.js';
+import { shelves, barShelves, arrangeHubs, homeRows, nameThemed, withShelfRows, shelvesVersion, slimHub } from '../util/shelves.js';
 import { smartRows, EARLY, refreshSmartTitles } from '../plex/smartrows.js';
 import { airingRows } from '../plex/airing.js';
 import { inProgressHub, IN_PROGRESS } from '../plex/inprogress.js';
@@ -517,7 +517,7 @@ export function HomeScreen() {
 
   // The Home-row shelves' items, as hubs.
   function loadShelfHubs(server) {
-    return Promise.all(shelves().filter(sh => sh.onHome).map(async sh => {
+    return Promise.all(shelves().filter(sh => sh.onHome && homeRows().hidden.indexOf('shelf:' + sh.ratingKey) < 0).map(async sh => {
       const key = sh.kind === 'playlist' ? '/playlists/' + sh.ratingKey + '/items' : '/library/collections/' + sh.ratingKey + '/children';
       try {
         const { items, total } = await server.page(key, 0, 24, { full: true }); // the hero shows their summaries

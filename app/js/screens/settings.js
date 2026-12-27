@@ -12,6 +12,7 @@ import { loadHomeUsers, switchToUser, isAdmin } from '../homeUsers.js';
 import { setHud, hudEnabled } from '../ui/hud.js';
 import * as router from '../router.js';
 import { ServerPicker } from './login.js';
+import { HomeRowsScreen } from './homerows.js';
 import { error } from '../util/log.js';
 import { clockMode } from '../util/format.js';
 import { QUALITIES, qualityLabel } from '../util/quality.js';
@@ -26,13 +27,10 @@ import { UI_SIZES } from '../util/screen.js';
 import { showScreensaver } from '../ui/screensaver.js';
 import { FOCUS_STYLES } from '../ui/focusfx.js';
 import { CAROUSEL_SOURCES, MIN_SCORES, RELEASED, hiddenCount, clearHidden } from '../ui/carousel.js';
-import { shelves, barShelves, homeRows, setHomeRows, arrangeHubs, nameThemed, isThemed, isHidden, hideKey, ALL_THEMED, withShelfRows, setShelfOnHome, moveShelf, unpinShelf } from '../util/shelves.js';
+import { shelves, barShelves, homeRows, setHomeRows, setShelfOnHome, moveShelf, unpinShelf } from '../util/shelves.js';
 import * as icons from '../ui/icons.js';
 import { SUB_SIZES, SUB_COLOURS, SUB_POSITIONS, SUB_BACKS, SUB_BACK_CLASS, SUB_FONTS, SUB_WEIGHTS, SUB_CUSTOM, subColour, stepSubColour, loadSubStyle, saveSubStyle } from '../player/substyle.js';
 import { topBar, setTopBar, arrangeNav, NAV_ICONS, UNHIDEABLE } from '../util/topbar.js';
-import { smartRowList, EARLY } from '../plex/smartrows.js';
-import { airingRowList } from '../plex/airing.js';
-import { inProgressRowList } from '../plex/inprogress.js';
 import * as seerr from '../plex/seerr.js';
 import { LANGUAGES, languageName } from '../player/tracks.js';
 import { trackSettings, setTrackSetting, languageList, tagName, SUBTITLE_MODES, SDH_MODES, FORCED_MODES } from '../plex/tracklangs.js';
@@ -184,7 +182,7 @@ export function SettingsScreen() {
       tip({ label: 'Shuffle button plays', value: shuffleLabel(), run: () => pickShuffle() }, 'Unwatched or all movies, or episodes mixed from shows you pick.'),
       tip(toggleRow('Velox logo', 'homeLogo'), 'The Velox wordmark at the start of the top bar.'),
       { heading: 'Rows' },
-      tip({ label: 'Rows on Home', value: rowsLabel(), run: () => editRows() }, 'Order Home\'s rows, hide some, or add collections and playlists as rows.'),
+      tip({ label: 'Rows on Home', value: rowsLabel(), run: () => router.push(HomeRowsScreen({ onClose: build })) }, 'Home\'s rows with their posters: move them, hide some, or add collections and playlists.'),
       tip({ label: 'Velox rows', value: pref('smartRows') ? 'Top 10 this week, Because you watched, moods, film series' : 'Off',
         run: () => { setPref('smartRows', !pref('smartRows')); build(); } }, 'Velox\'s own rows: Top 10 this week, Because you watched, moods and film series.'),
       tip(toggleRow('In progress row', 'inProgressRow'), 'Every film and episode you\'re partway through, latest first: Continue Watching shows one episode per show.'),
@@ -634,11 +632,6 @@ export function SettingsScreen() {
     build();
   }
 
-  // Home's rows for this user: OK shows or hides one, ◀ ▶ move it. Plex's
-  // hubs, then the user's playlists and the collections, which OK turns
-  // into Home rows (or back).
-  let hubList = null;
-  let extraList = null;
   // Home → Rows in the home bar: ticks over Home's rows (as Home last showed them).
   function previewRowsLabel() {
     const on = previewChoices().filter(c => c.on).map(c => c.title);
@@ -667,109 +660,6 @@ export function SettingsScreen() {
     if (!r.order.length && !r.hidden.length) return 'As Plex orders them';
     return r.hidden.length ? r.hidden.length + ' hidden' : 'Your order';
   }
-  async function editRows(focus = 0) {
-    if (!hubList) {
-      try {
-        hubList = (await session.server.hubs()).map(hb => ({ hubIdentifier: hb.hubIdentifier, title: hb.title }));
-      } catch (e) {
-        error('hubs for row settings failed', e);
-        hubList = [];
-      }
-    }
-    if (!extraList) {
-      const server = session.server;
-      const sections = await server.sections().catch(() => []);
-      const [lists, cols] = await Promise.all([
-        server.playlists().catch(() => []),
-        Promise.all(sections.map(s => server.collections(s.key, 0, 100).then(r => r.items.map(c => Object.assign({ librarySectionID: s.key }, c)), () => []))),
-      ]);
-      extraList = lists.map(p => ({ item: p, note: 'playlist' }))
-        .concat([].concat.apply([], cols).map(c => ({ item: c, note: 'collection' })));
-    }
-    nameThemed(hubList);
-    const label = x => x.title + '  (' + x.note + ')';
-    const rowOf = sh => ({ hubIdentifier: 'shelf:' + sh.ratingKey, title: sh.title, note: sh.kind, shelf: sh });
-    const onRows = shelves().filter(sh => sh.onHome).map(rowOf);
-    const offRows = extraList.filter(x => !onRows.some(r => r.shelf.ratingKey === String(x.item.ratingKey)))
-      .map(x => ({ hubIdentifier: 'shelf:' + x.item.ratingKey, title: x.item.title, note: x.note, item: x.item, off: true }));
-    const smart = pref('smartRows') ? smartRowList(session.server) : [];
-    const airing = pref('airingRows') ? airingRowList(session.server) : [];
-    const early = inProgressRowList().concat(airing, smart.filter(x => EARLY.indexOf(x.hubIdentifier) >= 0));
-    const late = smart.filter(x => EARLY.indexOf(x.hubIdentifier) < 0);
-    const list = arrangeHubs(withShelfRows(hubList, onRows.concat(early)).concat(late), { keepHidden: true }).concat(offRows);
-    if (typeof focus === 'string') focus = Math.max(0, list.findIndex(x => x.hubIdentifier === focus));
-    const ids = list.map(x => x.hubIdentifier);
-    let menu = null;
-    const hide = (r, x) => {
-      r.hidden = r.hidden.concat([hideKey(x)]);
-      r.names = Object.assign({}, r.names, { [hideKey(x)]: x.title }); // for when the row isn't up
-    };
-    const move = (i, dir) => {
-      const j = i + dir;
-      if (j < 0 || j >= ids.length) return;
-      const t = ids[i]; ids[i] = ids[j]; ids[j] = t;
-      setHomeRows(Object.assign(homeRows(), { order: ids }));
-      menu.close();
-      editRows(j);
-    };
-    // The ◀ ▶ marks take the tick's place, so an eye shows what's hidden.
-    const items = list.map((x, i) => {
-      const isShelf = !!(x.shelf || x.item);
-      const shown = isShelf ? !x.off : !isHidden(x, homeRows().hidden);
-      return {
-        icon: shown ? icons.eye : icons.eyeOff,
-        label: isShelf ? label(x) : x.title, // the eye says shown or hidden
-        stay: true,
-        run() {
-          // A playlist or collection: on or off as a Home row.
-          if (isShelf) {
-            setShelfOnHome(x.shelf || x.item, !shown);
-            menu.close();
-            editRows(x.hubIdentifier); // it moves (among the rows, or to the end): focus follows
-            return;
-          }
-          const r = homeRows();
-          if (shown) hide(r, x);
-          else {
-            // One themed row back while all are hidden: the others up now stay hidden.
-            if (isThemed(x) && r.hidden.indexOf(ALL_THEMED) >= 0) {
-              r.hidden = r.hidden.filter(id => id !== ALL_THEMED);
-              list.filter(y => isThemed(y) && y !== x && !isHidden(y, r.hidden)).forEach(y => hide(r, y));
-            }
-            r.hidden = r.hidden.filter(id => id !== hideKey(x));
-          }
-          if (!r.order.length) r.order = ids.slice();
-          setHomeRows(r);
-          menu.close();
-          editRows(i);
-        },
-        adjust: dir => move(i, dir),
-      };
-    });
-    // Hidden rows that aren't up now, so they can be brought back, and all of
-    // Plex's themed rows in one.
-    const now = homeRows();
-    const known = list.map(hideKey);
-    const flip = (key, hidden) => () => {
-      const r = homeRows();
-      r.hidden = hidden ? r.hidden.filter(id => id !== key) : r.hidden.concat([key]);
-      setHomeRows(r);
-      const at = items.findIndex(it => it.key === key);
-      menu.close();
-      editRows(at);
-    };
-    now.hidden.filter(id => id !== ALL_THEMED && known.indexOf(id) < 0).forEach(id => {
-      const name = id.indexOf('themed:') === 0 ? id.slice(7) : (now.names || {})[id];
-      if (name) items.push({ key: id, icon: icons.eyeOff, label: name + '  (not up now)', stay: true, run: flip(id, true) });
-    });
-    if (list.some(isThemed) || now.hidden.some(id => id.indexOf('themed:') === 0)) {
-      const off = now.hidden.indexOf(ALL_THEMED) >= 0;
-      items.push({ key: ALL_THEMED, icon: off ? icons.eyeOff : icons.eye, label: 'All of Plex\'s themed rows', stay: true, run: flip(ALL_THEMED, off) });
-    }
-    items.push(null, { label: 'Back to Plex\'s order, all shown', run: () => { setHomeRows({ order: [], hidden: [] }); build(); } });
-    menu = showMenu({ title: 'Rows on Home', subtitle: 'OK shows or hides  ·  ◀ moves up  ·  ▶ moves down', items, focus, onClose: build, oneLine: true });
-  }
-
   // Home's top bar for this user: OK shows or hides an entry, ◀ ▶ move it.
   // Home stays first; Settings can't be hidden. Under Pinned, each pinned
   // collection and playlist: ◀ ▶ move it among the pinned ones, OK unpins it.

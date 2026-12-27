@@ -56,12 +56,6 @@ export async function refreshSmartTitles(server, ids) {
   return true;
 }
 
-// Every row this server could have, for Settings → Home → Rows.
-export function smartRowList(server) {
-  const cached = store.get('smartRows', null);
-  return ours(cached, server) ? cached.hubs.map(hb => ({ hubIdentifier: hb.hubIdentifier, title: hb.title })) : [];
-}
-
 // Made for this server and this user (a kid's account mustn't get rows made
 // from the admin's history).
 const who = () => (session.user && session.user.uuid) || '';

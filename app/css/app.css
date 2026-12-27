@@ -1043,6 +1043,41 @@ html.no-glow .whos-user.focus .whos-pic { box-shadow: 0 0 0 6px var(--accent); }
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 24px, #000 calc(100% - 70px), transparent 100%);
 }
 .settings-clip .settings-list { top: 24px; left: calc(var(--W) - 1120px); width: 1000px; transition: transform 250ms var(--ease); }
+/* Settings → Home → Rows on Home (screens/homerows.js). */
+.hr-title { position: absolute; left: 130px; top: 66px; font: 700 52px/1.2 var(--display); color: var(--cream); }
+.hr-hint { position: absolute; left: 130px; top: 142px; font: 500 24px/1.4 var(--body); color: var(--dim); white-space: nowrap; }
+.hr-clip {
+  position: absolute; left: 0; top: 212px; width: var(--W); height: calc(var(--H) - 212px); overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 24px, #000 calc(100% - 60px), transparent 100%);
+}
+.hr-track { position: absolute; left: 0; top: 24px; width: 100%; will-change: transform; transition: transform 260ms var(--ease); }
+.hr-row { position: absolute; left: 130px; top: 0; width: calc(var(--W) - 260px); height: 128px; will-change: transform; transition: transform 240ms var(--ease); }
+.hr-row.focus, .hr-row.eye-focus { z-index: 1; }
+.hr-track.still, .hr-track.still .hr-row { transition: none; }
+.hr-card { position: absolute; left: 0; top: 0; width: calc(var(--W) - 404px); height: 128px; padding-left: 30px; border-radius: 22px; background: var(--raised); color: var(--cream); display: flex; align-items: center; }
+.hr-grip { flex-shrink: 0; width: 28px; height: 28px; margin-right: 24px; opacity: 0.55; }
+.hr-grip svg, .hr-eye svg, .hr-small svg { display: block; width: 100%; height: 100%; }
+.hr-names { flex-shrink: 0; width: var(--name, 440px); margin-right: 24px; overflow: hidden; }
+.hr-name, .hr-note { display: table; white-space: nowrap; } /* as wide as its words: measured */
+.hr-name { font: 600 29px/1.35 var(--body); }
+.hr-note { font: 500 21px/1.35 var(--body); opacity: 0.62; }
+.hr-posters { display: flex; }
+.hr-posters img { width: 68px; height: 102px; margin-right: 10px; border-radius: 8px; object-fit: cover; background: rgba(var(--cream-rgb), 0.08); opacity: 0; }
+.hr-posters img.in { opacity: 1; }
+.hr-eye { position: absolute; right: 0; top: 18px; width: 92px; height: 92px; padding: 30px; border-radius: 46px; background: var(--raised); color: var(--cream); }
+.hr-row.off .hr-grip { opacity: 0.25; }
+.hr-row.off .hr-names, .hr-row.off .hr-posters { opacity: 0.4; }
+.hr-row.off .hr-eye { color: var(--dim); }
+.hr-row.focus .hr-card, .hr-row.eye-focus .hr-eye, .hr-small.focus { background: var(--cream); color: var(--bg); }
+/* Picked up: an accent frame. */
+.hr-row.held .hr-card::after { content: ''; position: absolute; left: -8px; top: -8px; right: -8px; bottom: -8px; border: 6px solid var(--accent); border-radius: 28px; }
+.hr-head { position: absolute; left: 160px; top: 0; font: 600 22px/1.4 var(--body); color: var(--dim); }
+.hr-small { position: absolute; left: 130px; top: 0; height: 80px; padding: 0 30px; border-radius: 22px; background: var(--raised); color: var(--cream); display: flex; align-items: center; font: 600 26px var(--body); white-space: nowrap; }
+.hr-gone { width: calc(var(--W) - 404px); justify-content: space-between; }
+.hr-gone i { width: 32px; height: 32px; }
+.hr-gone.off:not(.focus) { color: var(--dim); }
+.hr-action > svg { width: 28px; height: 28px; margin-right: 18px; }
+.hr-track.holding .hr-small, .hr-track.holding .hr-head { opacity: 0.3; }
 /* A heading inside a section's list (not focusable). */
 .setting-head { padding: 22px 36px 12px; font: 700 21px var(--body); letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); }
 .setting-head:first-child { padding-top: 0; }

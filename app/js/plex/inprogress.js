@@ -27,8 +27,3 @@ export async function inProgressHub(server, sections) {
   if (!all.length) return null;
   return { hubIdentifier: IN_PROGRESS, title: 'In progress', type: 'mixed', size: all.length, more: false, Metadata: all };
 }
-
-// For Settings → Home → Rows.
-export function inProgressRowList() {
-  return pref('inProgressRow') ? [{ hubIdentifier: IN_PROGRESS, title: 'In progress' }] : [];
-}

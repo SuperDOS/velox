@@ -36,12 +36,6 @@ export function airingRows(server, sections, onReady) {
   return mine ? mine.hubs : [];
 }
 
-// Every row this server could have, for Settings → Home → Rows.
-export function airingRowList(server) {
-  const cached = store.get('airingRows', null);
-  return ours(cached, server) ? cached.hubs.map(hb => ({ hubIdentifier: hb.hubIdentifier, title: hb.title })) : [];
-}
-
 // --- Dates -----------------------------------------------------------------
 
 const two = n => (n < 10 ? '0' : '') + n;
