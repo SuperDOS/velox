@@ -118,7 +118,7 @@ export function SearchScreen() {
       const hubs = await searchAll(q); // your server and the shared ones
       if (gen !== generation) return;
       setRows(hubs);
-      setText(status, hubs.length ? '' : outside ? 'Asking Seerr…' : 'Nothing found for “' + q + '”');
+      setText(status, hubs.length ? '' : outside ? 'Searching Seerr…' : 'Nothing found for “' + q + '”');
       const more = outside ? await outside : [];
       if (gen !== generation) return;
       if (more.length) {

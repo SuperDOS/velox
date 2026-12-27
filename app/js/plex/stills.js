@@ -4,10 +4,12 @@
 // what the pictures show: a small grey 8×8 of each, the same within a few of
 // its 64 bits. Checked once a season per run, after the page shows.
 import { onUserChange, serverOf } from '../session.js';
+import * as store from '../util/store.js';
 import { listed } from './discover.js';
 import { warn } from '../util/log.js';
 
-const cache = new Map(); // season ratingKey → Promise<{ episode ratingKey: still }>
+const cache = new Map(); // server + season ratingKey → Promise<{ episode ratingKey: still }>
+const seasonId = (x, ratingKey) => (serverOf(x) || {}).id + ':' + ratingKey;
 onUserChange(() => cache.clear());
 
 // The picture as 64 bits: each pixel of a grey 8×8 lighter than the mean.
@@ -58,16 +60,21 @@ async function find(eps, season) {
   return out;
 }
 
+function stillsOf(eps, season) {
+  const id = seasonId(season, season.ratingKey);
+  if (!cache.has(id)) {
+    cache.set(id, find(eps, season).catch(e => { warn('episode stills failed', e.message); return {}; }));
+  }
+  return cache.get(id);
+}
+
 // Gives eps (one season's, from the library) Discover's stills where two or
 // more share a picture. season needs ratingKey, guid, parentGuid and index.
 // Resolves to the list with those episodes as new objects (tiles only draw
 // again for a new item), or null when nothing changed.
 export async function fixStills(eps, season) {
   if (!season || !season.ratingKey || eps.filter(e => !e.missing).length < 2) return null;
-  if (!cache.has(season.ratingKey)) {
-    cache.set(season.ratingKey, find(eps, season).catch(e => { warn('episode stills failed', e.message); return {}; }));
-  }
-  const stills = await cache.get(season.ratingKey);
+  const stills = await stillsOf(eps, season);
   let changed = false;
   const out = eps.map(e => {
     const s = stills[e.ratingKey];
@@ -76,4 +83,65 @@ export async function fixStills(eps, season) {
     return Object.assign({}, e, { thumb: s });
   });
   return changed ? out : null;
+}
+
+// --- Episodes on their own (Home's wide rows) ---------------------------
+// Whether one shares its picture takes its whole season, so each season met
+// there is looked at once a run, two at a time, after Home shows. What was
+// found is kept on the TV ({ season: { episode: [its picture, the still] } }),
+// so the next start draws the right one straight away.
+
+const KEPT = 'episodeStills';
+const KEEP = 60; // seasons
+const LOOKERS = 2;
+const lone = e => e.type === 'episode' && !e.missing && !!e.thumb && !!e.parentRatingKey;
+
+// Puts the stills already known on these episodes, in place.
+export function useKnownStills(eps) {
+  const kept = store.get(KEPT, {});
+  let changed = false;
+  eps.filter(lone).forEach(e => {
+    const s = (kept[seasonId(e, e.parentRatingKey)] || {})[e.ratingKey];
+    if (s && s[0] === e.thumb) { e.thumb = s[1]; changed = true; }
+  });
+  return changed;
+}
+
+const looked = new Set();
+onUserChange(() => looked.clear());
+
+// Looks at the seasons of these episodes that haven't been; true when that
+// found stills (useKnownStills then has them).
+export async function lookForStills(eps) {
+  const todo = [];
+  eps.filter(lone).forEach(e => {
+    const id = seasonId(e, e.parentRatingKey);
+    if (looked.has(id)) return;
+    looked.add(id);
+    todo.push({ id, server: serverOf(e), key: e.parentRatingKey });
+  });
+  let any = false;
+  const look = async () => {
+    for (let t = todo.shift(); t; t = todo.shift()) {
+      try {
+        const [season, all] = await Promise.all([t.server.metadata(t.key), t.server.children(t.key)]);
+        const stills = season && all.length > 1 ? await stillsOf(all, season) : {};
+        const found = {};
+        all.forEach(e => { if (stills[e.ratingKey]) found[e.ratingKey] = [e.thumb, stills[e.ratingKey]]; });
+        const kept = store.get(KEPT, {});
+        const had = JSON.stringify(kept[t.id]);
+        delete kept[t.id]; // the newest last
+        if (Object.keys(found).length) kept[t.id] = found;
+        if (JSON.stringify(kept[t.id]) === had) continue;
+        Object.keys(kept).slice(0, -KEEP).forEach(k => { delete kept[k]; });
+        store.set(KEPT, kept);
+        any = true;
+      } catch (e) {
+        looked.delete(t.id); // asked again the next time Home loads
+        warn('season not looked at for stills', e.message);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: LOOKERS }, look));
+  return any;
 }

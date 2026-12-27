@@ -18,10 +18,11 @@ import * as store from '../util/store.js';
 import { pref, shuffleShows, prefsVersion } from '../util/prefs.js';
 import * as icons from '../ui/icons.js';
 import { openItem, playItem, selectEpisode, openLibrary, openSearch, openSettings, openWatchlist, openExplore, openInsights, openHub, homeShuffle, itemMenu, removedFromContinueWatching, openShelf, openPlaylists, openAllCollections, openMergedLibrary } from '../nav.js';
-import { shelves, barShelves, arrangeHubs, withShelfRows, shelvesVersion, slimHub } from '../util/shelves.js';
+import { shelves, barShelves, arrangeHubs, nameThemed, withShelfRows, shelvesVersion, slimHub } from '../util/shelves.js';
 import { smartRows, EARLY, refreshSmartTitles } from '../plex/smartrows.js';
 import { airingRows } from '../plex/airing.js';
 import { inProgressHub, IN_PROGRESS } from '../plex/inprogress.js';
+import { useKnownStills, lookForStills } from '../plex/stills.js';
 import { homeRow as seerrRow, onRowChange as onSeerrRow, ROW_ID as SEERR_ROW } from '../plex/seerr.js';
 import { arrangeNav, topBarVersion } from '../util/topbar.js';
 import { error, log } from '../util/log.js';
@@ -472,7 +473,17 @@ export function HomeScreen() {
       // Theirs not here yet: the last ones meanwhile, so Home keeps its rows
       // (rows that came and went made it rebuild twice, jumping focus).
       if (mine !== loads) return;
+      nameThemed(hubs);
+      // Wide rows show an episode's own picture: the right one where its
+      // season's all share one (plex/stills.js).
+      const eps = pref('episodeArt') === 'thumb' ? [].concat.apply([], hubs.concat(shelfHubs, early).map(hb => hb.Metadata || [])) : [];
+      useKnownStills(eps);
       show(others || (sharedAsked ? lastShared : null));
+      if (eps.length) {
+        lookForStills(eps).then(found => {
+          if (found && !dead && mine === loads && useKnownStills(eps)) show(others || lastShared);
+        });
+      }
       if (sharedAsked && !others) sharedAsked.then(list => { if (!dead && mine === loads && (list.length || lastShared)) show(list); });
     } catch (e) {
       error('home load failed', e);

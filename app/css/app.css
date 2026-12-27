@@ -846,6 +846,12 @@ html.btn-icons-only .detail-buttons .btn span { display: none; }
 .osd-ctl svg.skip-icon { width: 44px; height: 38px; font-family: var(--body); }
 .osd-ctl svg + span { margin-left: 10px; }
 .osd-ctl.focus { background: var(--cream); color: var(--bg); }
+/* Repeat on: a dot under its arrows. */
+.osd-ctl { position: relative; }
+.osd-ctl.on::after { content: ''; position: absolute; left: 50%; bottom: 5px; width: 6px; height: 6px; margin-left: -3px; border-radius: 3px; background: var(--accent); }
+.osd-ctl.on.focus::after { background: var(--bg); }
+/* A few words on what a button now does. */
+.player-note { position: absolute; top: 64px; right: 96px; z-index: 6; padding: 14px 28px; border-radius: 30px; background: rgba(var(--bg-rgb), 0.85); font: 600 24px var(--body); color: var(--cream); }
 
 .pause-big {
   position: absolute; left: 880px; top: 380px; width: 160px; height: 160px; padding: 36px;
@@ -1648,3 +1654,7 @@ html.no-anim .diary-track, html.no-anim .diary-row::before { transition: none; }
 .request-page.shifted .detail-art { opacity: 0.35; }
 .request-page .detail-buttons { transition: opacity 380ms var(--ease); }
 .request-page.shifted .detail-buttons { opacity: 0; }
+.request-page .detail-buttons.waiting { opacity: 0; }
+/* Many buttons here: less air in and between them, so their words fit. */
+.request-page .btn { padding: 0 24px; margin-right: 12px; }
+.request-page .btn > svg { margin-right: 10px; }

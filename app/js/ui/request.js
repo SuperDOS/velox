@@ -31,7 +31,7 @@ export async function openRequest(item, onChange) {
   const name = item.type === 'season' ? item.parentTitle || '' : item.type === 'episode' ? item.grandparentTitle || '' : item.title || '';
   if (!seerr.enabled()) { say('Requests', 'Add your Seerr address in Settings → Library → Requests.'); return; }
   let open = true;
-  const waiting = showMenu({ title: name, subtitle: 'Asking Seerr…', items: [{ icon: icons.close, label: 'Close', run: () => {} }], onClose: () => { open = false; } });
+  const waiting = showMenu({ title: name, subtitle: 'Checking request status…', items: [{ icon: icons.close, label: 'Close', run: () => {} }], onClose: () => { open = false; } });
   const done = m => { if (!open) return; waiting.close(); showMenu(m); };
   try {
     const ref = await seerr.refFor(item);

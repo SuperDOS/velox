@@ -66,6 +66,23 @@ export function RequestTitleScreen(initial, { openItem }) {
   let buttons = [];
   let index = 0;
   const wlId = discoverId(initial);
+  // The buttons show together once every lookup behind them is in (or after
+  // READY_MS): one by one they pushed each other along the row.
+  const READY_MS = 2500;
+  const pending = new Set(['title'].concat(wlId ? ['trailer', 'where', 'watchlist', 'state'] : []));
+  let ready = false;
+  const settled = name => {
+    pending.delete(name);
+    if (!pending.size) showButtons();
+  };
+  function showButtons() {
+    if (ready || !alive) return;
+    ready = true;
+    toggleClass(buttonsEl, 'waiting', false);
+    renderButtons();
+  }
+  toggleClass(buttonsEl, 'waiting', true);
+  const readyTimer = setTimeout(showButtons, READY_MS);
   const server = () => session.server;
   const img = (path, w, hh) => (path ? server().image(path, w, hh) : '');
 
@@ -84,7 +101,7 @@ export function RequestTitleScreen(initial, { openItem }) {
   }
 
   function statusText() {
-    if (!t) return failed || !seerr.enabled() ? '' : 'Asking Seerr…';
+    if (!t) return failed || !seerr.enabled() ? '' : 'Checking request status…';
     if (t.ratingKey && t.status.media === 5) return 'In your library';
     return seerr.describe(t.status, 'Not in your library');
   }
@@ -163,26 +180,28 @@ export function RequestTitleScreen(initial, { openItem }) {
   }
 
   function renderButtons() {
+    // One that comes in late leaves the focus on the button it was on.
+    const was = index > 0 && buttons[index] ? buttons[index].id : null;
     buttonsEl.innerHTML = '';
     buttons = [];
-    const add = (icon, label, run) => {
+    const add = (id, icon, label, run) => {
       const b = h('div', 'btn', buttonsEl);
       b.innerHTML = icon;
       h('span', '', b).textContent = label;
-      buttons.push({ el: b, run });
+      buttons.push({ id, el: b, run });
     };
     if (t && t.ratingKey) {
-      add(icons.play, 'Open in your library', () => server().metadata(t.ratingKey).then(local => { if (local) openItem(local); }, e => error('open from Seerr failed', e)));
+      add('open', icons.play, 'Open in your library', () => server().metadata(t.ratingKey).then(local => { if (local) openItem(local); }, e => error('open from Seerr failed', e)));
     }
     if (t) {
       const open = t.ref.type === 'movie' ? seerr.requestable(t.status) : t.seasons.some(s => seerr.requestable(s.status));
       const label = open ? (t.ref.type === 'movie' ? 'Request' : 'Request…') : t.ref.type === 'movie' ? seerr.statusLabel(t.status) || 'Requested' : 'Seasons…';
-      add(open ? icons.plusCircle : icons.clockIcon, label, () => openRequest(Object.assign({}, initial, { seerr: ref }), load));
+      add('request', open ? icons.plusCircle : icons.clockIcon, label, () => openRequest(Object.assign({}, initial, { seerr: ref }), load));
     }
-    if (trailer) add(icons.film, 'Trailer', playTrailer);
-    if (where && where.streaming.length + where.paid.length && !inLibrary()) add(icons.tv, 'Where to watch', showWhere);
+    if (trailer) add('trailer', icons.film, 'Trailer', playTrailer);
+    if (where && where.streaming.length + where.paid.length && !inLibrary()) add('where', icons.tv, 'Where to watch', showWhere);
     if (wlId && watchlisted != null) {
-      add(icons.bookmark, watchlisted ? 'On Watchlist' : 'Watchlist', () => {
+      add('watchlist', icons.bookmark, watchlisted ? 'On Watchlist' : 'Watchlist', () => {
         const next = !watchlisted;
         setWatchlisted(wlId, next).then(() => { watchlisted = next; if (alive) renderButtons(); }, e => error('watchlist failed', e));
       });
@@ -190,7 +209,7 @@ export function RequestTitleScreen(initial, { openItem }) {
     // Rated in plex.tv (not your server's), like Plex's own apps; in the
     // library it's rated there instead (its own page).
     if (wlId && myRating != null && !(t && t.ratingKey) && (myRating || !farOff())) {
-      add(myRating ? starIcons(myRating) : icons.star, myRating ? '' : 'Rate', () => showRating({
+      add('rate', myRating ? starIcons(myRating) : icons.star, myRating ? '' : 'Rate', () => showRating({
         title: (t && t.name) || initial.title || 'Rate', subtitle: initial.year ? String(initial.year) : '', value: myRating,
         onSave: r => rateDiscover(wlId, r).then(() => { myRating = r > 0 ? r : 0; if (alive) renderButtons(); }, e => error('rating failed', e)),
       }));
@@ -199,7 +218,7 @@ export function RequestTitleScreen(initial, { openItem }) {
     // Diary has it), or taken back.
     if (wlId && watched != null && initial.type === 'movie' && !(t && t.ratingKey) && (watched || !farOff())) {
       const film = { id: wlId, title: (t && t.name) || initial.title, year: (t && t.year) || initial.year, rating: myRating || 0 };
-      add(watched ? icons.check : icons.uncheck, watched ? 'Watched' : 'Mark watched', () => {
+      add('watched', watched ? icons.check : icons.uncheck, watched ? 'Watched' : 'Mark watched', () => {
         if (!watched) {
           logWatched(film, st => { watched = st.watched; myRating = st.rating; if (alive) renderButtons(); });
           return;
@@ -210,7 +229,8 @@ export function RequestTitleScreen(initial, { openItem }) {
         ] });
       });
     }
-    index = Math.max(0, Math.min(index, buttons.length - 1));
+    const at = was ? buttons.findIndex(b => b.id === was) : -1;
+    index = Math.max(0, at >= 0 ? at : Math.min(index, buttons.length - 1));
     buttons.forEach((b, i) => toggleClass(b.el, 'focus', zone < 0 && i === index));
     // Too many for the row: only the focused one keeps its label.
     buttonsEl.classList.remove('btn-tight');
@@ -247,6 +267,7 @@ export function RequestTitleScreen(initial, { openItem }) {
     }
     if (!alive) return;
     render();
+    settled('title'); // the ratings aren't a button
     if (t && !ratings.length) {
       ratings = await seerr.ratingsOf(t);
       if (alive) render();
@@ -288,12 +309,12 @@ export function RequestTitleScreen(initial, { openItem }) {
     renderFocus();
   }
 
-  if (wlId) discoverTrailer(wlId).then(x => { trailer = x; if (alive && x) renderButtons(); });
-  if (wlId) onWatchlist(wlId).then(on => { watchlisted = on; if (alive) renderButtons(); }, () => {});
-  if (wlId) whereToWatch(wlId).then(w => { where = w; if (alive && w) render(); });
-  if (wlId) watchState(wlId).then(st => { myRating = st.rating; watched = st.watched; if (alive) renderButtons(); }, () => {});
+  if (wlId) discoverTrailer(wlId).then(x => { trailer = x; if (alive && x) renderButtons(); }).then(() => settled('trailer'), () => settled('trailer'));
+  if (wlId) onWatchlist(wlId).then(on => { watchlisted = on; if (alive) renderButtons(); }).then(() => settled('watchlist'), () => settled('watchlist'));
+  if (wlId) whereToWatch(wlId).then(w => { where = w; if (alive && w) render(); }).then(() => settled('where'), () => settled('where'));
+  if (wlId) watchState(wlId).then(st => { myRating = st.rating; watched = st.watched; if (alive) renderButtons(); }).then(() => settled('state'), () => settled('state'));
   render();
-  load();
+  load().then(() => settled('title'), () => settled('title'));
   loadShelves();
 
   return {
@@ -311,6 +332,7 @@ export function RequestTitleScreen(initial, { openItem }) {
         if (action === 'back') { zone = -1; renderFocus(); return true; }
       }
       if (action === 'down' && shelves.length) { zone = 0; renderFocus(); return true; }
+      if (!ready && (action === 'left' || action === 'right' || action === 'enter')) return true;
       if (action === 'left') { index = Math.max(0, index - 1); renderButtons(); return true; }
       if (action === 'right') { index = Math.min(buttons.length - 1, index + 1); renderButtons(); return true; }
       if (action === 'enter') { if (buttons[index]) buttons[index].run(); return true; }
@@ -318,6 +340,6 @@ export function RequestTitleScreen(initial, { openItem }) {
       if (action === 'up') return false; // the Home button
       return action === 'down';
     },
-    destroy() { alive = false; pageClock.stop(); art.destroy(); },
+    destroy() { alive = false; clearTimeout(readyTimer); pageClock.stop(); art.destroy(); },
   };
 }

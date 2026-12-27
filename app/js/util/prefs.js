@@ -7,6 +7,8 @@ const DEFAULTS = {
   serverDot: true,       // a shared server's colour dot on its titles' posters (ui/tile.js)     // Settings → About: look on GitHub for a newer Velox (ui/update.js)
   skipBack: 10,          // seconds, the control left of play/pause
   skipForward: 30,       // seconds, the control right of it
+  resumeRewind: 0,       // seconds back when resuming, 0 = off
+  pauseRewind: 0,        // seconds back when playing on after a pause of over 10 s, 0 = off
   introSkip: 'button',   // intro markers: 'button' (Skip Intro), 'auto' or 'off' (older setting: autoSkipIntro)
   credits: 'button',     // credits markers: 'button' (Skip Credits), 'auto' (skip by itself) or 'off' (ignore them; the server's credits detection is often off)
   recapSkip: 'button',   // "previously on" markers, same choices as introSkip

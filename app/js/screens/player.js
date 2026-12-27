@@ -188,7 +188,12 @@ function subtitleLabel(s) {
 // preroll: { list, index, feature, mediaIndex }: a trailer (or the server's
 // pre-roll video) before the movie (Settings → Playback → Cinema trailers).
 // afterTrailers: the movie after its trailers (they're not fetched again).
-export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 0, preroll = null, afterTrailers = false } = {}) {
+// repeat: the Repeat button, handed from one video to the next: { mode: 'off',
+// 'all' (over and over: this video, or the whole list it was started with) or
+// 'once' (this video one more time, then off); listed: started with a queue;
+// played: what has played of it; wrapped: the queue is already the next round }.
+export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 0, preroll = null, afterTrailers = false, repeat = null } = {}) {
+  const rep = repeat || { mode: 'off', listed: queue.length > 0, played: [], wrapped: false };
   // Dev builds: tests set the sleep timer as the options panel does (a step of SLEEP_STEPS).
   if (DEV && window.__ss) window.__ss.setSleep = setSleep;
   const el = h('div', 'screen player');
@@ -250,6 +255,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     { group: 'mid', icon: icons.skip(-1, back), run: () => jumpBy(-back * 1000) },
     { group: 'mid', pause: true, run: () => togglePause() },
     { group: 'mid', icon: icons.skip(1, forward), run: () => jumpBy(forward * 1000) },
+    { group: 'right', icon: icons.repeat, name: 'Repeat', run: () => stepRepeat(), hidden: !!preroll },
     { group: 'right', icon: icons.chapters, name: 'Chapters', run: () => openChapters(), hidden: true },
     { group: 'right', icon: icons.list, name: 'Play queue', run: () => openQueue(), hidden: true },
     { group: 'right', icon: icons.subtitles, name: 'Audio & Subtitles', run: () => openPanel() },
@@ -266,6 +272,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     toggleClass(b, 'hidden', !!c.hidden);
     return b;
   });
+  const REPEAT_CTL = CONTROLS.findIndex(c => c.name === 'Repeat');
   const CHAPTERS_CTL = CONTROLS.findIndex(c => c.name === 'Chapters');
   const QUEUE_CTL = CONTROLS.findIndex(c => c.name === 'Play queue');
   // Chapter marks on the seek bar, and the chapter strip.
@@ -285,6 +292,8 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   const upnext = h('div', 'upnext hidden', el);
   const sleepCard = h('div', 'upnext sleep-card hidden', el);
   let sleepTimer = 0;
+  const noteEl = h('div', 'player-note hidden', el);
+  let noteTimer = 0;
   const skipBtn = h('div', 'skip hidden', el);
   const errorEl = h('div', 'player-error hidden', el);
   // Stopped from the server (Plex dashboard → Stop): its own card, with the
@@ -405,6 +414,10 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     const icon = paused ? icons.play : icons.pause;
     const pe = ctlEls[PLAY_CTL];
     if (pe._icon !== icon) { pe._icon = icon; pe.innerHTML = icon; }
+    const again = rep.mode === 'once' ? icons.repeatOne : icons.repeat;
+    const re = ctlEls[REPEAT_CTL];
+    if (re._icon !== again) { re._icon = again; re.innerHTML = again; }
+    toggleClass(re, 'on', rep.mode !== 'off');
   }
 
   // --- Subtitle look and sync --------------------------------------------
@@ -475,9 +488,51 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     return (subDelay > 0 ? '+' : subDelay < 0 ? '−' : '') + (Math.abs(subDelay) / 1000).toFixed(2) + ' s';
   }
 
-  function setDelay(ms) {
+  // Kept for this file and subtitle, or for the whole show: then for subtitles
+  // in the same language and of the same kind (inside the video or beside it).
+  // The file's own wins. Before, one was kept per file whatever the subtitle.
+  const delayKeys = () => (!part || !subStream ? null : {
+    own: 'subDelay:' + part.id + ':' + subStream.id,
+    file: 'subDelay:' + part.id,
+    show: item.type === 'episode' && item.grandparentRatingKey
+      ? 'subDelay:show:' + srv().id + ':' + item.grandparentRatingKey + ':' + (subStream.languageCode || '') + ':' + (subStream.key ? 'beside' : 'in') : null,
+  });
+  const ownDelay = k => store.get(k.own, store.get(k.file));
+  const showDelay = k => (k.show ? store.get(k.show) : undefined);
+
+  function loadDelay() {
+    const k = delayKeys();
+    if (!k) return 0;
+    const own = ownDelay(k);
+    return own !== undefined ? own : showDelay(k) || 0;
+  }
+
+  // Whether this episode goes by its show's.
+  function delayByShow() {
+    const k = delayKeys();
+    return !!k && ownDelay(k) === undefined && showDelay(k) !== undefined;
+  }
+
+  function setDelay(ms, wholeShow = delayByShow()) {
+    const k = delayKeys();
+    if (k) {
+      if (wholeShow) {
+        store.set(k.show, ms);
+        store.set(k.own, undefined);
+        store.set(k.file, undefined);
+      } else {
+        if (delayByShow()) store.set(k.show, undefined); // turned off for the show
+        // 0 is kept too when there's something it has to win over.
+        store.set(k.own, ms || (store.get(k.file) !== undefined || showDelay(k) !== undefined ? 0 : undefined));
+      }
+    }
     subDelay = ms;
-    if (part) store.set('subDelay:' + part.id, subDelay || undefined);
+    applySync();
+  }
+
+  // Another subtitle: its own timing.
+  function restoreDelay() {
+    subDelay = loadDelay();
     applySync();
   }
 
@@ -1025,14 +1080,15 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       const audios = streamsOf(part, 2);
       audioStream = audios.find(s => s.selected) || audios[0] || null;
       subStream = streamsOf(part, 3).find(s => s.selected) || null;
-      subDelay = store.get('subDelay:' + part.id, 0);
+      subDelay = loadDelay();
       renderTitles();
       mode = decideMode();
       if (offset == null) offset = item.viewOffset || 0;
-      position = offset;
+      // Settings → Skipping → Rewind when resuming; from the start stays 0.
+      position = Math.max(0, offset - Number(pref('resumeRewind')) * 1000);
       renderProgress(position);
       showOsd();
-      await open(offset);
+      await open(position);
       if (store.get('playbackInfo', false)) setInfo(true);
     } catch (e) {
       failed(e.message || String(e));
@@ -1068,16 +1124,32 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
 
   // --- Controls ---------------------------------------------------------
 
+  // Settings → Skipping → Rewind after a pause: how far to go back now. Not
+  // after a short pause, nor when it was moved meanwhile.
+  let pausedAt = { when: 0, position: 0 };
+  function pauseRewind() {
+    const back = Number(pref('pauseRewind')) * 1000;
+    return back && !preroll && position > 0 && seekTarget == null && Date.now() - pausedAt.when > 10000
+      && Math.abs(position - pausedAt.position) < 1500 ? Math.min(back, position) : 0;
+  }
+
   function togglePause() {
     if (!started) return;
     if (paused) {
-      player.play();
+      const back = pauseRewind();
       paused = false;
+      if (!back || mode !== 'hls') player.play(); // a converted stream opens again at the new spot
+      if (back) {
+        log('back ' + back + 'ms after a pause');
+        seekTarget = position - back;
+        commitSeek(true);
+      }
       focusCast(-1);
       showOsd();
     } else {
       player.pause();
       paused = true;
+      pausedAt = { when: Date.now(), position };
       showOsd(true);
     }
     toggleClass(el, 'paused', paused);
@@ -1098,7 +1170,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     renderProgress(seekTarget);
     showOsd(true);
     clearTimeout(seekTimer);
-    seekTimer = setTimeout(commitSeek, SEEK_COMMIT_MS);
+    seekTimer = setTimeout(() => commitSeek(), SEEK_COMMIT_MS);
   }
 
   // Preview frame over the knob while scrubbing, from the server's preview
@@ -1146,6 +1218,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     if (!pick) return;
     rewind = { until };
     subStream = pick;
+    restoreDelay();
     if (isSidecarText(pick)) syncSidecar(); else applyTracks();
     log('subtitles after rewinding', pick.displayTitle, 'until', until);
   }
@@ -1159,12 +1232,13 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     if (mode === 'direct') applyTracks();
   }
 
-  async function commitSeek() {
+  // quiet: Velox's own little rewind, so no subtitles for it.
+  async function commitSeek(quiet) {
     clearTimeout(seekTimer);
     if (seekTarget == null) return;
     const target = seekTarget;
     seekTarget = null;
-    if (target < position - 1000) rewindSubs(position);
+    if (!quiet && target < position - 1000) rewindSubs(position);
     toggleClass(el, 'seeking', false);
     showOsd();
     position = target;
@@ -1314,7 +1388,11 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   let queueTiles = [];
   let queueIndex = 0;
 
+  let queueLoads = 0;
+
   async function loadQueue() {
+    const mine = ++queueLoads;
+    fillRepeat();
     try {
       if (queue.length) upcoming = queue.slice(0, 30);
       else if (item.type === 'episode') {
@@ -1323,8 +1401,10 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
         upcoming = i >= 0 ? eps.slice(i + 1, i + 31) : [];
         if (!upcoming.length) { const n = await loadNext(); upcoming = n ? [n] : []; }
       }
-    } catch (e) { upcoming = []; }
-    if (!alive) return;
+    } catch (e) { if (mine === queueLoads) upcoming = []; }
+    if (!alive || mine !== queueLoads) return;
+    queueTiles = [];
+    queueTrack.innerHTML = '';
     CONTROLS[QUEUE_CTL].hidden = !upcoming.length;
     toggleClass(ctlEls[QUEUE_CTL], 'hidden', !upcoming.length);
   }
@@ -1373,8 +1453,11 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
         const pick = upcoming[queueIndex];
         // From the queue: the rest of it after the pick. From the season:
         // the next episode is found again from wherever the pick is.
-        const rest = queue.length ? queue.slice(queue.indexOf(pick) + 1) : [];
-        router.replace(PlayerScreen(pick, { offset: pick.viewOffset || 0, queue: rest }));
+        const at = queue.indexOf(pick);
+        const rest = queue.length ? queue.slice(at + 1) : [];
+        stepList();
+        if (rep.listed && at > 0) rep.played = rep.played.concat(queue.slice(0, at)); // jumped over: round again with Repeat
+        router.replace(PlayerScreen(pick, { offset: pick.viewOffset || 0, queue: rest, repeat: rep }));
         return true;
       }
       case 'back': case 'up': closeQueue(); showOsd(); return true;
@@ -1439,6 +1522,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   }
 
   function updateSkip(ms) {
+    fillRepeat();
     // The final credits bring up the up-next card instead of Skip Credits
     // (unless credits are auto-skipped, or there's nothing next). Without a
     // credits mark (Plex often has none), the card comes up UPNEXT_LEAD
@@ -1446,7 +1530,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     const fc = markers.find(x => x.type === 'credits' && x.endTimeOffset >= duration - 60000);
     const from = fc ? (markerMode('credits') === 'auto' ? Infinity : fc.startTimeOffset)
       : duration > 2 * UPNEXT_LEAD ? duration - UPNEXT_LEAD : Infinity;
-    const inFinal = ms >= from && (item.type === 'episode' || queue.length > 0) && !noNext;
+    const inFinal = ms >= from && (item.type === 'episode' || queue.length > 0) && !noNext && !repeatsThis();
     if (inFinal && upnextState === 'none' && !upnextDismissed) showUpnext(false);
     else if (!inFinal && upnextState === 'credits') hideUpnext();
     let m = markers.find(x => !x.dismissed && ms >= x.startTimeOffset && ms < x.endTimeOffset - 1000) || null;
@@ -1464,8 +1548,10 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     updateSkip(position);
     // The final credits: straight to the next episode (or its card, when
     // autoplay is off or the credits were skipped by hand).
-    if (m.type === 'credits' && (item.type === 'episode' || queue.length) && m.endTimeOffset >= duration - 60000) {
-      if (markerMode('credits') === 'auto' && pref('autoplay') && !isAsleep()) {
+    if (m.type === 'credits' && (item.type === 'episode' || queue.length || repeatsThis()) && m.endTimeOffset >= duration - 60000) {
+      if (repeatsThis()) {
+        finished();
+      } else if (markerMode('credits') === 'auto' && pref('autoplay') && !isAsleep()) {
         loadNext().then(next => {
           if (!alive) return;
           nextItem = next;
@@ -1557,8 +1643,11 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       sub('Weight', SUB_WEIGHTS[subStyle.weight][0], look('weight', SUB_WEIGHTS)),
       sub('Position', SUB_POSITIONS[subStyle.position][0], look('position', SUB_POSITIONS)),
       sub('Style', SUB_BACKS[subStyle.back], look('back', SUB_BACKS)),
+    ].concat(!subStream ? [] : [
       Object.assign(sub('Sync', syncLabel(), dir => setDelay(subDelay + dir * SYNC_STEP)), { reset: () => setDelay(0) }),
-    ];
+    ], subStream && item.type === 'episode' && item.grandparentRatingKey && (subDelay || delayByShow()) ? [
+      sub('Same for the whole show', delayByShow() ? 'On' : 'Off', () => setDelay(subDelay, !delayByShow())),
+    ] : []);
   }
 
   // Options → Font → OK: every font as a list, each name in its own face; the
@@ -1889,7 +1978,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     const server = srv();
     if (col === 1) endRewindSubs(true); // your pick stands
     if (col === 0) audioStream = opt.stream;
-    else subStream = opt.stream;
+    else { subStream = opt.stream; restoreDelay(); }
     recordChoice(item); // this episode keeps it, whatever the show's choice
     server.selectStreams(part.id, {
       audioStreamID: audioStream ? audioStream.id : undefined,
@@ -1957,6 +2046,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       return true;
     }
     panelLists[0] = optionRows();
+    panelIndex[0] = Math.min(panelIndex[0], panelLists[0].length - 1); // the last row can go
     renderPanel();
     return true;
   }
@@ -1989,6 +2079,50 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
         : item.type === 'episode' ? nextEpisode().catch(() => null) : Promise.resolve(null);
     }
     return nextLoad;
+  }
+
+  // --- Repeat ------------------------------------------------------------
+  // At its end this video starts again.
+  const repeatsThis = () => rep.mode === 'once' || (rep.mode === 'all' && !rep.listed);
+
+  // OK on the button: over and over, once more, off.
+  function stepRepeat() {
+    setRepeat({ off: 'all', all: 'once' }[rep.mode] || 'off');
+    note(rep.mode === 'off' ? 'Repeat off' : rep.mode === 'once' ? 'Repeats once' : rep.listed ? 'Repeats the whole list' : 'Repeats until you turn it off');
+    showOsd(paused);
+  }
+
+  function setRepeat(mode) {
+    rep.mode = mode;
+    if (mode !== 'all' && rep.wrapped) { queue = []; rep.wrapped = false; }
+    // What comes next has changed.
+    nextLoad = null;
+    noNext = false;
+    upnextDismissed = false;
+    if (upnextState === 'credits') hideUpnext();
+    loadQueue();
+  }
+
+  // Repeat all, on the list's last one: everything again, this one last.
+  function fillRepeat() {
+    if (rep.mode !== 'all' || !rep.listed || queue.length) return;
+    queue = rep.played.concat([item]);
+    rep.wrapped = true;
+    nextLoad = null;
+    noNext = false;
+  }
+
+  // On to another one of the list: this one has played.
+  function stepList() {
+    if (rep.wrapped) { rep.played = []; rep.wrapped = false; } else if (rep.listed) rep.played = rep.played.concat([item]);
+  }
+
+  // A few words at the corner for a moment.
+  function note(text) {
+    setText(noteEl, text);
+    toggleClass(noteEl, 'hidden', false);
+    clearTimeout(noteTimer);
+    noteTimer = setTimeout(() => toggleClass(noteEl, 'hidden', true), 3000);
   }
 
   async function showUpnext(ending) {
@@ -2069,15 +2203,26 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     player.close();
     hideUpnext();
     if (preroll) { nextPreroll(false); return; }
-    if (!queue.length && item.type !== 'episode') { exit(); return; }
     if (sleepEnd()) { exit(); return; } // Sleep timer: at the end of this video
+    // Again from the start: no card, no Still watching.
+    if (repeatsThis()) {
+      if (rep.mode === 'once') {
+        rep.mode = 'off';
+        if (rep.wrapped) { queue = []; rep.wrapped = false; }
+      }
+      router.replace(PlayerScreen(item, { offset: 0, queue, mediaIndex: Math.max(0, (item.Media || []).indexOf(media)), afterTrailers: true, repeat: rep }));
+      return;
+    }
+    fillRepeat();
+    if (!queue.length && item.type !== 'episode') { exit(); return; }
     showUpnext(true);
   }
 
   function playNext() {
     clearInterval(upnextTimer);
     if (sleepEnd()) { exit(); return; }
-    router.replace(PlayerScreen(nextItem, { offset: 0, queue: queue.slice(1) }));
+    stepList();
+    router.replace(PlayerScreen(nextItem, { offset: 0, queue: queue.slice(1), repeat: rep }));
   }
 
   // The sleep timer ran out: pause and count down on a card; OK keeps
@@ -2127,7 +2272,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     if (!alive) return;
     alive = false;
     if (started && position < duration) report('stopped');
-    [seekTimer, osdTimer, subTimer, thumbTimer].forEach(clearTimeout);
+    [seekTimer, osdTimer, subTimer, thumbTimer, noteTimer].forEach(clearTimeout);
     clearInterval(infoTimer);
     clearInterval(timelineTimer);
     clearInterval(upnextTimer);

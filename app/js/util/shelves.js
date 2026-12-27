@@ -104,7 +104,8 @@ export function setShelfOnHome(item, on) {
   update(typeof item === 'object' ? item : { ratingKey: item }, { onHome: !!on });
 }
 
-// Home rows: { order: [hubIdentifier…], hidden: [hubIdentifier…] }.
+// Home rows: { order: [hubIdentifier…], hidden: [hubIdentifier…, or
+// "themed:<title>"], names: { hidden entry: its title } }.
 export function homeRows() {
   return Object.assign({ order: [], hidden: [] }, store.get(key('homeRows'), {}));
 }
@@ -120,13 +121,31 @@ export function withShelfRows(hubs, shelfHubs) {
   return hubs.slice(0, cw + 1).concat(shelfHubs, hubs.slice(cw + 1));
 }
 
+// Plex's themed rows (Santa's Nice List): the id is only a slot
+// (movie.curated.1.1) that the next theme gets too, so these are hidden by
+// title, or all of them at once.
+export const ALL_THEMED = 'themed:*';
+export const isThemed = hb => /\.curated(\.|$)/.test(hb.hubIdentifier || '');
+export const hideKey = hb => (isThemed(hb) ? 'themed:' + hb.title : hb.hubIdentifier);
+export const isHidden = (hb, hidden) => hidden.indexOf(hideKey(hb)) >= 0 || (isThemed(hb) && hidden.indexOf(ALL_THEMED) >= 0);
+
+// Ones hidden by id, before that: by the title they have now.
+export function nameThemed(hubs) {
+  const r = homeRows();
+  const old = hubs.filter(hb => isThemed(hb) && r.hidden.indexOf(hb.hubIdentifier) >= 0);
+  if (!old.length) return;
+  const ids = old.map(hb => hb.hubIdentifier);
+  r.hidden = r.hidden.filter(id => ids.indexOf(id) < 0).concat(old.map(hideKey).filter(k => r.hidden.indexOf(k) < 0));
+  setHomeRows(r);
+}
+
 // Hubs in the user's order with the hidden ones left out. Hubs not ordered
 // yet (new ones from the server) keep their place relative to the server's
 // list, after the ordered ones that came before them there.
 // keepHidden: all of them, in order (the Settings editor).
 export function arrangeHubs(hubs, { keepHidden = false } = {}) {
   const { order, hidden } = homeRows();
-  const shown = keepHidden ? hubs : hubs.filter(hb => hidden.indexOf(hb.hubIdentifier) === -1);
+  const shown = keepHidden ? hubs : hubs.filter(hb => !isHidden(hb, hidden));
   if (!order.length) return shown;
   const rank = new Map();
   let last = -1;

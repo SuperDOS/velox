@@ -26,7 +26,7 @@ import { UI_SIZES } from '../util/screen.js';
 import { showScreensaver } from '../ui/screensaver.js';
 import { FOCUS_STYLES } from '../ui/focusfx.js';
 import { CAROUSEL_SOURCES, MIN_SCORES, RELEASED, hiddenCount, clearHidden } from '../ui/carousel.js';
-import { shelves, barShelves, homeRows, setHomeRows, arrangeHubs, withShelfRows, setShelfOnHome, moveShelf, unpinShelf } from '../util/shelves.js';
+import { shelves, barShelves, homeRows, setHomeRows, arrangeHubs, nameThemed, isThemed, isHidden, hideKey, ALL_THEMED, withShelfRows, setShelfOnHome, moveShelf, unpinShelf } from '../util/shelves.js';
 import * as icons from '../ui/icons.js';
 import { SUB_SIZES, SUB_COLOURS, SUB_POSITIONS, SUB_BACKS, SUB_BACK_CLASS, SUB_FONTS, SUB_WEIGHTS, SUB_CUSTOM, subColour, stepSubColour, loadSubStyle, saveSubStyle } from '../player/substyle.js';
 import { topBar, setTopBar, arrangeNav, NAV_ICONS, UNHIDEABLE } from '../util/topbar.js';
@@ -57,6 +57,7 @@ const nightSkies = () => Object.assign({ auto: 'Auto (' + SKY_BANDS[zoneBand()].
 const SAVER_SCENES = { random: 'Random', aurora: 'Northern lights', nebula: 'Nebula', plasma: 'Silk', fireflies: 'Fireflies', lava: 'Lava lamp', waves: 'Wave machine', pool: 'Pool', blackhole: 'Black hole' };
 const TEXT_LABELS = { small: 'Small', medium: 'Medium', large: 'Large' };
 const CLOCKS = { 24: '24-hour', 12: '12-hour', off: 'Off' };
+const REWINDS = { 0: 'Off', 5: '5 seconds', 10: '10 seconds', 15: '15 seconds', 30: '30 seconds' };
 const VIEWS = { grid: 'Grid', list: 'List' };
 const ACTIONS = { play: 'Play', page: 'Open details' };
 const SPACINGS = { tight: 'Tight', normal: 'Normal', spacious: 'Spacious' };
@@ -154,6 +155,8 @@ export function SettingsScreen() {
       tip(cycleRow('Skip ads (recordings)', 'adSkip', SKIPS), 'Ad breaks Plex marked in TV recordings.'),
       tip(stepRow('Skip back', 'skipBack'), 'How far ◀ on the remote jumps back.'),
       tip(stepRow('Skip forward', 'skipForward'), 'How far ▶ on the remote jumps ahead.'),
+      tip(cycleRow('Rewind when resuming', 'resumeRewind', REWINDS), 'Something you\'re partway through starts this much before where you stopped.'),
+      tip(cycleRow('Rewind after a pause', 'pauseRewind', REWINDS), 'After a pause of more than ten seconds, playing goes on from this much earlier.'),
       { heading: 'Intro and credits marks' },
       tip(cycleRow('From chapter names', 'chapterMarkers', CHAPTER_MARKERS), 'Find intros, recaps and credits by the file\'s chapter names (Intro, Recap, Credits…) when Plex hasn\'t marked them.'),
       ...(pref('chapterMarkers') === 'off' ? [] : [
@@ -683,6 +686,7 @@ export function SettingsScreen() {
       extraList = lists.map(p => ({ item: p, note: 'playlist' }))
         .concat([].concat.apply([], cols).map(c => ({ item: c, note: 'collection' })));
     }
+    nameThemed(hubList);
     const label = x => x.title + '  (' + x.note + ')';
     const rowOf = sh => ({ hubIdentifier: 'shelf:' + sh.ratingKey, title: sh.title, note: sh.kind, shelf: sh });
     const onRows = shelves().filter(sh => sh.onHome).map(rowOf);
@@ -696,18 +700,22 @@ export function SettingsScreen() {
     if (typeof focus === 'string') focus = Math.max(0, list.findIndex(x => x.hubIdentifier === focus));
     const ids = list.map(x => x.hubIdentifier);
     let menu = null;
+    const hide = (r, x) => {
+      r.hidden = r.hidden.concat([hideKey(x)]);
+      r.names = Object.assign({}, r.names, { [hideKey(x)]: x.title }); // for when the row isn't up
+    };
     const move = (i, dir) => {
       const j = i + dir;
       if (j < 0 || j >= ids.length) return;
       const t = ids[i]; ids[i] = ids[j]; ids[j] = t;
-      setHomeRows({ order: ids, hidden: homeRows().hidden });
+      setHomeRows(Object.assign(homeRows(), { order: ids }));
       menu.close();
       editRows(j);
     };
     // The ◀ ▶ marks take the tick's place, so an eye shows what's hidden.
     const items = list.map((x, i) => {
       const isShelf = !!(x.shelf || x.item);
-      const shown = isShelf ? !x.off : homeRows().hidden.indexOf(x.hubIdentifier) === -1;
+      const shown = isShelf ? !x.off : !isHidden(x, homeRows().hidden);
       return {
         icon: shown ? icons.eye : icons.eyeOff,
         label: isShelf ? label(x) : x.title, // the eye says shown or hidden
@@ -721,7 +729,15 @@ export function SettingsScreen() {
             return;
           }
           const r = homeRows();
-          r.hidden = shown ? r.hidden.concat([x.hubIdentifier]) : r.hidden.filter(id => id !== x.hubIdentifier);
+          if (shown) hide(r, x);
+          else {
+            // One themed row back while all are hidden: the others up now stay hidden.
+            if (isThemed(x) && r.hidden.indexOf(ALL_THEMED) >= 0) {
+              r.hidden = r.hidden.filter(id => id !== ALL_THEMED);
+              list.filter(y => isThemed(y) && y !== x && !isHidden(y, r.hidden)).forEach(y => hide(r, y));
+            }
+            r.hidden = r.hidden.filter(id => id !== hideKey(x));
+          }
           if (!r.order.length) r.order = ids.slice();
           setHomeRows(r);
           menu.close();
@@ -729,7 +745,28 @@ export function SettingsScreen() {
         },
         adjust: dir => move(i, dir),
       };
-    }).concat([null, { label: 'Back to Plex\'s order, all shown', run: () => { setHomeRows({ order: [], hidden: [] }); build(); } }]);
+    });
+    // Hidden rows that aren't up now, so they can be brought back, and all of
+    // Plex's themed rows in one.
+    const now = homeRows();
+    const known = list.map(hideKey);
+    const flip = (key, hidden) => () => {
+      const r = homeRows();
+      r.hidden = hidden ? r.hidden.filter(id => id !== key) : r.hidden.concat([key]);
+      setHomeRows(r);
+      const at = items.findIndex(it => it.key === key);
+      menu.close();
+      editRows(at);
+    };
+    now.hidden.filter(id => id !== ALL_THEMED && known.indexOf(id) < 0).forEach(id => {
+      const name = id.indexOf('themed:') === 0 ? id.slice(7) : (now.names || {})[id];
+      if (name) items.push({ key: id, icon: icons.eyeOff, label: name + '  (not up now)', stay: true, run: flip(id, true) });
+    });
+    if (list.some(isThemed) || now.hidden.some(id => id.indexOf('themed:') === 0)) {
+      const off = now.hidden.indexOf(ALL_THEMED) >= 0;
+      items.push({ key: ALL_THEMED, icon: off ? icons.eyeOff : icons.eye, label: 'All of Plex\'s themed rows', stay: true, run: flip(ALL_THEMED, off) });
+    }
+    items.push(null, { label: 'Back to Plex\'s order, all shown', run: () => { setHomeRows({ order: [], hidden: [] }); build(); } });
     menu = showMenu({ title: 'Rows on Home', subtitle: 'OK shows or hides  ·  ◀ moves up  ·  ▶ moves down', items, focus, onClose: build, oneLine: true });
   }
 
@@ -1036,7 +1073,7 @@ export function SettingsScreen() {
   }
 
   function checkSeerr() {
-    seerrCheck = 'Asking Seerr…';
+    seerrCheck = 'Checking Seerr…';
     seerr.reset();
     seerr.signIn().then(() => { const st = seerr.seerrState; seerrCheck = (st.userName || 'Yes') + (st.admin ? ' (admin)' : ''); checkSonarr(); },
       e => { seerrCheck = e.message; }).then(() => { if (el.isConnected) build(); });
