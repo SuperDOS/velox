@@ -1482,6 +1482,41 @@ html.focus-pop .row.active .tile.mag0 .tile-frame.pic-in, html.focus-pop .grid:n
 html.focus-pop .row-person.active .tile.mag0 .tile-frame.pic-in { background: var(--accent); } /* .pic-in: ui/images.js */
 html.focus-pop .season:not(.in-grid) .grid .tile.mag0 .tile-frame.pic-in, html.focus-pop .library.in-tools .grid .tile.mag0 .tile-frame.pic-in { background: var(--raised); }
 
+/* Expand cards (ui/opencard.js): the wide card over its poster, uncovered by transforms. */
+.xcard { position: absolute; left: 0; top: 0; z-index: 2; opacity: 0; visibility: hidden; transition: opacity 200ms ease, visibility 0s 260ms; pointer-events: none; }
+.xcard.in { opacity: 1; visibility: visible; transition: opacity 160ms ease; }
+.xcard-body, .xcard-clip, .xcard-inner { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+html.focus-magnify .xcard-body { transform: scale(1.05); }
+.xcard-clip, .xcard-inner { border-radius: 20px; overflow: hidden; transition: transform 260ms var(--ease); will-change: transform; }
+.xcard.in .xcard-clip, .xcard.in .xcard-inner { transition: transform 380ms var(--ease); }
+.square-tiles .xcard-clip, .square-tiles .xcard-inner { border-radius: 4px; }
+.xcard-art { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+.xcard.tile-missing .xcard-art { filter: grayscale(1); opacity: 0.4; }
+.xcard-fade { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: linear-gradient(33deg, rgba(0, 0, 0, 0.78) 0%, transparent 58%); }
+.xcard-logo { position: absolute; left: 22px; bottom: 20px; max-width: 280px; max-height: 84px; }
+.xcard-name { position: absolute; left: 22px; bottom: 20px; max-width: 400px; max-height: 72px; overflow: hidden; font: 600 30px/1.2 var(--display); color: var(--cream); }
+.xcard .over-bar.xcard-logo, .xcard .over-bar.xcard-name { bottom: 34px; }
+.xcard .by-owner { left: 58px; }
+/* Its border comes once it's open (the poster's goes meanwhile). */
+.xcard-ring { position: absolute; left: -8px; top: -8px; right: -8px; bottom: -8px; border: 6px solid var(--accent); border-radius: 28px; box-shadow: 0 0 36px var(--accent-glow); opacity: 0; }
+.square-tiles .xcard-ring { border-radius: 12px; }
+html.no-glow .xcard-ring { box-shadow: none; }
+.xcard.in .xcard-ring { opacity: 1; transition: opacity 120ms ease 180ms; }
+html.focus-magnify .xcard-ring { display: none; }
+html.focus-pop .xcard-ring { display: block; left: -3px; top: -3px; right: -3px; bottom: -3px; border-width: 3px; border-radius: 23px; box-shadow: none; }
+html.focus-pop.square-tiles .xcard-ring, html.focus-pop .square-tiles .xcard-ring { border-radius: 7px; }
+.row.active.xopen .ring { opacity: 0; }
+html.focus-magnify .row.active .tile.mag0.xon .tile-frame { transform: scale(1.05); }
+/* The poster under it: without its border at once, and gone when it's covered (its edge showed round the card's). */
+html .row.active .tile.mag0.xon .tile-frame { visibility: hidden; transition: transform 80ms ease-out, visibility 0s 180ms; }
+html.focus-pop .row.active .tile.mag0.xon .tile-frame, html.focus-pop .row.active .tile.mag0.xon .tile-frame.pic-in { box-shadow: none; background: var(--raised); }
+html.no-anim .row.active .tile.mag0.xon .tile-frame { transition: none; }
+.xopen .tile, .xopen .row-track { transition: transform 380ms var(--ease); }
+.xshut .tile { transition: transform 260ms var(--ease); }
+html.fast .xshut .tile, html.fast .xcard-clip, html.fast .xcard-inner { transition-duration: 110ms; }
+html.no-anim .xcard, html.no-anim .xcard-clip, html.no-anim .xcard-inner, html.no-anim .xcard-ring,
+html.no-anim .xopen .tile, html.no-anim .xopen .row-track, html.no-anim .xshut .tile { transition: none !important; }
+
 /* Settings → Appearance → Focus animation off: every style jumps (after the rules above, to win). */
 html.no-anim .tile-list, html.no-anim .tile-list::before,
 html.no-anim .row-track, html.no-anim .grid-track, html.no-anim .rows-track, html.no-anim .ring, html.no-anim .ring-pos,

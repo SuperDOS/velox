@@ -307,6 +307,8 @@ are the app's own code, rendered in headless Chrome.</sub>
 - **Interface size:** from Large (across the room) down to Smallest (up close).
 - **Row focus:** the focus follows along a row to the middle and the row slides under
   it there, or stays in the first place as in Plex's own apps (Settings → Look).
+- **Expand cards** (off by default): rest on a poster on Home or in a library's Recommended
+  and it widens into its artwork, an episode into its own picture.
 - **Focus style:**
   - Border: a border that glides between posters
   - Spotlight: the rest of the row dims

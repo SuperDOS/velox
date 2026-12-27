@@ -133,7 +133,7 @@ export function RowsScreen(title, load, { tabs: tabSection = null, tab = null, h
       const kind = g.wide ? 'wide' : 'poster';
       const row = new Row({
         title: g.title, kind, caption: true, items: g.items,
-        onFocus: onFocusItem, onSelect: g.onSelect || openItem,
+        onFocus: onFocusItem, onSelect: g.onSelect || openItem, expand: withHero,
       });
       row.title = g.title;
       row.kind = kind;

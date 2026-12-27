@@ -445,7 +445,7 @@ export function HomeScreen() {
           // Posters by default, Continue Watching included (an episode shows its
           // show's poster, with the progress bar).
           title: hb.title, kind, caption: kind === 'wide', items: hb.Metadata,
-          onFocus: onFocusItem, onSelect: select, more, ...rowPlace(),
+          onFocus: onFocusItem, onSelect: select, more, expand: true, ...rowPlace(),
         });
         row.hubId = hb.hubIdentifier;
         track.appendChild(row.el);

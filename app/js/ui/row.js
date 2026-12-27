@@ -4,6 +4,7 @@
 // track stops and the ring moves on to the last tile). Every move is compositor-only transforms; the ring never repaints.
 // left: where the first tile goes; width: of what the row lies in (Home beside
 // its left menu).
+// expand: its posters may widen into their artwork (ui/opencard.js).
 // more: { onSelect } adds a "View all" tile after the last item.
 import { h, setText, setTransform, toggleClass } from '../util/dom.js';
 import { arrowRight } from './icons.js';
@@ -12,13 +13,14 @@ import { W } from '../util/screen.js';
 import { magnify, magnifySpread } from './focusfx.js';
 import { pref } from '../util/prefs.js';
 import { holdJump } from '../input.js';
+import { OpenCard, expands, REST_MS } from './opencard.js';
 
 const GAP = 28;
 const LEFT = 96;
 const RIGHT = 96;   // the last tile stops this far from the right edge
 
 export class Row {
-  constructor({ title, kind = 'poster', size = KINDS[kind], items = [], caption = false, onFocus, onSelect, more = null, left = LEFT, width = W }) {
+  constructor({ title, kind = 'poster', size = KINDS[kind], items = [], caption = false, onFocus, onSelect, more = null, left = LEFT, width = W, expand = false }) {
     this.kind = kind;
     this.size = size; // the kind's tile size unless given (Fix match uses bigger posters)
     this.step = this.size.w + GAP;
@@ -45,6 +47,9 @@ export class Row {
     this.ring.style.width = (this.size.w + 16) + 'px';
     this.ring.style.height = (this.size.h + 16) + 'px';
 
+    this.expand = expand && expands(kind);
+    this.resting = '';  // the title the focus is on, while the row is in use
+    this.opened = '';   // the one that has widened
     this.captionH = caption ? 70 : 0;
     clip.style.height = (this.size.h + this.captionH + 24) + 'px';
     // Pop and Magnify grow the focused poster 10%: room under it, or it
@@ -114,6 +119,7 @@ export class Row {
   setActive(on) {
     this.active = on;
     toggleClass(this.el, 'active', on);
+    if (this.expand) this.rest();
   }
 
   focusIndex(i) {
@@ -121,6 +127,41 @@ export class Row {
     this.index = Math.max(0, Math.min(this.count() - 1, i));
     this.render();
     if (this.onFocus) this.onFocus(this.shown(), this);
+  }
+
+  // Expand cards: the focus is somewhere else, or here now. An open card shuts
+  // in the same movement; this one opens once the focus has rested on it.
+  rest() {
+    const item = this.active ? this.current() : null;
+    const key = item ? (item.$srv || '') + ':' + item.ratingKey : '';
+    if (key === this.resting) return;
+    this.resting = key;
+    clearTimeout(this.restTimer);
+    if (this.opened) this.openTo('');
+    if (key) this.restTimer = setTimeout(() => this.openCard(item, key), REST_MS);
+  }
+
+  async openCard(item, key) {
+    if (!this.card) this.card = new OpenCard(this.track, this.size);
+    const got = await this.card.fetch(item).catch(() => null);
+    if (!got || this.resting !== key || !this.el.isConnected) return;
+    const tile = this.pool[this.index % this.poolSize];
+    if (tile.index !== this.index) return;
+    this.card.fill(this.current(), tile, got);
+    setTransform(this.card.el, 'translateX(' + this.index * this.step + 'px)');
+    // Drawn covered for a frame first, so it's uncovered from there.
+    requestAnimationFrame(() => requestAnimationFrame(() => { if (this.resting === key) this.openTo(key); }));
+  }
+
+  openTo(key) {
+    this.opened = key;
+    this.card.cover(!!key);
+    // The tiles move only for this (app.css); otherwise they're just placed.
+    toggleClass(this.el, 'xopen', !!key);
+    toggleClass(this.el, 'xshut', !key);
+    clearTimeout(this.shutTimer);
+    if (!key) this.shutTimer = setTimeout(() => this.el.classList.remove('xshut'), 400);
+    this.render();
   }
 
   // Returns false at the edges so the parent can decide what to do.
@@ -142,6 +183,7 @@ export class Row {
   }
 
   render() {
+    if (this.expand) this.rest();
     const n = this.count();
     const x = this.index * this.step;
     // Settings → Look → Row focus: 'left' (as Plex's own apps) keeps the
@@ -151,6 +193,10 @@ export class Row {
     const maxScroll = Math.max(0, n * this.step - GAP - this.viewW);
     const centre = Math.round((this.viewW - this.size.w) / 2);
     this.scroll = pref('rowFocus') === 'left' ? x : Math.max(0, Math.min(maxScroll, x - centre));
+    // An open card: those after it move along, and the row slides only as far as it takes to fit.
+    const extra = this.opened ? this.card.w - this.size.w + 12 : 0; // 12: it's a little bigger too (Pop, Magnify)
+    if (extra) this.scroll = Math.max(this.scroll, x + this.card.w - this.viewW);
+    const moving = this.expand && /\bx(open|shut)\b/.test(this.el.className);
     // Tiles from the screen's left edge to its right edge.
     const first = Math.max(0, Math.floor((this.scroll - this.left) / this.step));
     const last = Math.min(this.items.length, first + this.poolSize);
@@ -158,9 +204,12 @@ export class Row {
       const tile = this.pool[i % this.poolSize];
       if (tile.index !== i) {
         tile.index = i;
-        setTransform(tile.el, 'translateX(' + i * this.step + 'px)');
+        // Used for another title now: it's put there, not slid across the row.
+        if (moving) { tile.el.style.transition = 'none'; setTimeout(() => { tile.el.style.transition = ''; }, 50); }
         tile.el.style.visibility = '';
       }
+      setTransform(tile.el, 'translateX(' + (i * this.step + (i > this.index ? extra : 0)) + 'px)');
+      if (this.expand) toggleClass(tile.el, 'xon', !!extra && i === this.index);
       fillTile(tile, this.items[i]);
       const d = Math.abs(i - this.index);
       magnify(tile, d <= this.spread ? d : -1);
@@ -175,7 +224,7 @@ export class Row {
     if (this.moreTile) {
       const at = this.items.length;
       this.moreTile.style.visibility = at ? '' : 'hidden';
-      setTransform(this.moreTile, 'translateX(' + at * this.step + 'px)');
+      setTransform(this.moreTile, 'translateX(' + (at * this.step + extra) + 'px)');
       const d = Math.abs(at - this.index);
       magnify(this.moreFx, d <= this.spread ? d : -1);
     }

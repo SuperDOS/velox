@@ -293,6 +293,7 @@ export function SettingsScreen() {
       { heading: 'Focus' },
       tip(cycleRow('Row focus', 'rowFocus', { left: 'Fixed on the left', middle: 'Follows to the middle' }),
         'Where the focused tile sits in a row: fixed on the left while the row slides (as Plex), or moving to the middle.'),
+      tip(toggleRow('Expand cards', 'expandCards'), 'Rest on a poster on Home or in a library\'s Recommended and it widens into its artwork.'),
       tip(cycleRow('Focus style', 'focusStyle', FOCUS_STYLES), 'How the focused tile stands out.'),
       tip(toggleRow('Focus animation', 'focusAnimation'), 'The focus glides from tile to tile instead of jumping.'),
       tip(toggleRow('Scroll long titles', 'scrollTitles'), 'A title too long to fit, on the focused poster or at the top of a menu, scrolls round so you can read it all. Off: it ends in “…”.'),
