@@ -33,12 +33,27 @@ function startService() {
   });
 }
 
-// Easy to type on a computer too: no look-alikes (0 o, 1 l i).
-const LETTERS = 'abcdefghjkmnpqrstuvwxyz23456789';
+// The page's address ends in a word, easy to type: a new one each time, so an
+// old page or someone else on the network doesn't happen on this prompt (the
+// service closes the page after a few wrong ones).
+const WORDS = ('actor alien apple april arrow autumn badge baker balloon banana banjo basket beach beaver berry bicycle biscuit blanket blossom bottle bridge bronze '
+  + 'bubble butter button cabin cactus camel camera candle canoe canyon captain caravan carpet carrot castle cello cherry chess cinema circus cloud clover '
+  + 'cobra cocoa coffee comedy comet compass cookie copper coral cotton cowboy coyote cricket crown crystal curtain daisy dancer desert diamond dolphin '
+  + 'donkey dragon drama drum eagle echo ember engine falcon feather ferry fiddle field finale flamingo flute forest fossil fountain garden garlic ginger '
+  + 'giraffe glacier goblin guitar hammer harbor harvest hazel hero hollow honey horizon hotel iceberg island ivory jacket jaguar jasmine jelly jester '
+  + 'jungle kettle kitten koala ladder lagoon lantern lemon leopard lizard lobster locket magic magnet mango maple marble meadow melon mirror monkey moose '
+  + 'mosaic mountain movie mustard ninja nutmeg oasis ocean olive orange orbit orchid otter oyster paddle panda papaya parade parrot peanut pebble pencil '
+  + 'penguin pepper piano picnic pilot pirate planet pocket popcorn potato prairie premiere pumpkin puppet puzzle rabbit raccoon radio rainbow raven ribbon '
+  + 'river robot rocket saddle saffron sailor salmon sandal satin scarlet scooter sequel shadow shark signal silver singer spider spinach squirrel stage '
+  + 'star station stereo summer sunset tango teapot thunder ticket tiger toffee tomato trailer trumpet tulip tunnel turtle umbrella valley vanilla velvet '
+  + 'village violin volcano waffle wagon walnut walrus whale willow window winter wizard yellow yogurt zebra').split(' ');
+let lastWord = '';
 function newToken() {
-  const n = new Uint8Array(8);
-  crypto.getRandomValues(n);
-  return Array.from(n, x => LETTERS[x % LETTERS.length]).join('');
+  const n = new Uint32Array(1);
+  let word;
+  do { crypto.getRandomValues(n); word = WORDS[n[0] % WORDS.length]; } while (word === lastWord);
+  lastWord = word;
+  return word;
 }
 
 async function post(path, body) {

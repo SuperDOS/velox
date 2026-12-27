@@ -11,15 +11,15 @@
 //     GET  /<token>     the page
 //     POST /<token>     v=<text>: kept for Velox's next poll, and the token is spent
 //
-// One prompt at a time, known by its token (made by Velox, shown only on the
-// TV); anything else is a 404, and thirty wrong guesses end the prompt's
-// page. Nothing is kept: the service quits a minute after its last request
+// One prompt at a time, known by its token (a word, made by Velox, shown only on the
+// TV); anything else is a 404, and eight wrong guesses end the prompt's
+// page (a browser asking for an icon isn't one). Nothing is kept: the service quits a minute after its last request
 // (Velox polls for as long as the prompt is open).
 var PORT = 41818;
 var IDLE_MS = 60000;
 var POLL_MS = 20000;
 var MAX_TEXT = 2000;
-var MAX_MISSES = 30;
+var MAX_MISSES = 8;
 
 var server = null;
 var listening = false;
@@ -137,7 +137,7 @@ function fromVelox(rq, rs, path) {
     body(rq, function (text) {
       var o = null;
       try { o = JSON.parse(text); } catch (e) {}
-      if (!o || !/^[a-z0-9]{6,32}$/.test(String(o.token || ''))) { json(rs, 400, { error: 'bad request' }); return; }
+      if (!o || !/^[a-z0-9]{4,32}$/.test(String(o.token || ''))) { json(rs, 400, { error: 'bad request' }); return; }
       end();
       session = {
         token: String(o.token), title: String(o.title || 'Text').slice(0, 200), placeholder: String(o.placeholder || '').slice(0, 200),
@@ -172,7 +172,7 @@ function fromVelox(rq, rs, path) {
 function fromNetwork(rq, rs, path) {
   var s = session;
   if (!s || path !== '/' + s.token) {
-    if (s && ++s.misses >= MAX_MISSES) end();
+    if (s && !/^\/(favicon|apple-touch-icon|robots|\.well-known)/.test(path) && ++s.misses >= MAX_MISSES) end();
     html(rs, 404, notePage('Nothing here', 'This page is only open while Velox is asking for text on the TV. Scan the code on the TV again.'));
     return;
   }
