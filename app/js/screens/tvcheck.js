@@ -330,7 +330,8 @@ export function TvCheckScreen() {
 
   function report() {
     const d = deviceInfo();
-    const chrome = /Chrome\/(\d+)/.exec(navigator.userAgent);
+    // Samsung's has no "Chrome/": "(KHTML, like Gecko) 76.0.3809.146/6.0 TV Safari/537.36".
+    const chrome = /(?:Chrome\/|Gecko\) )(\d+)\./.exec(navigator.userAgent);
     const tv = d.model + ', Tizen ' + (d.version || '?') + ', Chrome ' + (chrome ? chrome[1] : '?');
     const lines = results.map(r => ({ ok: 'ok', bad: 'BAD', note: 'note', run: 'stopped' })[r.state] + ' ' + r.name + (r.text ? ': ' + r.text : ''));
     const errs = recentErrors();
