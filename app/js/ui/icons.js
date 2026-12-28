@@ -65,7 +65,6 @@ export const goldGlobe = '<svg viewBox="4.7 0.5 14.6 22.5"><circle cx="12" cy="7
 const line = d => '<svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">' + d + '</g></svg>';
 export const playRect = line('<rect x="2.8" y="4.5" width="18.4" height="15" rx="2"/><path d="M10 9.2v5.6l4.6-2.8z"/>');
 export const person = line('<circle cx="12" cy="12" r="9.2"/><circle cx="12" cy="10" r="3.2"/><path d="M6.3 18.4c1.3-2.2 3.3-3.3 5.7-3.3s4.4 1.1 5.7 3.3"/>');
-export const switchUser = line('<path d="M3.5 8h16l-4-4M20.5 16h-16l4 4"/>');
 export const palette = line('<path d="M12 3a9 9 0 1 0 0 18c1.2 0 1.8-.8 1.8-1.7 0-.5-.2-.9-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1 .8-1.7 1.8-1.7H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3z"/><circle cx="7.5" cy="11" r="1.1"/><circle cx="10" cy="7.3" r="1.1"/><circle cx="14.6" cy="7.3" r="1.1"/><circle cx="17.3" cy="10.6" r="1.1"/>');
 export const sparkles = line('<path d="M10 3.5l1.6 4.6 4.6 1.6-4.6 1.6L10 15.9l-1.6-4.6-4.6-1.6 4.6-1.6z"/><path d="M17.5 13.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/>');
 export const saverTv = line('<rect x="2.8" y="4" width="18.4" height="12.6" rx="1.6"/><path d="M12 16.6v3.6M8.2 20.2h7.6"/><path d="M12 6.8l.9 2.4 2.4.9-2.4.9-.9 2.4-.9-2.4-2.4-.9 2.4-.9z"/>');

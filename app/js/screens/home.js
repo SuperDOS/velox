@@ -28,10 +28,10 @@ import { airingRows } from '../plex/airing.js';
 import { inProgressHub, IN_PROGRESS } from '../plex/inprogress.js';
 import { useKnownStills, lookForStills } from '../plex/stills.js';
 import { homeRow as seerrRow, onRowChange as onSeerrRow, ROW_ID as SEERR_ROW } from '../plex/seerr.js';
-import { arrangeNav, topBarVersion } from '../util/topbar.js';
+import { arrangeNav, isHidden, topBarVersion } from '../util/topbar.js';
 import { error, log } from '../util/log.js';
 import { onLibraryChange, onTitleChange } from '../plex/events.js';
-import { isAdmin } from '../homeUsers.js';
+import { cachedHomeUsers, isAdmin, loadHomeUsers } from '../homeUsers.js';
 import { publishPreview } from '../platform/preview.js';
 import { showMenu } from '../ui/menu.js';
 import { SideMenu, sideMenu, sideEdge, sideContent } from '../ui/sidemenu.js';
@@ -43,7 +43,6 @@ const rowsTop = () => (sideMenu() ? 528 : 600);
 const SIDE_PINNED = 6; // the most pinned ones in the left menu, then a list
 const PIN = MENU_ICONS.find(x => x[0] === 'pin')[2];
 const NAV_PAD = 80; // wider than the 64px edge fade in app.css
-const HOME_NAV_INDEX = 1; // the profile comes before Home
 
 export function heroArtPath(item) {
   if (item.type === 'episode' || item.type === 'season') return item.grandparentArt || item.art;
@@ -133,7 +132,7 @@ export function HomeScreen() {
   let builtWith = prefsVersion();
   let carouselWas = pref('heroCarousel');
   let navItems = [];
-  let navIndex = HOME_NAV_INDEX;
+  let navIndex = 0;
   let navScroll = 0;
   let loadedServer = null;
   let loadedAt = 0;
@@ -155,6 +154,16 @@ export function HomeScreen() {
   let builtTopBar = -1;
   let navFitted = false;
 
+  // The user's picture, first in the menu: opens "Who's watching?". Only with
+  // someone to switch to, and unless this user hid it (Settings → Home → Menu entries).
+  function profileItems() {
+    const users = cachedHomeUsers();
+    if (users.length < 2 || isHidden('profile')) return [];
+    const user = users.find(u => session.user && u.uuid === session.user.uuid) || session.user || {};
+    return [{ label: user.title || user.username || 'Switch user', id: 'profile', avatar: user }];
+  }
+  const hasProfile = () => !!navItems[0] && navItems[0].id === 'profile';
+
   function buildNav(sections) {
     homeSections = sections; // the carousel's random picks come from these
     const all = barShelves();
@@ -162,8 +171,8 @@ export function HomeScreen() {
     const fits = sideMenu() ? (all.length > SIDE_PINNED ? SIDE_PINNED - 1 : SIDE_PINNED) : inlineShelves;
     const inline = pref('shelvesInBar') === 'list' ? [] : all.slice(0, fits);
     navTrack.innerHTML = '';
-    // Settings → Home → Top bar: this user's order, after the profile and
-    // Home. Pinned shelves are one block, opened up here into names and a list.
+    // Settings → Home → Top bar: this user's order, after their
+    // picture and Home. Pinned shelves are one block, opened up here into names and a list.
     const extra = session.shared.length ? extraSections : [];
     const firstOfKind = {};
     const entries = sections.map(s => {
@@ -183,15 +192,14 @@ export function HomeScreen() {
       .concat(isAdmin() ? [{ navId: 'insights', items: [{ label: 'Insights', id: 'insights', icon: icons.insights }] }] : [])
       .concat([{ navId: 'search', items: [{ label: 'Search', id: 'search', icon: icons.search }] },
         { navId: 'settings', items: [{ label: 'Settings', id: 'settings', icon: icons.gear }] }]);
-    const user = session.user || {};
-    navItems = [
-      { label: user.title || user.username || 'Profile', id: 'profile', avatar: user, end: icons.switchUser },
-      { label: 'Home', id: 'home' },
-    ].concat([].concat.apply([], arrangeNav(entries).map(e => {
+    const had = hasProfile();
+    navItems = profileItems().concat([{ label: 'Home', id: 'home' }], [].concat.apply([], arrangeNav(entries).map(e => {
       e.items.forEach(n => { if (n.section) n.iconKey = e.navId; else if (n.shelf) n.iconKey = shelfKey(n.shelf); });
       return e.items;
     })));
     builtTopBar = topBarVersion();
+    // The picture came or went at the front: stay on the same entry.
+    if (had !== hasProfile()) navIndex = Math.max(0, navIndex + (had ? -1 : 1));
     navIndex = Math.min(navIndex, navItems.length - 1);
     // A line between names and icons, wherever one turns into the other, and
     // around the pinned ones, so they don't read as libraries.
@@ -214,12 +222,12 @@ export function HomeScreen() {
       if (n.avatar) {
         n.el.classList.add('nav-profile');
         userAvatar(n.el, n.avatar.thumb, n.label);
+        return;
       }
       if (n.icon) n.el.innerHTML = n.icon;
       const given = !n.icon && n.iconKey && givenIcon(n.iconKey);
       if (given) h('i', 'nav-given', n.el).innerHTML = given;
       if (!n.icon) h('span', '', n.el).textContent = n.label + (n.id === 'shelves' || (n.also && n.also.length) ? '  ▾' : '');
-      if (n.end) h('i', 'nav-end', n.el).innerHTML = n.end;
     });
     fitNav();
     renderNav();
@@ -379,7 +387,7 @@ export function HomeScreen() {
     if (isFast()) return;
     settle.cancel();
     navFrom = zone;
-    navIndex = HOME_NAV_INDEX;
+    navIndex = Math.max(0, navItems.findIndex(n => n.id === 'home'));
     setZone('nav');
   }
 
@@ -667,6 +675,13 @@ export function HomeScreen() {
   // Inter swaps in after first paint and changes the label widths.
   if (document.fonts) document.fonts.ready.then(() => { if (!dead) refitNav(); });
   load();
+  // Who's in the Plex Home, for the picture in the menu: once Home is up, as
+  // plex.tv can be slow to answer.
+  setTimeout(() => {
+    if (dead) return;
+    const before = JSON.stringify(profileItems());
+    loadHomeUsers().then(() => { if (!dead && JSON.stringify(profileItems()) !== before) refitNav(); }, () => {});
+  }, 3000);
 
   // Hold OK on a library or a pinned one: its icon.
   function navIcon(n) {

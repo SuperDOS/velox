@@ -1,7 +1,7 @@
 // Home's top bar, in each user's own order and without what they hid:
 // libraries, the pinned shelves (as one block: how many sit in the bar
-// depends on the room), and the icons. The profile and Home stay at the start
-// and Settings can't be hidden. Saved on this TV, per user.
+// depends on the room), and the icons. The user's picture (hidden or not)
+// and Home stay at the start, and Settings can't be hidden. Saved on this TV, per user.
 import * as store from './store.js';
 import { session } from '../session.js';
 import { pref } from './prefs.js';

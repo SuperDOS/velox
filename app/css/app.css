@@ -204,11 +204,8 @@ html.painted-edges .hero-summary, html.painted-edges .detail-summary { text-shad
 }
 .user-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .nav-item.focus .user-avatar, .side-item.focus .user-avatar { background: rgba(var(--bg-rgb), 0.14); }
-.nav-profile { padding: 0 16px; }
-.nav-profile .user-avatar { margin-right: 12px; }
-.nav-profile span { max-width: 240px; overflow: hidden; text-overflow: ellipsis; line-height: 1.4; }
-.nav-end { flex-shrink: 0; margin-left: 12px; }
-.nav-end svg, .side-end svg { width: 22px; height: 22px; display: block; }
+.nav-profile { width: 52px; padding: 0; } /* just the picture; focused, the bar's light circle rings it */
+.nav-profile .user-avatar { width: 40px; height: 40px; }
 .nav-icon { width: 52px; padding: 0; }
 .nav-icon svg { width: 28px; height: 28px; display: block; }
 .nav-given { flex-shrink: 0; margin-right: 12px; }
@@ -246,10 +243,7 @@ html.painted-edges .hero-summary, html.painted-edges .detail-summary { text-shad
 .side-icon svg { position: absolute; left: 18px; top: 14px; width: 28px; height: 28px; display: block; }
 .side-icon .user-avatar { position: absolute; left: 14px; top: 10px; font-style: normal; }
 .side-name { position: absolute; left: 78px; right: 18px; top: 0; overflow: hidden; text-overflow: ellipsis; opacity: 0; }
-.side-item.has-end .side-name { right: 48px; }
-.side-end { position: absolute; right: 16px; top: 17px; opacity: 0; }
 .side-menu.names .side-name { opacity: 1; transition: opacity 180ms ease; }
-.side-menu.names .side-end { opacity: 1; transition: opacity 180ms ease; }
 .side-sep { position: absolute; left: 16px; width: 32px; height: 2px; border-radius: 1px; background: rgba(var(--cream-rgb), 0.18); }
 .side-tag {
   position: absolute; left: 140px; top: 0; height: 56px; padding: 0 24px; border-radius: 28px; opacity: 0;
