@@ -278,8 +278,10 @@ export function TvCheckScreen() {
     });
     await step('Startup animations', async () => (await workerCanvas() ? ['ok', ''] : ['bad', 'no canvas in a worker']));
     await step('Moving around', async () => {
+      // This page standing still first: the most the TV shows now (50 or 60 a second).
+      const still = await frames(() => sleep(1500));
       const r = await movement();
-      return r ? [r.fps >= 40 ? 'ok' : 'note', r.fps + ' fps, slowest 5% ' + r.p95 + ' ms, worst ' + r.max + ' ms'] : ['note', 'not measured'];
+      return r ? [r.fps >= 40 ? 'ok' : 'note', r.fps + ' of ' + Math.max(r.fps, still ? still.fps : 0) + ' fps, slowest 5% ' + r.p95 + ' ms, worst ' + r.max + ' ms'] : ['note', 'not measured'];
     });
     await step('Home bar tiles', async () => { const s = previewState(); return [s === 'ok' ? 'ok' : s === 'not accepted' ? 'bad' : 'note', s]; });
     await step('Typing on a phone', async () => {
