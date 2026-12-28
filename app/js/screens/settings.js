@@ -32,6 +32,7 @@ import * as icons from '../ui/icons.js';
 import { loadLook, applyLook, drawLine, lookSummary, fitted } from '../player/substyle.js';
 import { fresh } from '../input.js';
 import { SubEditorScreen } from './subeditor.js';
+import { TvCheckScreen } from './tvcheck.js';
 import { topBar, setTopBar, arrangeNav, NAV_ICONS, UNHIDEABLE } from '../util/topbar.js';
 import * as seerr from '../plex/seerr.js';
 import { LANGUAGES, languageName } from '../player/tracks.js';
@@ -366,6 +367,8 @@ export function SettingsScreen() {
       tip({ label: 'Version', value: VERSION + (DEV ? ' (dev)' : ''), run: () => {} }, 'Velox for Samsung TV.'),
       tip({ label: 'Updates', value: updateLabel(), run: checkUpdate }, 'OK looks on GitHub for a newer Velox and shows what\'s new in it.'),
       tip(toggleRow('Check for updates', 'updateCheck'), 'Look for a newer Velox when it starts, at most twice a day, and say once when there is one.'),
+      tip({ label: 'Check this TV', value: 'About 2 minutes', run: () => router.push(TvCheckScreen()) },
+        'Tries what Velox needs from the TV, plays a few short clips and asks how they looked. At the end, a code to send the result with. Nothing is marked as watched.'),
       tip({ label: 'Source code', value: 'github.com/SuperDOS/velox', run: () => {}, qr: 'https://github.com/SuperDOS/velox' },
         'Velox is free and open source. Releases, changes and bug reports are on GitHub.'),
       tip({ label: 'Support Velox', value: 'ko-fi.com/superdos', run: () => {}, qr: 'https://ko-fi.com/superdos' },

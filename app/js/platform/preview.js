@@ -138,3 +138,6 @@ export function readDeepLink() {
     return null;
   }
 }
+
+// For Settings → About → Check this TV: how the last tiles went.
+export const previewState = () => (published ? 'ok' : !last ? 'nothing sent' : inFlight ? 'no reply yet' : 'not accepted');

@@ -43,6 +43,12 @@ function startService() {
     }
   });
 }
+// Settings → About → Check this TV: does the service start and give its page?
+export async function checkYoutubePage() {
+  await startService();
+  const res = await fetch(LOCAL_PAGE);
+  if (!res.ok) throw new Error('page ' + res.status);
+}
 const SKIP = 10;
 
 function openInApp(id) {

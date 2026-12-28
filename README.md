@@ -5,7 +5,7 @@
 <h1 align="center">Velox</h1>
 
 <p align="center">
-  <b>A fast Plex app for Samsung TVs, including older Tizen 6.0 models.</b><br>
+  <b>A fast Plex app for Samsung TVs, including older Tizen 5.5 and 6.0 models.</b><br>
   Opens in about a second, scrolls smoothly, plays your files as they are.
 </p>
 
@@ -15,7 +15,7 @@ your watch history. What's different is how it feels. It opens in about a second
 official app takes about a minute on these TVs), rows and grids scroll without
 stuttering, and almost every file plays directly on the TV's own hardware.
 
-It runs on Samsung TVs from 2020 on and was made on a 2021 Frame (Tizen 6.0). It's
+It runs on Samsung TVs from 2020 on (Tizen 5.5 and newer) and was made on a 2021 Frame (Tizen 6.0). It's
 built on [SamSUCKS](https://github.com/rfaile313/samsucks) by rfaile313.
 
 <p align="center">
@@ -377,8 +377,10 @@ runs the same app code as the TV.</sub>
 ## Install
 
 You need:
-- a Samsung TV from 2020 or newer (tested on a 2021 Frame, Tizen 6.0; the original
-  project was tested on a 2022 Q60B, Tizen 6.5),
+- a Samsung TV from 2020 or newer, Tizen 5.5 and up (tested on a 2021 Frame, Tizen 6.0; the
+  original project was tested on a 2022 Q60B, Tizen 6.5; Tizen 5.5 is reported working by a
+  user). On a TV not listed here, Settings → About → **Check this TV** tries everything in about
+  two minutes and gives you a code to send the result with,
 - a Mac or Linux computer on the same network, with `git`, `zip` and
   [Node.js](https://nodejs.org) 18 or newer,
 - a Plex Media Server the TV can reach. If the TV and server are on different VLANs,
@@ -416,7 +418,7 @@ cp .env.example .env    # the build script reads it; nothing in it needs changin
 ```
 
 This makes `build/velox.wgt`. `--bundle` packs the app into one script with esbuild
-(fetched by `npx` the first time). Tizen 6.0 needs it, since its browser won't load
+(fetched by `npx` the first time). Tizen 5.5 and 6.0 need it, since their browser won't load
 JavaScript modules from an app's own files, and it works on newer TVs too.
 
 **4. Install on the TV**
@@ -516,6 +518,8 @@ modules directly with `<link rel="modulepreload">`.
 <details>
 <summary><b>Tizen and Plex notes</b></summary>
 
+- Tizen 5.5 is Chromium 69: `js/util/compat.js` fills in what it lacks (`Object.fromEntries`,
+  a sort that keeps equal items in order).
 - Tizen 6.0 (Chromium 76) blocks `<script type="module">` from `file://`; Tizen 6.5
   allows it. Hence `--bundle`.
 - No zoom-to-fill: AVPlay rejects a display rect larger than the screen, and its

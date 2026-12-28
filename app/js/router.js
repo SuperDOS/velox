@@ -12,6 +12,28 @@ let keyGuard = null; // sees every key first (the screensaver swallows its wake-
 let modal = null; // e.g. an item menu over the current screen; gets every key
 const pushes = {}; // screen name → times pushed
 
+// The first screen (Home) shown in place of the top one and given the arrows,
+// until giveBack() or Back: Check this TV measures its speed there.
+let borrowed = null;
+export function borrowFirst() {
+  const top = stack[stack.length - 1];
+  const screen = stack[0];
+  if (borrowed || !top || screen === top) return null;
+  hide(top);
+  reveal(screen);
+  borrowed = {
+    screen,
+    giveBack() {
+      if (!borrowed) return;
+      borrowed = null;
+      hide(screen);
+      reveal(top);
+    },
+  };
+  return borrowed;
+}
+const endBorrow = () => { if (borrowed) borrowed.giveBack(); };
+
 export function setKeyGuard(fn) {
   keyGuard = fn;
 }
@@ -22,6 +44,13 @@ export function init(container, onGlobalKey) {
   setHandler(action => {
     if (keyGuard && keyGuard(action)) return;
     if (modal) { modal.onKey(action); return; }
+    if (borrowed) {
+      if (action === 'back') borrowed.giveBack(); // and on to the page that borrowed it
+      else {
+        if (/^(up|down|left|right)$/.test(action)) borrowed.screen.onKey(action);
+        return;
+      }
+    }
     const top = stack[stack.length - 1];
     if (top && top.onKey && top.onKey(action) === true) return;
     if (globalKey && globalKey(action) === true) return;
@@ -56,6 +85,7 @@ export function replace(screen) {
 
 // Clear everything and start over from one screen (sign in/out, server switch).
 export function reset(screen) {
+  endBorrow();
   while (stack.length) destroy(stack.pop());
   push(screen);
 }
@@ -67,6 +97,7 @@ function destroy(screen) {
 }
 
 export function back() {
+  endBorrow();
   if (stack.length <= 1) {
     hideApp();
     return;
@@ -77,6 +108,7 @@ export function back() {
 
 // Back to the first screen (Home), dropping everything above it.
 export function home() {
+  endBorrow();
   if (stack.length <= 1) return;
   while (stack.length > 1) destroy(stack.pop());
   reveal(stack[0]);

@@ -4,7 +4,7 @@
 #   ./scripts/deploy.sh --dev         dev build: perf overlay, logs + remote control via tools/devserver.mjs
 #   ./scripts/deploy.sh --build-only  just produce build/app (no TV needed)
 #   ./scripts/deploy.sh --no-run      install but don't launch
-#   ./scripts/deploy.sh --bundle      one classic script instead of ES modules (needed on Tizen 6.0)
+#   ./scripts/deploy.sh --bundle      one classic script instead of ES modules (needed on Tizen 5.5 and 6.0)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -61,11 +61,11 @@ else
   sed -i.bak "s/^export const VERSION = .*/export const VERSION = '$VERSION';/" "$OUT/js/config.js" && rm "$OUT/js/config.js.bak"
 fi
 if [ "$BUNDLE" = 1 ]; then
-  # Tizen 6.0 (Chromium 76) won't load module scripts from file://, so ship one
+  # Tizen 5.5 and 6.0 (Chromium 69 and 76) won't load module scripts from file://, so ship one
   # classic script instead.
   # Release builds have no js/dev/; its import is behind `if (DEV)`, so leave it unresolved.
   EXTERNAL=""; [ "$DEV" = 1 ] || EXTERNAL="--external:./dev/remote.js"
-  npx --yes esbuild@0.24.0 "$OUT/js/main.js" --bundle --format=iife --target=chrome76 \
+  npx --yes esbuild@0.24.0 "$OUT/js/main.js" --bundle --format=iife --target=chrome69 \
     $EXTERNAL --log-level=warning --outfile="$OUT/bundle.js"
   rm -rf "$OUT/js"
   sed -i.bak 's|<script type="module" src="js/main.js"></script>|<script src="bundle.js"></script>|' "$OUT/index.html" && rm "$OUT/index.html.bak"

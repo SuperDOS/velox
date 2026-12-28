@@ -32,6 +32,19 @@ export const warn = (...a) => { console.warn(...a); emit('warn', a); };
 export const error = (...a) => { console.error(...a); emit('error', a); };
 export const perf = (...a) => emit('perf', a);
 
+// The last uncaught errors since the start, for Settings → About → Check this
+// TV. They end up in a public report: no addresses, tokens or long texts.
+const caught = [];
+const clean = t => String(t).replace(/\b(?:https?|file|blob):\S*/g, '(address)').replace(/\b\d+\.\d+\.\d+\.\d+\b/g, '(ip)').replace(/["'“‘`].*["'”’`]/g, '(text)').slice(0, 90);
+function keep(text) {
+  const t = clean(text);
+  if (caught.indexOf(t) < 0) caught.push(t);
+  if (caught.length > 4) caught.shift();
+}
+export const recentErrors = () => caught.slice();
+window.addEventListener('error', e => { if (e.message) keep(e.message + (e.lineno ? ' @' + e.lineno + ':' + e.colno : '')); });
+window.addEventListener('unhandledrejection', e => keep((e.reason && e.reason.message) || e.reason));
+
 if (DEV) {
   window.addEventListener('error', e => error('uncaught', e.message, (e.filename || '') + ':' + e.lineno, e.error || ''));
   window.addEventListener('unhandledrejection', e => error('unhandled rejection', e.reason));
