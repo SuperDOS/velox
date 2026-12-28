@@ -94,12 +94,12 @@ function start() {
     if (pref('pickUserAtStart') && !pickedUser) {
       pickedUser = true;
       const show = users => {
-        if (users.length > 1) router.reset(WhosWatchingScreen({ users, onDone: start }));
+        if (users.length > 1) router.reset(WhosWatchingScreen({ fresh, onDone: start }));
         else start();
       };
       const cached = cachedHomeUsers();
       const fresh = loadHomeUsers();
-      if (cached.length) { show(cached); fresh.catch(() => {}); } // fresher list for next time
+      if (cached.length) { show(cached); fresh.catch(() => {}); } // the screen takes the fresher list when it comes
       else {
         // Nothing saved yet: ask plex.tv, but don't hold up the start for long.
         const timeout = new Promise(resolve => setTimeout(() => resolve(null), 4000));
