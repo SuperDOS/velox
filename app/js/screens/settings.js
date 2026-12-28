@@ -806,7 +806,7 @@ export function SettingsScreen() {
     const ids = list.map(e => e.navId);
     let menu = null;
     // Menu rows: the entries, with the pinned ones listed under Pinned.
-    const rows = cachedHomeUsers().length > 1 ? [{ entry: { navId: 'profile', title: 'Your picture (switch user)' }, i: -1 }] : [];
+    const rows = cachedHomeUsers().length > 1 ? [{ entry: { navId: 'profile', title: 'Profile (switch user)' }, i: -1 }] : [];
     const lead = rows.length;
     list.forEach((e, i) => {
       rows.push({ entry: e, i });
