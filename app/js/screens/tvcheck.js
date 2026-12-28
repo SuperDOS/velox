@@ -18,7 +18,8 @@ import { openPhoneText } from '../ui/phonetext.js';
 import { checkYoutubePage } from '../ui/youtube.js';
 import { stopTheme } from '../ui/themeMusic.js';
 import { nativeSortStable } from '../util/compat.js';
-import { recentErrors, warn } from '../util/log.js';
+import { log, recentErrors, warn } from '../util/log.js';
+import * as store from '../util/store.js';
 import { uuid } from '../util/format.js';
 
 const ISSUES = 'https://github.com/SuperDOS/velox/issues/new';
@@ -219,7 +220,10 @@ export function TvCheckScreen() {
     results.push(r);
     const draw = () => { row.className = 'tvc-row ' + r.state; setText(mark, MARKS[r.state]); setText(text, r.text); };
     draw();
-    return (st, t) => { r.state = st; r.text = t || ''; draw(); };
+    return (st, t, quiet) => {
+      r.state = st; r.text = t || ''; draw();
+      if (!quiet) log('tv check:', st, name, r.text);
+    };
   }
 
   // fn returns [state, text]; a throw is a failure.
@@ -334,9 +338,17 @@ export function TvCheckScreen() {
     return { title: 'TV check: ' + d.model + ', Tizen ' + (d.version || '?'), body: ['Velox ' + VERSION + ' on ' + tv, '```', ...lines, '```', 'Anything else that looked wrong:', ''].join('\n') };
   }
 
+  // Kept, so leaving the page (or Velox) doesn't lose the code: it's there the
+  // next time the page opens, until another run or another version.
   function finish() {
-    state = 'done';
     const r = report();
+    store.set('tvCheck', { version: VERSION, report: r, results });
+    log('tv check: finished');
+    showEnd(r);
+  }
+
+  function showEnd(r) {
+    state = 'done';
     const bad = results.filter(x => x.state === 'bad').length;
     setText(hint, 'OK runs it again  ·  Back to leave');
     // A code can only hold so much: the errors go first, then the end of the list.
@@ -369,6 +381,13 @@ export function TvCheckScreen() {
       warn('tv check stopped', e);
       finish();
     });
+  }
+
+  const last = store.get('tvCheck');
+  if (last && last.version === VERSION && last.report) {
+    intro.style.display = 'none';
+    last.results.forEach(r => add(r.name)(r.state, r.text, true));
+    showEnd(last.report);
   }
 
   // Power, Home, another app: the clip must let go of the TV's video.
