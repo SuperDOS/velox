@@ -42,7 +42,7 @@ export class SideMenu {
       if (n.sepBefore) { h('i', 'side-sep', this.track).style.top = (y + SEP / 2 - 3) + 'px'; y += SEP; }
       n.y = y;
       y += STEP;
-      n.el = h('div', 'side-item', this.track);
+      n.el = h('div', 'side-item' + (n.avatar ? ' side-profile' : ''), this.track);
       n.el.style.top = n.y + 'px';
       const icon = h('i', 'side-icon', n.el);
       if (n.avatar) userAvatar(icon, n.avatar.thumb, n.label);

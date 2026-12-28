@@ -204,8 +204,10 @@ html.painted-edges .hero-summary, html.painted-edges .detail-summary { text-shad
 }
 .user-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .nav-item.focus .user-avatar, .side-item.focus .user-avatar { background: rgba(var(--bg-rgb), 0.14); }
-.nav-profile { width: 52px; padding: 0; } /* just the picture; focused, the bar's light circle rings it */
-.nav-profile .user-avatar { width: 40px; height: 40px; }
+.nav-profile { width: 52px; padding: 0; } /* just the picture, a thin ring around it when focused */
+.nav-profile .user-avatar { width: 44px; height: 44px; }
+.nav-profile.focus { background: none; color: var(--cream); }
+.nav-profile.focus .user-avatar, .side-menu:not(.names) .side-item.focus .user-avatar { box-shadow: 0 0 0 3px var(--cream); background: rgba(var(--cream-rgb), 0.16); }
 .nav-icon { width: 52px; padding: 0; }
 .nav-icon svg { width: 28px; height: 28px; display: block; }
 .nav-given { flex-shrink: 0; margin-right: 12px; }
@@ -241,7 +243,11 @@ html.painted-edges .hero-summary, html.painted-edges .detail-summary { text-shad
 .side-item.focus { color: var(--bg); background: var(--cream); }
 .side-icon { position: absolute; left: 0; top: 0; width: 64px; height: 56px; }
 .side-icon svg { position: absolute; left: 18px; top: 14px; width: 28px; height: 28px; display: block; }
-.side-icon .user-avatar { position: absolute; left: 14px; top: 10px; font-style: normal; }
+.side-icon .user-avatar { position: absolute; left: 10px; top: 6px; width: 44px; height: 44px; font-style: normal; }
+/* Without the names, a ring around the picture instead of the pill behind it;
+   with them it fills the pill's end. */
+.side-menu:not(.names) .side-profile.focus { background: none; color: var(--cream); }
+.side-menu.names .side-profile.focus .user-avatar { transform: scale(1.13); }
 .side-name { position: absolute; left: 78px; right: 18px; top: 0; overflow: hidden; text-overflow: ellipsis; opacity: 0; }
 .side-menu.names .side-name { opacity: 1; transition: opacity 180ms ease; }
 .side-sep { position: absolute; left: 16px; width: 32px; height: 2px; border-radius: 1px; background: rgba(var(--cream-rgb), 0.18); }
