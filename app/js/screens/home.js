@@ -172,7 +172,7 @@ export function HomeScreen() {
     const inline = pref('shelvesInBar') === 'list' ? [] : all.slice(0, fits);
     navTrack.innerHTML = '';
     // Settings → Home → Top bar: this user's order, after their
-    // picture and Home. Pinned shelves are one block, opened up here into names and a list.
+    // picture (no Home entry: you're on it, and Back goes to its top). Pinned shelves are one block, opened up here into names and a list.
     const extra = session.shared.length ? extraSections : [];
     const firstOfKind = {};
     const entries = sections.map(s => {
@@ -193,7 +193,7 @@ export function HomeScreen() {
       .concat([{ navId: 'search', items: [{ label: 'Search', id: 'search', icon: icons.search }] },
         { navId: 'settings', items: [{ label: 'Settings', id: 'settings', icon: icons.gear }] }]);
     const had = hasProfile();
-    navItems = profileItems().concat([{ label: 'Home', id: 'home' }], [].concat.apply([], arrangeNav(entries).map(e => {
+    navItems = profileItems().concat([].concat.apply([], arrangeNav(entries).map(e => {
       e.items.forEach(n => { if (n.section) n.iconKey = e.navId; else if (n.shelf) n.iconKey = shelfKey(n.shelf); });
       return e.items;
     })));
@@ -209,7 +209,7 @@ export function HomeScreen() {
       const seps = navItems.map((n, i) => sepAt(i));
       navItems.forEach((n, i) => {
         n.sepBefore = seps[i];
-        if (!n.avatar) n.icon = n.icon || (n.id === 'home' ? icons.home : n.id === 'shelves' ? PIN : (n.iconKey && givenIcon(n.iconKey)) || usualIcon(n.shelf || n.section));
+        if (!n.avatar) n.icon = n.icon || (n.id === 'shelves' ? PIN : (n.iconKey && givenIcon(n.iconKey)) || usualIcon(n.shelf || n.section));
       });
       side.setItems(navItems);
       navFitted = true;
@@ -278,7 +278,6 @@ export function HomeScreen() {
     scrollNav(); // measure before the class writes below dirty the style
     navItems.forEach((n, i) => {
       toggleClass(n.el, 'focus', zone === 'nav' && i === navIndex);
-      toggleClass(n.el, 'current', n.id === 'home');
     });
     toggleClass(el, 'in-nav', zone === 'nav');
   }
@@ -387,7 +386,7 @@ export function HomeScreen() {
     if (isFast()) return;
     settle.cancel();
     navFrom = zone;
-    navIndex = Math.max(0, navItems.findIndex(n => n.id === 'home'));
+    navIndex = hasProfile() ? 1 : 0; // the first entry, not the picture
     setZone('nav');
   }
 
@@ -697,12 +696,7 @@ export function HomeScreen() {
 
   function activateNav(n) {
     if (n.id === 'profile') { openUserPicker(); return; }
-    // Home, from down the page with the left menu: its top.
-    if (n.id === 'home' && sideMenu()) {
-      rowIndex = 0;
-      navFrom = heroOn() ? 'hero' : 'rows';
-      closeSide();
-    } else if (n.id === 'section' && n.also && n.also.length) libraryMenu(n);
+    if (n.id === 'section' && n.also && n.also.length) libraryMenu(n);
     else if (n.id === 'section') openLibrary(n.section);
     else if (n.id === 'shelf') openShelf(n.shelf);
     else if (n.id === 'shelves') {

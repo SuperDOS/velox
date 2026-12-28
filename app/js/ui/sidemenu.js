@@ -72,7 +72,7 @@ export class SideMenu {
     // Longer than the screen: the focused one kept mid-way.
     const scroll = at ? Math.round(Math.max(0, Math.min(this.inner - this.room, at.y + ITEM / 2 - this.room / 2))) : 0;
     setTransform(this.track, 'translateY(' + (-scroll) + 'px)');
-    this.items.forEach((n, i) => { toggleClass(n.el, 'focus', i === focused); toggleClass(n.el, 'current', !!n.current || n.id === 'home'); });
+    this.items.forEach((n, i) => { toggleClass(n.el, 'focus', i === focused); toggleClass(n.el, 'current', !!n.current); });
     const tag = open && how === 'never' && !!at;
     if (tag) {
       setText(this.tag, at.label);

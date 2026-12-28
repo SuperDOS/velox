@@ -730,8 +730,7 @@ export function SettingsScreen() {
     return r.hidden.length ? r.hidden.length + ' hidden' : 'Your order';
   }
   // Home's top bar for this user: OK shows or hides an entry, ◀ ▶ move it.
-  // Your picture (with a Plex Home) and Home stay at the start; the picture can
-  // be hidden, Settings can't. Under Pinned, ◀ ▶ moves a collection or playlist, and OK unpins it.
+  // Your picture (with a Plex Home) stays first; it can be hidden, Settings can't. Under Pinned, ◀ ▶ moves a collection or playlist, and OK unpins it.
   function topBarLabel() {
     const t = topBar();
     if (!t.order.length && !t.hidden.length) return 'The usual order';

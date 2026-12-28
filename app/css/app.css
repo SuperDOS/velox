@@ -192,7 +192,6 @@ html.painted-edges .hero-summary, html.painted-edges .detail-summary { text-shad
   font: 600 26px/1 var(--body); color: var(--dim); white-space: nowrap;
 }
 .nav-item span { display: block; padding-top: 1px; }
-.nav-item.current { color: var(--cream); }
 .nav-shelf span { max-width: 760px; overflow: hidden; text-overflow: ellipsis; line-height: 1.4; } /* only a name too long for the bar on its own is cut; the taller line keeps g, y, p whole */
 .menu-row svg { flex-shrink: 0; }
 .menu-oneline .menu-row span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.4; }
@@ -204,7 +203,7 @@ html.painted-edges .hero-summary, html.painted-edges .detail-summary { text-shad
 }
 .user-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .nav-item.focus .user-avatar, .side-item.focus .user-avatar { background: rgba(var(--bg-rgb), 0.14); }
-.nav-profile { width: 52px; padding: 0; } /* just the picture, a thin ring around it when focused */
+.nav-profile { width: 52px; padding: 0; margin-right: 14px; } /* just the picture, a thin ring around it when focused */
 .nav-profile .user-avatar { width: 44px; height: 44px; }
 .nav-profile.focus { background: none; color: var(--cream); }
 .nav-profile.focus .user-avatar, .side-menu:not(.names) .side-item.focus .user-avatar { box-shadow: 0 0 0 3px var(--cream); background: rgba(var(--cream-rgb), 0.16); }
