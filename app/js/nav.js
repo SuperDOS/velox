@@ -7,6 +7,7 @@ import { LibraryScreen } from './screens/library.js';
 import { PlayerScreen } from './screens/player.js';
 import { SearchScreen } from './screens/search.js';
 import { SettingsScreen } from './screens/settings.js';
+import { WhosWatchingScreen } from './screens/whoswatching.js';
 import { PersonScreen } from './screens/person.js';
 import { RowsScreen } from './screens/rows.js';
 import { HubScreen } from './screens/hub.js';
@@ -50,6 +51,13 @@ const SHUFFLE_SIZE = 40;
 // item for a little while after the removal, so Home hides these itself
 // until the server catches up.
 export const removedFromContinueWatching = new Set();
+
+export function openUserPicker() {
+  router.push(WhosWatchingScreen({
+    onCancel: router.back,
+    onDone: () => window.dispatchEvent(new Event('velox:restart')),
+  }));
+}
 
 export function openItem(item) {
   if (item.seerr) { openRequestTitle(item); return; } // from Seerr (Requests row, Search): its page, with Request

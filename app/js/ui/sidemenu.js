@@ -7,6 +7,7 @@
 import { h, setText, setTransform, toggleClass } from '../util/dom.js';
 import { H } from '../util/screen.js';
 import { pref } from '../util/prefs.js';
+import { userAvatar } from './avatar.js';
 
 const X = 48, NARROW = 80, WIDE = 316, WIDEST = 760; // as in app.css
 const PAD = 8, ITEM = 56, STEP = 60, SEP = 20;
@@ -31,7 +32,7 @@ export class SideMenu {
     this.items = [];
   }
 
-  // items: [{ label, icon, el (set here), sepBefore }]
+  // items: [{ label, icon, avatar? (a user, in place of the icon), el (set here), sepBefore }]
   setItems(items) {
     this.items = items;
     this.longest = 0;
@@ -41,9 +42,11 @@ export class SideMenu {
       if (n.sepBefore) { h('i', 'side-sep', this.track).style.top = (y + SEP / 2 - 3) + 'px'; y += SEP; }
       n.y = y;
       y += STEP;
-      n.el = h('div', 'side-item', this.track);
+      n.el = h('div', 'side-item' + (n.avatar ? ' side-profile' : ''), this.track);
       n.el.style.top = n.y + 'px';
-      h('i', 'side-icon', n.el).innerHTML = n.icon;
+      const icon = h('i', 'side-icon', n.el);
+      if (n.avatar) userAvatar(icon, n.avatar.thumb, n.label);
+      else icon.innerHTML = n.icon;
       n.nameEl = h('span', 'side-name', n.el);
       n.nameEl.textContent = n.label;
     });
@@ -69,7 +72,7 @@ export class SideMenu {
     // Longer than the screen: the focused one kept mid-way.
     const scroll = at ? Math.round(Math.max(0, Math.min(this.inner - this.room, at.y + ITEM / 2 - this.room / 2))) : 0;
     setTransform(this.track, 'translateY(' + (-scroll) + 'px)');
-    this.items.forEach((n, i) => { toggleClass(n.el, 'focus', i === focused); toggleClass(n.el, 'current', !!n.current || n.id === 'home'); });
+    this.items.forEach((n, i) => { toggleClass(n.el, 'focus', i === focused); toggleClass(n.el, 'current', !!n.current); });
     const tag = open && how === 'never' && !!at;
     if (tag) {
       setText(this.tag, at.label);

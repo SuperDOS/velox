@@ -85,11 +85,13 @@ export function forgetRows() {
 
 // The saved URI can go stale (DHCP, remote vs. home). Re-resolve it from plex.tv.
 export async function reconnect() {
-  const servers = await getServers(session.token);
-  const current = session.server && servers.find(s => s.clientIdentifier === session.server.id);
+  const { token, server } = session;
+  const servers = await getServers(token);
+  const current = server && servers.find(s => s.clientIdentifier === server.id);
   const resource = current || servers[0];
   if (!resource) throw new Error('No Plex servers on this account');
   const uri = await connect(resource);
+  if (session.token !== token || session.server !== server) return;
   useServer(resource, uri);
   log('reconnected', resource.name, uri);
   return session.server;

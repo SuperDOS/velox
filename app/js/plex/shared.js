@@ -57,7 +57,10 @@ export function onSharedChange(fn) { listeners.push(fn); return () => listeners.
 export function connectShared() {
   if (connecting) return rerun || (rerun = connecting.then(() => { rerun = null; return connectShared(); }));
   connecting = (async () => {
-    const want = (await listShared()).filter(r => sharedOn(r.clientIdentifier));
+    const token = session.token;
+    const available = await listShared();
+    if (session.token !== token) return session.shared;
+    const want = available.filter(r => sharedOn(r.clientIdentifier));
     const got = await Promise.all(want.map(async r => {
       try {
         const uri = await connect(r);
@@ -67,6 +70,7 @@ export function connectShared() {
         return null;
       }
     }));
+    if (session.token !== token) return session.shared;
     const list = got.filter(Boolean);
     const before = session.shared.map(s => s.id + s.uri).join();
     setShared(list);

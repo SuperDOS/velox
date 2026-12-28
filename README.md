@@ -350,7 +350,8 @@ runs the same app code as the TV.</sub>
 
 ### Users and settings
 
-- **Plex Home:** switch user, with a PIN on the TV's number keyboard.
+- **Plex Home:** switch user from your picture at the start of Home's menu (or in Settings →
+  Account), with a PIN on the TV's number keyboard.
 - **Who's watching?** can greet you at start to pick a user, however many there are.
 - **Non-admin users** can't sign out, change server or fix matches.
 - **Reset:** put every setting back to its default, or one user's top bar and Home rows
