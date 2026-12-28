@@ -7,10 +7,12 @@
 import { h, setText, setTransform, toggleClass } from '../util/dom.js';
 import { H } from '../util/screen.js';
 import { pref } from '../util/prefs.js';
+import { userAvatar } from './avatar.js';
 
 const X = 48, NARROW = 80, WIDE = 316, WIDEST = 760; // as in app.css
 const PAD = 8, ITEM = 56, STEP = 60, SEP = 20;
 const TOP = 136, FOOT = 40; // kept clear: the logo's line above, some room below
+const END_ROOM = 30; // extra room in .side-name for a trailing icon
 
 export const sideMenu = () => pref('homeMenu') === 'side';
 // What it's called in Settings and the menus.
@@ -31,7 +33,7 @@ export class SideMenu {
     this.items = [];
   }
 
-  // items: [{ label, icon, el (set here), sepBefore }]
+  // items: [{ label, icon, avatar?, end?, el (set here), sepBefore }]
   setItems(items) {
     this.items = items;
     this.longest = 0;
@@ -41,11 +43,14 @@ export class SideMenu {
       if (n.sepBefore) { h('i', 'side-sep', this.track).style.top = (y + SEP / 2 - 3) + 'px'; y += SEP; }
       n.y = y;
       y += STEP;
-      n.el = h('div', 'side-item', this.track);
+      n.el = h('div', 'side-item' + (n.end ? ' has-end' : ''), this.track);
       n.el.style.top = n.y + 'px';
-      h('i', 'side-icon', n.el).innerHTML = n.icon;
+      const icon = h('i', 'side-icon', n.el);
+      if (n.avatar) userAvatar(icon, n.avatar.thumb, n.label);
+      else icon.innerHTML = n.icon;
       n.nameEl = h('span', 'side-name', n.el);
       n.nameEl.textContent = n.label;
+      if (n.end) h('i', 'side-end', n.el).innerHTML = n.end;
     });
     this.inner = Math.max(0, y - STEP + ITEM);
     this.room = Math.min(H - TOP - FOOT, this.inner + 2 * PAD) - 2 * PAD;
@@ -58,7 +63,7 @@ export class SideMenu {
   render(focused) {
     const how = pref(this.names), open = focused >= 0, names = how === 'always' || (how === 'open' && open);
     // As wide as its longest name while it's in use, so none is cut short.
-    if (names && open && !this.longest) this.longest = this.items.reduce((w, n) => Math.max(w, n.nameEl.scrollWidth), 0);
+    if (names && open && !this.longest) this.longest = this.items.reduce((w, n) => Math.max(w, n.nameEl.scrollWidth + (n.end ? END_ROOM : 0)), 0);
     const width = !names ? NARROW : open ? Math.min(WIDEST, Math.max(WIDE, this.longest + 64 + 14 + 26 + 2 * PAD)) : WIDE;
     const over = names && open && (how !== 'always' || width > WIDE); // on top of the page: it darkens beside it
     this.el.style.width = width + 'px';

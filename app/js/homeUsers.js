@@ -1,5 +1,5 @@
 // Plex Home users: listing them and switching between them, shared by
-// Settings → Account → User and the "Who's watching?" screen at start.
+// Settings → Account → User and the "Who's watching?" screen.
 import { session, signIn, useServer, forgetRows } from './session.js';
 import { getServers, connect, homeUsers, switchHomeUser } from './plex/auth.js';
 import * as store from './util/store.js';
@@ -16,8 +16,9 @@ export function cachedHomeUsers() {
 }
 
 export async function loadHomeUsers() {
-  const users = await homeUsers(homeToken());
-  store.set('homeUsers', users.map(u => ({ uuid: u.uuid, title: u.title, thumb: u.thumb, protected: !!u.protected, admin: !!u.admin, restricted: !!u.restricted })));
+  const token = homeToken();
+  const users = await homeUsers(token);
+  if (token === homeToken()) store.set('homeUsers', users.map(u => ({ uuid: u.uuid, title: u.title, thumb: u.thumb, protected: !!u.protected, admin: !!u.admin, restricted: !!u.restricted })));
   return users;
 }
 
@@ -42,6 +43,7 @@ function recentUsers() {
 // Becomes that user (pin when they have one) on the same server if they can
 // reach it, else their first. Throws with .status 401/403 on a wrong PIN.
 export async function switchToUser(u, pin) {
+  const previous = session.token;
   const token = homeToken();
   const user = await switchHomeUser(token, u.uuid, pin);
   // The new user's servers first: nothing changes if this fails.
@@ -49,9 +51,10 @@ export async function switchToUser(u, pin) {
   const resource = servers.find(r => session.server && r.clientIdentifier === session.server.id) || servers[0];
   if (!resource) throw new Error('No servers for ' + u.title);
   const uri = await connect(resource);
+  if (session.token !== previous) throw new Error('The active Plex session changed');
   store.set('homeToken', token);
   store.set('recentUsers', [u.uuid].concat(recentUsers().filter(id => id !== u.uuid)));
-  signIn(user.authToken, user);
+  signIn(user.authToken, { ...user, title: user.title || u.title, thumb: user.thumb || u.thumb, uuid: user.uuid || u.uuid });
   useServer(resource, uri);
   forgetRows();
 }

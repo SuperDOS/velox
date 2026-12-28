@@ -20,7 +20,7 @@ import { pref, prefsVersion } from '../util/prefs.js';
 import { shuffleFrom } from '../plex/shuffle.js';
 import { MENU_ICONS, givenIcon, shelfIcon, shelfKey, usualIcon, pickIcon } from '../ui/menuicons.js';
 import * as icons from '../ui/icons.js';
-import { openItem, playItem, selectEpisode, openLibrary, openSearch, openSettings, openWatchlist, openExplore, openInsights, openHub, openAwards, homeShuffle, itemMenu, removedFromContinueWatching, openShelf, openPlaylists, openAllCollections, openMergedLibrary } from '../nav.js';
+import { openItem, playItem, selectEpisode, openLibrary, openSearch, openSettings, openWatchlist, openExplore, openInsights, openHub, openAwards, homeShuffle, itemMenu, removedFromContinueWatching, openShelf, openPlaylists, openAllCollections, openMergedLibrary, openUserPicker } from '../nav.js';
 import { awardRow } from '../plex/awardrows.js';
 import { shelves, barShelves, arrangeHubs, homeRows, nameThemed, withShelfRows, shelvesVersion, slimHub } from '../util/shelves.js';
 import { smartRows, EARLY, refreshSmartTitles } from '../plex/smartrows.js';
@@ -35,6 +35,7 @@ import { isAdmin } from '../homeUsers.js';
 import { publishPreview } from '../platform/preview.js';
 import { showMenu } from '../ui/menu.js';
 import { SideMenu, sideMenu, sideEdge, sideContent } from '../ui/sidemenu.js';
+import { userAvatar } from '../ui/avatar.js';
 
 // Where the focused row stands: under the top bar and the details, or higher
 // with the menu on the left (the details with it: app.css .home.side).
@@ -42,6 +43,7 @@ const rowsTop = () => (sideMenu() ? 528 : 600);
 const SIDE_PINNED = 6; // the most pinned ones in the left menu, then a list
 const PIN = MENU_ICONS.find(x => x[0] === 'pin')[2];
 const NAV_PAD = 80; // wider than the 64px edge fade in app.css
+const HOME_NAV_INDEX = 1; // the profile comes before Home
 
 export function heroArtPath(item) {
   if (item.type === 'episode' || item.type === 'season') return item.grandparentArt || item.art;
@@ -131,8 +133,9 @@ export function HomeScreen() {
   let builtWith = prefsVersion();
   let carouselWas = pref('heroCarousel');
   let navItems = [];
-  let navIndex = 0;
+  let navIndex = HOME_NAV_INDEX;
   let navScroll = 0;
+  let loadedServer = null;
   let loadedAt = 0;
   let lastShared = null; // the shared servers' rows at the last load
   let visible = true; // this screen is on top (not behind another screen or playback)
@@ -159,8 +162,8 @@ export function HomeScreen() {
     const fits = sideMenu() ? (all.length > SIDE_PINNED ? SIDE_PINNED - 1 : SIDE_PINNED) : inlineShelves;
     const inline = pref('shelvesInBar') === 'list' ? [] : all.slice(0, fits);
     navTrack.innerHTML = '';
-    // Settings → Home → Top bar: this user's order; Home stays first. The
-    // shelves are one block, opened up here into names and the Shelves list.
+    // Settings → Home → Top bar: this user's order, after the profile and
+    // Home. Pinned shelves are one block, opened up here into names and a list.
     const extra = session.shared.length ? extraSections : [];
     const firstOfKind = {};
     const entries = sections.map(s => {
@@ -180,7 +183,11 @@ export function HomeScreen() {
       .concat(isAdmin() ? [{ navId: 'insights', items: [{ label: 'Insights', id: 'insights', icon: icons.insights }] }] : [])
       .concat([{ navId: 'search', items: [{ label: 'Search', id: 'search', icon: icons.search }] },
         { navId: 'settings', items: [{ label: 'Settings', id: 'settings', icon: icons.gear }] }]);
-    navItems = [{ label: 'Home', id: 'home' }].concat([].concat.apply([], arrangeNav(entries).map(e => {
+    const user = session.user || {};
+    navItems = [
+      { label: user.title || user.username || 'Profile', id: 'profile', avatar: user, end: icons.switchUser },
+      { label: 'Home', id: 'home' },
+    ].concat([].concat.apply([], arrangeNav(entries).map(e => {
       e.items.forEach(n => { if (n.section) n.iconKey = e.navId; else if (n.shelf) n.iconKey = shelfKey(n.shelf); });
       return e.items;
     })));
@@ -194,7 +201,7 @@ export function HomeScreen() {
       const seps = navItems.map((n, i) => sepAt(i));
       navItems.forEach((n, i) => {
         n.sepBefore = seps[i];
-        n.icon = n.icon || (n.id === 'home' ? icons.home : n.id === 'shelves' ? PIN : (n.iconKey && givenIcon(n.iconKey)) || usualIcon(n.shelf || n.section));
+        if (!n.avatar) n.icon = n.icon || (n.id === 'home' ? icons.home : n.id === 'shelves' ? PIN : (n.iconKey && givenIcon(n.iconKey)) || usualIcon(n.shelf || n.section));
       });
       side.setItems(navItems);
       navFitted = true;
@@ -204,10 +211,15 @@ export function HomeScreen() {
     navItems.forEach((n, i) => {
       if (sepAt(i)) h('i', 'nav-sep', navTrack);
       n.el = h('div', 'nav-item' + (n.icon ? ' nav-icon' : '') + (n.id === 'shelf' ? ' nav-shelf' : ''), navTrack);
+      if (n.avatar) {
+        n.el.classList.add('nav-profile');
+        userAvatar(n.el, n.avatar.thumb, n.label);
+      }
       if (n.icon) n.el.innerHTML = n.icon;
       const given = !n.icon && n.iconKey && givenIcon(n.iconKey);
       if (given) h('i', 'nav-given', n.el).innerHTML = given;
       if (!n.icon) h('span', '', n.el).textContent = n.label + (n.id === 'shelves' || (n.also && n.also.length) ? '  ▾' : '');
+      if (n.end) h('i', 'nav-end', n.el).innerHTML = n.end;
     });
     fitNav();
     renderNav();
@@ -367,7 +379,7 @@ export function HomeScreen() {
     if (isFast()) return;
     settle.cancel();
     navFrom = zone;
-    navIndex = 0;
+    navIndex = HOME_NAV_INDEX;
     setZone('nav');
   }
 
@@ -491,13 +503,15 @@ export function HomeScreen() {
 
   async function load() {
     const server = session.server, mine = ++loads;
+    const current = () => !dead && mine === loads && server === session.server;
+    loadedServer = server;
     loadedAt = Date.now();
     // Shared servers' rows, asked at the same time; slow ones are put in later.
     let others = null;
     const sharedAsked = session.shared.length ? sharedHubs().then(o => { others = o; lastShared = o; return o; }) : null;
     if (session.shared.length) {
       sharedSections().then(list => {
-        if (dead) return;
+        if (!current()) return;
         const changed = list.map(x => x.$srv + x.key).join() !== extraSections.map(x => x.$srv + x.key).join();
         extraSections = list;
         store.set('homeSharedSections', list.length ? list : undefined);
@@ -511,6 +525,7 @@ export function HomeScreen() {
       const [sections, hubs, lists, shelfHubs] = await Promise.all([
         server.sections(), server.hubs(), server.playlists().catch(() => null), loadShelfHubs(server),
       ]);
+      if (!current()) return;
       builtShelves = shelvesVersion();
       const me = (session.user && session.user.uuid) || '';
       if (lists) {
@@ -521,6 +536,7 @@ export function HomeScreen() {
       const asked = inProgressHub(server, sections); // with the counts
       const counts = await Promise.all(sections.map(s => server.collections(s.key, 0, 0).then(r => r.total || 0, () => 0)));
       const inProgress = await asked;
+      if (!current()) return;
       collectionSections = sections.filter((s, i) => counts[i] > 0).map(s => ({ key: s.key, title: s.title, type: s.type }));
       store.set('collectionSections:' + me, collectionSections.length ? collectionSections : undefined);
       buildNav(sections);
@@ -549,7 +565,7 @@ export function HomeScreen() {
       await freshShowArt(server, hubs.concat(shelfHubs, early, late));
       // Theirs not here yet: the last ones meanwhile, so Home keeps its rows
       // (rows that came and went made it rebuild twice, jumping focus).
-      if (mine !== loads) return;
+      if (!current()) return;
       nameThemed(hubs);
       // Wide rows show an episode's own picture: the right one where its
       // season's all share one (plex/stills.js).
@@ -558,11 +574,12 @@ export function HomeScreen() {
       show(others || (sharedAsked ? lastShared : null));
       if (eps.length) {
         lookForStills(eps).then(found => {
-          if (found && !dead && mine === loads && useKnownStills(eps)) show(others || lastShared);
+          if (found && current() && useKnownStills(eps)) show(others || lastShared);
         });
       }
-      if (sharedAsked && !others) sharedAsked.then(list => { if (!dead && mine === loads && (list.length || lastShared)) show(list); });
+      if (sharedAsked && !others) sharedAsked.then(list => { if (current() && (list.length || lastShared)) show(list); });
     } catch (e) {
+      if (!current()) return;
       error('home load failed', e);
       if (!rows.length) setText(empty, 'Couldn\'t load from ' + server.name + '. Press OK to retry.');
     }
@@ -648,7 +665,7 @@ export function HomeScreen() {
     refreshSmartTitles(server, ids).catch(() => {}).then(() => { if (dead || server !== session.server) return; if (visible) load(); else loadedAt = 0; });
   });
   // Inter swaps in after first paint and changes the label widths.
-  if (document.fonts) document.fonts.ready.then(refitNav);
+  if (document.fonts) document.fonts.ready.then(() => { if (!dead) refitNav(); });
   load();
 
   // Hold OK on a library or a pinned one: its icon.
@@ -664,6 +681,7 @@ export function HomeScreen() {
   }
 
   function activateNav(n) {
+    if (n.id === 'profile') { openUserPicker(); return; }
     // Home, from down the page with the left menu: its top.
     if (n.id === 'home' && sideMenu()) {
       rowIndex = 0;
@@ -728,7 +746,7 @@ export function HomeScreen() {
       else armSlides();
       if (zone === 'rows' && rows[rowIndex]) hero.playTrailer(rows[rowIndex].shown());
       // Coming back from playback: progress and Continue Watching changed.
-      if (Date.now() - loadedAt > 5000 || builtShelves !== shelvesVersion()) load();
+      if (loadedServer !== session.server || Date.now() - loadedAt > 5000 || builtShelves !== shelvesVersion()) load();
     },
     onKey(action) {
       if (zone === 'nav' && sideMenu()) {

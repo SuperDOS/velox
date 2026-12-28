@@ -730,8 +730,8 @@ export function SettingsScreen() {
     return r.hidden.length ? r.hidden.length + ' hidden' : 'Your order';
   }
   // Home's top bar for this user: OK shows or hides an entry, ◀ ▶ move it.
-  // Home stays first; Settings can't be hidden. Under Pinned, each pinned
-  // collection and playlist: ◀ ▶ move it among the pinned ones, OK unpins it.
+  // The profile and Home stay at the start; Settings can't be hidden. Under
+  // Pinned, ◀ ▶ moves a collection or playlist, and OK unpins it.
   function topBarLabel() {
     const t = topBar();
     if (!t.order.length && !t.hidden.length) return 'The usual order';

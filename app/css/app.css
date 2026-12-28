@@ -197,6 +197,18 @@ html.painted-edges .hero-summary, html.painted-edges .detail-summary { text-shad
 .menu-row svg { flex-shrink: 0; }
 .menu-oneline .menu-row span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.4; }
 .nav-item.focus { background: var(--cream); color: var(--bg); }
+.user-avatar {
+  position: relative; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  width: 36px; height: 36px; border-radius: 50%; overflow: hidden;
+  background: rgba(var(--cream-rgb), 0.16); color: inherit; font: 700 20px/1 var(--body);
+}
+.user-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.nav-item.focus .user-avatar, .side-item.focus .user-avatar { background: rgba(var(--bg-rgb), 0.14); }
+.nav-profile { padding: 0 16px; }
+.nav-profile .user-avatar { margin-right: 12px; }
+.nav-profile span { max-width: 240px; overflow: hidden; text-overflow: ellipsis; line-height: 1.4; }
+.nav-end { flex-shrink: 0; margin-left: 12px; }
+.nav-end svg, .side-end svg { width: 22px; height: 22px; display: block; }
 .nav-icon { width: 52px; padding: 0; }
 .nav-icon svg { width: 28px; height: 28px; display: block; }
 .nav-given { flex-shrink: 0; margin-right: 12px; }
@@ -232,8 +244,12 @@ html.painted-edges .hero-summary, html.painted-edges .detail-summary { text-shad
 .side-item.focus { color: var(--bg); background: var(--cream); }
 .side-icon { position: absolute; left: 0; top: 0; width: 64px; height: 56px; }
 .side-icon svg { position: absolute; left: 18px; top: 14px; width: 28px; height: 28px; display: block; }
+.side-icon .user-avatar { position: absolute; left: 14px; top: 10px; font-style: normal; }
 .side-name { position: absolute; left: 78px; right: 18px; top: 0; overflow: hidden; text-overflow: ellipsis; opacity: 0; }
+.side-item.has-end .side-name { right: 48px; }
+.side-end { position: absolute; right: 16px; top: 17px; opacity: 0; }
 .side-menu.names .side-name { opacity: 1; transition: opacity 180ms ease; }
+.side-menu.names .side-end { opacity: 1; transition: opacity 180ms ease; }
 .side-sep { position: absolute; left: 16px; width: 32px; height: 2px; border-radius: 1px; background: rgba(var(--cream-rgb), 0.18); }
 .side-tag {
   position: absolute; left: 140px; top: 0; height: 56px; padding: 0 24px; border-radius: 28px; opacity: 0;
@@ -1077,7 +1093,7 @@ html.btn-icons-only .detail-buttons .btn span { display: none; }
 /* ---------- login / picker / settings ---------- */
 
 .login-art { position: absolute; left: 140px; top: 230px; }
-/* "Who's watching?" at start (screens/whoswatching.js). */
+/* "Who's watching?" (screens/whoswatching.js). */
 .whos-title { position: absolute; left: 0; width: var(--W); top: 250px; text-align: center; font: 700 64px/1.1 var(--display); }
 .whos-list { position: absolute; left: 0; width: var(--W); top: 420px; display: flex; justify-content: center; transition: transform 260ms var(--ease); }
 .whos-user { flex: none; width: 260px; margin: 0 24px; text-align: center; }
@@ -1085,8 +1101,7 @@ html.btn-icons-only .detail-buttons .btn span { display: none; }
   position: relative; width: 200px; height: 200px; margin: 0 auto; border-radius: 50%;
   background: var(--raised); box-shadow: 0 0 0 6px transparent; transition: box-shadow 200ms ease, transform 200ms var(--ease);
 }
-.whos-pic img { width: 200px; height: 200px; border-radius: 50%; display: block; }
-.whos-initial { width: 200px; height: 200px; font: 700 88px/200px var(--display); color: var(--cream); }
+.whos-pic .user-avatar { width: 100%; height: 100%; background: transparent; font: 700 88px/1 var(--display); color: var(--cream); }
 .whos-lock {
   position: absolute; right: 4px; bottom: 4px; width: 52px; height: 52px; border-radius: 50%;
   background: var(--bg); color: var(--cream); display: flex; align-items: center; justify-content: center;
