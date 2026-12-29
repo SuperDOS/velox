@@ -28,6 +28,7 @@ import { lastKeyAt } from '../ui/screensaver.js';
 import { PersonScreen } from './person.js';
 import { showMenu } from '../ui/menu.js';
 import { introDbMarkers } from '../plex/introdb.js';
+import { useKnownStills, lookForStills } from '../plex/stills.js';
 import { applyTrackChoice, recordChoice, sameLang, isForced, isSDH, who } from '../player/tracks.js';
 import { openLines } from '../player/filelines.js';
 import { PictureSubs, embeddedSource, sidecarSource } from '../player/picturesubs.js';
@@ -1653,20 +1654,37 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     toggleClass(ctlEls[QUEUE_CTL], 'hidden', !upcoming.length);
   }
 
+  // The picture of what comes next, in pictures w × ht: [its img, the item].
+  // A season whose episodes all share one gets the right ones, straight away
+  // when known, else once found (plex/stills.js).
+  function drawNext(pairs, w, ht) {
+    const items = pairs.map(p => p[1]);
+    const draw = () => pairs.forEach(([img, it]) => {
+      const ep = it.type === 'episode';
+      const art = ep ? it.thumb : it.art || it.thumb;
+      const src = art ? srv().image(art, w, ht, ep && spoilerPicture(it) ? spoilerBlur(w) : undefined) : '';
+      if (src && img.getAttribute('src') !== src) img.src = src;
+    });
+    useKnownStills(items);
+    draw();
+    lookForStills(items).then(found => { if (found && alive && useKnownStills(items)) draw(); });
+  }
+
   function openQueue() {
     if (!upcoming.length) return;
     if (!queueTiles.length) {
+      const pairs = [];
       queueTiles = upcoming.map(it => {
         const t = h('div', 'chapter', queueTrack);
         const img = h('img', '', t);
         img.alt = '';
         const ep = it.type === 'episode';
-        const art = ep ? it.thumb : it.art || it.thumb;
-        if (art) img.src = srv().image(art, 352, 198, ep && spoilerPicture(it) ? spoilerBlur(352) : undefined);
+        pairs.push([img, it]);
         h('div', 'chapter-name', t).textContent = ep ? episodeLabel(it) + '  ' + episodeTitle(it) : it.title;
         h('div', 'chapter-time', t).textContent = ep ? it.grandparentTitle || '' : String(it.year || '');
         return t;
       });
+      drawNext(pairs, 352, 198);
     }
     queueIndex = 0;
     renderQueue();
@@ -2394,8 +2412,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     upnext.innerHTML = '';
     const img = h('img', 'upnext-img', upnext);
     img.alt = '';
-    const art = ep ? nextItem.thumb : nextItem.art || nextItem.thumb;
-    if (art) img.src = srv().image(art, 384, 216, ep && spoilerPicture(nextItem) ? spoilerBlur(384) : undefined);
+    drawNext([[img, nextItem]], 384, 216);
     const text = h('div', 'upnext-text', upnext);
     const label = h('div', 'upnext-label', text);
     h('div', 'upnext-title', text).textContent = ep ? nextItem.grandparentTitle || nextItem.title : nextItem.title;
