@@ -138,7 +138,7 @@ runs the same app code as the TV.</sub>
 ### Libraries
 
 - **Tabs**, as Plex's own apps: **Recommended · Library · Collections · Genres** across
-  the top, on one row with the library's buttons (◀▶ along it); switching keeps Back
+  the top, on one row with the library's buttons (◄► along it); switching keeps Back
   going Home. Settings → Library picks the tab movies and TV shows open on
   (Recommended unless changed).
 - **Recommended** laid out as Home: the focused title's logo, details, ratings and
@@ -147,7 +147,7 @@ runs the same app code as the TV.</sub>
   (they open on Unwatched), Recommended, what's in a collection, season pages and a
   show's episodes; the episode you opened always stays.
 - **Grid or list view**, with adjustable columns and spacing.
-- **A–Z rail:** sorted by title, the letters run down the right edge; ▶ from the last
+- **A–Z rail:** sorted by title, the letters run down the right edge; ► from the last
   column reaches them and ▲▼ jump straight to each letter.
 - **Filters:** unwatched, in progress, title, studio, year, genre, critic and audience
   rating, runtime (or episode resolution) and more, saved per library.
@@ -210,7 +210,7 @@ runs the same app code as the TV.</sub>
 - **The official recap first:** videos from the streaming service's or the show's own
   channel (Netflix, Prime Video, Apple TV, HBO…) come first and are marked Official;
   CC marks recaps with written captions.
-- **Plays inside Velox** with YouTube's controls hidden: OK pauses, ◀ ▶ skip 10 s, Back
+- **Plays inside Velox** with YouTube's controls hidden: OK pauses, ◄ ► skip 10 s, Back
   closes, and it closes by itself at the end, before YouTube's suggestions.
 - **Subtitles** in your language, else English; written captions before YouTube's
   automatic ones (Settings → Title pages → Recaps).
@@ -464,8 +464,8 @@ go.
 | Hold OK on a tile | Item menu: resume or restart, mark watched or unwatched (also whole seasons and shows), rate, fix match, file info, add to Watchlist, remove from Continue Watching, Request… (Seerr), Recap… (YouTube) |
 | Hold an arrow | After a second, rows move five tiles at a time and library grids three rows |
 | Back | Go back (while watching, the first press hides the controls). At the top of Home, back to the TV with Velox kept open, as the Home key does |
-| ▲ at the top of a page two or more pages in | Home and Settings buttons (◀▶ between them): Home jumps straight there from however deep you are, Settings opens over the page; ▼ or Back dismisses them |
-| ◀ ▶ while watching | Seek; hold to go faster |
+| ▲ at the top of a page two or more pages in | Home and Settings buttons (◄► between them): Home jumps straight there from however deep you are, Settings opens over the page; ▼ or Back dismisses them |
+| ◄ ► while watching | Seek; hold to go faster |
 | ▼ while watching | The control row: Stop, jump back, play/pause, jump forward, Chapters, Audio & Subtitles (including search), and Options (quality, playback info, subtitle look and sync) |
 | CH ▲ / CH ▼ while watching | Next chapter / start of this chapter (press again for the one before) |
 | OK during an intro | Skip intro |
