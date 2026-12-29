@@ -210,8 +210,22 @@ export function boot() {
   const remove = () => splash.parentNode && splash.parentNode.removeChild(splash);
   // The background now, for the next start's first moments (opening.js).
   store.set('splashBg', getComputedStyle(document.documentElement).getPropertyValue('--bg').trim());
-  // Most startup animations open onto Home by themselves, once it has had a moment to draw.
-  if (window.veloxOpening) setTimeout(() => window.veloxOpening.open(remove), 500);
+  // Most startup animations open onto Home by themselves: once its picture is
+  // coming up, or there's only the dark to see through them. Not for long
+  // though (no picture, a slow server), and other screens have none to wait for.
+  if (window.veloxOpening) {
+    const from = performance.now();
+    const look = () => {
+      const waited = performance.now() - from;
+      const top = router.top();
+      const there = !top || top.name !== 'home' || !!top.el.querySelector('.home-art .hero-img.on');
+      if (waited < 500 || (!there && waited < 2000)) { setTimeout(look, 50); return; }
+      log('startup animation opens at ' + Math.round(performance.now()) + 'ms, Home ' + (there ? 'there' : 'not drawn yet'));
+      // Two frames on, it's on the screen.
+      requestAnimationFrame(() => requestAnimationFrame(() => window.veloxOpening.open(remove)));
+    };
+    look();
+  }
   // Long enough for the classic one to finish (it plays while Home loads).
   else setTimeout(() => {
     splash.classList.add('gone');

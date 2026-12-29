@@ -107,38 +107,37 @@
       ctx.restore();
     }
 
-    // VELOX painted on a stage front, like a western town's. It wobbles, then
-    // the whole front falls on you, and you stand where the hole in the O lands.
+    // VELOX painted on a stage front, like a western town's. The whole front
+    // falls straight on you, as on Buster Keaton, and you stand where the hole
+    // in the O lands.
     // It goes on past every edge of the screen.
     var WALL = [[-4000, -3000], [4500, -3000], [4500, 5000], [-4000, 5000]];
     function facade() {
-      var fall = ramp(1, 2.1);
-      // Rocks back and forth, more each time, then goes.
-      var rock = s < 0.4 ? 0 : Math.sin((s - 0.4) * 13) * ramp(0.4, 0.8) * (1 - ramp(1, 1.3));
-      var lean = -0.12 * rock + 0.87 * Math.pow(fall, 1.8), cos = Math.cos(lean), sin = Math.sin(lean);
-      // On past it at the end, until the foot of the O is behind you too.
-      var away = 900 - 985 * Math.pow(fall, 2.2), f = 900, near = 1;
-      var cx = LW / 2 + (369.5 - LW / 2) * smooth(ramp(0.95, 1.6)), cy = 130;
+      // One fall, hinged at its foot far below, faster and faster; on past
+      // you at the end, until the foot of the O is behind you too.
+      var lean = 0.9 * Math.pow(ramp(0.7, 2.1), 2.3), cos = Math.cos(lean), sin = Math.sin(lean);
+      var away = 900 - 1257 * sin, f = 900, near = 1;
+      // Seen from right in front of the O, which stays where it is in the word
+      // and only grows: nothing slides sideways.
+      var cx = 369.5, cy = 130;
       // A shape on the front as seen from the camera; what's behind it is cut off.
       var seen = function (shape) {
         var pts = shape.map(function (p) { var up = cy - p[1]; return [p[0] - cx, -up * cos, away - up * sin]; }), out = [];
         pts.forEach(function (a, i) {
           var b = pts[(i + 1) % pts.length];
-          if (a[2] >= near) out.push([LW / 2 + f * a[0] / a[2], LH / 2 + f * a[1] / a[2]]);
+          if (a[2] >= near) out.push([cx + f * a[0] / a[2], cy + f * a[1] / a[2]]);
           if ((a[2] >= near) !== (b[2] >= near)) {
             var t = (near - a[2]) / (b[2] - a[2]);
-            out.push([LW / 2 + f * (a[0] + t * (b[0] - a[0])) / near, LH / 2 + f * (a[1] + t * (b[1] - a[1])) / near]);
+            out.push([cx + f * (a[0] + t * (b[0] - a[0])) / near, cy + f * (a[1] + t * (b[1] - a[1])) / near]);
           }
         });
         return out;
       };
-      turned(3 * rock, LW / 2, LH / 2 + 85, 0, 0, function () { // swaying on its foot
-        fill(seen(WALL), bg);
-        LETTERS.forEach(function (l, i) { fill(seen(l), i ? CREAM : ORANGE, come(i)); });
-        var o = seen(HOLE);
-        fill(o, bg); // just the wall in the O until it goes
-        cut(o, ramp(0.95, 1.2));
-      });
+      fill(seen(WALL), bg);
+      LETTERS.forEach(function (l, i) { fill(seen(l), i ? CREAM : ORANGE, come(i)); });
+      var o = seen(HOLE);
+      fill(o, bg); // just the wall in the O until it goes
+      cut(o, ramp(0.8, 1.1));
     }
 
     // The V tips over into the E, and so on down the word; the X lands flat, and
