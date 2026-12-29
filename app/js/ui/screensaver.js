@@ -19,6 +19,7 @@ import { startBlackHole } from './blackhole.js';
 import { startPosterWall } from './posterwall.js';
 import { startPosterSpot } from './posterspot.js';
 import { startPan } from './posterone.js';
+import { hold, release, canHold, START_BEFORE } from './saverhold.js';
 
 // The full-screen styles; each returns a stop function (the WebGL ones null without WebGL).
 const GL_STYLES = { pipes: startPipes, starfield: startStarfield, matrix: el => startMatrix(el, pref('matrixPictures') !== 'off' ? nextBackdrop : null, pref('matrixPictures') === 'full', matrixTitle), beziers: startBeziers, scenes: startScenes };
@@ -123,6 +124,7 @@ function start() {
   if (!el) build();
   running = true;
   screensaverRunning(true);
+  hold();
   if (pref('screensaverLogo') === 'backdrops') { startBackdrops(); return; }
   if (pref('screensaverLogo') === 'posters') { startPosters(); return; }
   if (pref('screensaverLogo') === 'wall') { startWall(); return; }
@@ -144,6 +146,7 @@ function start() {
 
 function stop() {
   running = false;
+  release(); // before a trailer wants the decoder
   screensaverRunning(false);
   el.classList.add('hidden');
   stopBounce();
@@ -439,7 +442,8 @@ export function initScreensaver() {
     const minutes = pref('screensaver');
     if (running || !minutes || document.hidden) return;
     if (watching()) { lastActivity = Date.now(); return; }
-    if (Date.now() - lastActivity >= minutes * 60000) start();
+    const wait = canHold() ? Math.min(minutes, START_BEFORE) : minutes;
+    if (Date.now() - lastActivity >= wait * 60000) start();
   }, 5000);
 }
 

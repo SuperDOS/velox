@@ -338,7 +338,8 @@ runs the same app code as the TV.</sub>
   Starfield, Matrix rain (which can uncover your backdrops as it falls, in the code or whole), Bezier curves,
   ambient scenes (northern lights, nebula, silk, fireflies over a meadow, a pond or a forest
   clearing, lava lamp, wave machine, pool, black hole), or your posters: drifting rows, a wall they're pasted up on
-  (clean or brick), or one at a time. It can stand in for the TV's own screensaver.
+  (clean or brick), or one at a time. It can stand in for the TV's own screensaver,
+  on OLED TVs too.
 - **Navigation sounds:** soft tones as you move and select, if you like.
 
 ### Insights

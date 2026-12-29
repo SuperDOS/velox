@@ -8,6 +8,7 @@ import { pref, setPref, ORIGINAL_TITLES, originalTitleMode, DENSITY_STEPS, AUDIO
 import { session, signOut, useServer, signIn } from '../session.js';
 import { getServers, connect } from '../plex/auth.js';
 import { listShared, sharedOn, setSharedOn, connectShared } from '../plex/shared.js';
+import { isOled } from '../platform/tizen.js';
 import { cachedHomeUsers, loadHomeUsers, switchToUser, isAdmin } from '../homeUsers.js';
 import { setHud, hudEnabled } from '../ui/hud.js';
 import * as router from '../router.js';
@@ -318,7 +319,8 @@ export function SettingsScreen() {
     ]) },
     { name: 'Screensaver', icon: icons.saverTv, blurb: 'Velox\'s own screensaver.', single: true, rows: () => [
       tip(screensaverRow(), 'How long Velox waits without a key press before its screensaver.'),
-      ...(pref('screensaver') ? [tip(toggleRow('Instead of the TV\'s', 'ownScreensaver'), 'Keep the TV\'s own screensaver from coming up over Velox, so Velox\'s always comes instead. Its pictures keep moving, which protects an OLED screen the same way.')] : []),
+      ...(pref('screensaver') ? [tip(toggleRow('Instead of the TV\'s', 'ownScreensaver'), 'Keep the TV\'s own screensaver from coming up over Velox, so Velox\'s always comes instead. Its pictures keep moving, which protects an OLED screen the same way.'
+        + (isOled() ? ' On this TV it then starts after 1½ minutes at the latest: the TV\'s own comes after two.' : ''))] : []),
       tip({ label: 'Style', value: SAVER_STYLES[pref('screensaverLogo')] || 'Velox logo', run: () => pickFrom('Style', 'screensaverLogo', SAVER_STYLES), adjust: moveSaverStyle }, 'What the screensaver shows.'),
       ...(pref('screensaverLogo') === 'backdrops' ? [tip(toggleRow('Title and clock', 'screensaverText'), 'The title and the time over the backdrops.')] : []),
       ...(pref('screensaverLogo') === 'spot' ? [tip(cycleRow('Look', 'spotLook', SPOT_LOOKS), 'Spotlight: the poster beside its story and your history with it. Pan: close up across the poster, then the whole of it beside its title.')] : []),

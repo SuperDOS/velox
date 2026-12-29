@@ -50,6 +50,11 @@ export function deviceInfo() {
   return { model, name, platform: isTizen ? 'Samsung' : 'Web', version };
 }
 
+// Samsung's OLED models: TQ55S85F, QE65S95C (the Frame and QLEDs: LS03, Q80, QN90).
+export function isOled() {
+  return /^[A-Z]{2}\d{2}S[89]\d/.test(deviceInfo().model);
+}
+
 export function supports4K() {
   try { return webapis.productinfo.isUdPanelSupported(); } catch (e) { return false; }
 }
