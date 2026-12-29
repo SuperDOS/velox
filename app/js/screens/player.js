@@ -16,7 +16,7 @@ import { showLogo } from '../ui/logo.js';
 import { clearLogo } from './home.js';
 import * as router from '../router.js';
 import { log, warn, error } from '../util/log.js';
-import { parseSubtitles, AssReader, assTags, CueTrack, cleanSubtitle } from '../player/subtitles.js';
+import { parseSubtitles, decodeText, AssReader, assTags, CueTrack, cleanSubtitle } from '../player/subtitles.js';
 import { loadLook, applyLook, inkOf, lookSummary, fitted } from '../player/substyle.js';
 import { SubEditorPanel } from './subeditor.js';
 import * as store from '../util/store.js';
@@ -32,6 +32,7 @@ import { introDbMarkers } from '../plex/introdb.js';
 import { useKnownStills, lookForStills } from '../plex/stills.js';
 import { applyTrackChoice, recordChoice, sameLang, isForced, isSDH, who } from '../player/tracks.js';
 import { openLines } from '../player/filelines.js';
+import { besideStreams, mkvStreams, tvStreams, firstSubtitle, codecName, soundStreams } from '../player/linktracks.js';
 import { PictureSubs, embeddedSource, sidecarSource } from '../player/picturesubs.js';
 import { skipMode } from '../player/showskip.js';
 
@@ -121,10 +122,18 @@ function isPicture(sub, media) {
   return (sub.codec === 'pgs' || sub.codec === 'vobsub') && media.container === 'mkv';
 }
 
+// An add-on's files come with their whole address.
+const fileUrl = (server, key, params) => (/^https?:/.test(key) ? key : server.url(key, params));
+// A text subtitle's file, as text.
+const readText = (server, s) => fetch(fileUrl(server, s.key, { encoding: 'utf-8' })).then(r => {
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return /^https?:/.test(s.key) ? r.arrayBuffer().then(b => decodeText(new Uint8Array(b), s.languageTag)) : r.text();
+});
+
 // Byte ranges of a file on the server (for picture subtitles). Refuses a
 // whole-file answer rather than downloading a film.
 function rangeReader(server, key) {
-  const url = server.url(key);
+  const url = fileUrl(server, key);
   return async (start, end) => {
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const res = await fetch(url, { headers: { Range: 'bytes=' + start + '-' + (end - 1) }, signal: ctrl ? ctrl.signal : undefined });
@@ -319,6 +328,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   const srv = () => serverOf(item);
   let media = null;
   let part = null;
+  const addon = initial.fromAddon || null; // a video of an add-on's (js/addons.js playable)
   let partStart = 0;        // stacked movies: where this part starts in the whole title
   let mode = 'direct';
   let triedFallback = false;
@@ -648,6 +658,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
 
   let markedFor = null;
   function report(state) {
+    if (addon) { addon.progress(position, duration, state === 'ended'); return; }
     if (!item.ratingKey || preroll) return; // trailers before a movie aren't reported
     if (window.__ss && window.__ss.muteTimeline) return; // dev builds and desktop browsers only
     // Watched to the end here: its copies on your other servers are watched too.
@@ -764,6 +775,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   }
 
   function decideMode() {
+    if (initial.streamUrl) return 'link'; // nobody to convert it
     // Trailers and other extras live on Plex's CDN behind a redirect AVPlay
     // can't play; let the server stream them.
     if (part.key.indexOf('/services/') === 0) return 'hls';
@@ -888,6 +900,18 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     await player.prepare();
     if (!alive || gen !== openGen) return;
     step('prepare');
+    if (mode === 'link' && !duration) duration = player.duration(); // an add-on's: nobody said before
+    if (addon) {
+      // 4K is a mode of its own, which MPEG-2 and DivX won't open in: only for what turns out to be 4K.
+      if (!uhd && supports4K() && player.described().some(t => t.width > 1920)) {
+        media.videoResolution = '4k';
+        log('add-on: 4K, opened again');
+        await openStream(atMs, gen);
+        return;
+      }
+      takeTvTracks();
+      if (audioStream && !playedAudio()) note('The TV can\'t play this file\'s sound (' + codecName(audioStream.codec) + ')');
+    }
     if (mode === 'direct' && !applyTracks()) throw new Error('subtitle is past the TV\'s track limit');
     if (seekTo > 0) {
       await player.seek(seekTo);
@@ -901,7 +925,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     paused = false;
     started = true;
     position = atMs;
-    if (mode === 'direct') applyTracks();
+    if (mode === 'direct') applyTracks(); else if (addon) applyAddonTracks();
     toggleClass(el, 'paused', false);
     toggleClass(spinner, 'on', false);
     errorEl.classList.add('hidden');
@@ -1015,8 +1039,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     cueFor = subStream;
     const stream = subStream;
     cueTrack = null;
-    fetch(srv().url(stream.key, { encoding: 'utf-8' }))
-      .then(r => r.text())
+    readText(srv(), stream)
       .then(text => {
         if (cueFor !== stream || !alive) return;
         cueTrack = new CueTrack(parseSubtitles(text, stream.codec));
@@ -1032,7 +1055,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   // --- Lines from inside the file, and a second subtitle ------------------
 
   const isMkv = () => /mkv|matroska/.test((part && part.container) || (media && media.container) || '');
-  const inFile = s => isEmbeddedText(s) && isMkv() && mode !== 'link';
+  const inFile = s => isEmbeddedText(s) && isMkv();
   const lineReaders = new Map(); // part:stream → Promise of its lines (filelines.js)
   function linesOf(s) {
     const key = part.id + ':' + s.id;
@@ -1053,7 +1076,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   let secondDelay = 0;
   let secondTimer = 0;
   const fileTime = () => base + player.time() - partStart;
-  const secondKey = () => 'secondSub:' + who(srv()) + (item.grandparentRatingKey || item.ratingKey);
+  const secondKey = () => 'secondSub:' + who(srv()) + (addon ? addon.show : item.grandparentRatingKey || item.ratingKey);
   const secondChoices = () => (subStream && part && !preroll ? streamsOf(part, 3).filter(s => s !== subStream && (isSidecarText(s) || inFile(s))) : []);
   const nameOf = s => s.title || s.displayTitle || '';
   // Where the first one's lines aren't Velox's to stack on, it can only be apart.
@@ -1091,7 +1114,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     const mine = second = { stream: s, showing: null, failed: false };
     secondDelay = loadDelay(s);
     const reading = s.key
-      ? fetch(srv().url(s.key, { encoding: 'utf-8' })).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); }).then(text => {
+      ? readText(srv(), s).then(text => {
         const track = new CueTrack(parseSubtitles(text, s.codec));
         if (!track.cues.length) throw new Error('no lines');
         return track;
@@ -1246,6 +1269,13 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     if (!alive || !stream) return;
     unreadable.add(stream.id);
     if (subStream !== stream) return;
+    if (addon) {
+      warn('add-on: picture subtitle can\'t be read', reason);
+      subStream = null;
+      syncPicture();
+      note('That subtitle can\'t be read');
+      return;
+    }
     warn('picture subtitle needs burning in (' + reason + ')');
     clearInterval(pictureTimer);
     pictureTimer = 0;
@@ -1262,18 +1292,97 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       : PlayerScreen(preroll.feature, { offset: 0, mediaIndex: preroll.mediaIndex, afterTrailers: true }));
   }
 
+  // An add-on's video: its tracks, as Plex would have told of them.
+  async function readAddonTracks() {
+    part.Stream = besideStreams(part.id, addon.subtitles);
+    if (/^(mkv|webm)$/.test(media.container)) {
+      try {
+        const slow = new Promise((_, no) => setTimeout(() => no(new Error('slow')), 5000));
+        part.Stream = part.Stream.concat(await Promise.race([mkvStreams(part.id, rangeReader(srv(), part.key)), slow]));
+        part.known = true;
+      } catch (e) { warn('add-on: the file\'s tracks can\'t be read', e.message); }
+      const v = streamsOf(part, 1)[0];
+      if (v) { media.videoCodec = v.codec; if (v.width > 1920) media.videoResolution = '4k'; }
+    }
+    // A TS with nothing but DTS: the TV won't list it, the add-on does.
+    const sounds = addon.sounds ? await addon.sounds() : [];
+    if (sounds.length && !sounds.some(s => DIRECT.audio[s.codec])) {
+      part.Stream = part.Stream.concat(soundStreams(part.id, sounds));
+      part.known = true;
+    }
+    pickAddonTracks();
+    if (convertible(audioStream)) await convertSound(audioStream);
+    log('add-on tracks:', part.Stream.map(s => 'vas'[s.streamType - 1] + ':' + s.codec + (s.languageCode ? '/' + s.languageCode : '') + (s.key ? ' beside' : '')).join(' ') || 'none known');
+  }
+  // A DTS track of an add-on's MKV, had as AC-3 (js/addons.js converted): one at
+  // a time, by another address for the file. → whether it can be.
+  const convertible = s => !!(addon && addon.converted && s && s.codec === 'dca');
+  async function convertSound(stream, wanted = () => true) {
+    const url = await addon.converted(stream.index);
+    if (!alive || !url || !wanted()) return false;
+    streamsOf(part, 2).forEach(s => { if (s.converted) { s.converted = false; s.codec = 'dca'; } });
+    stream.converted = true;
+    stream.codec = 'ac3';
+    part.key = url;
+    return true;
+  }
+  let soundPick = 0;
+  async function chooseConverted(stream) {
+    const mine = ++soundPick;
+    closePanel();
+    if (!await convertSound(stream, () => mine === soundPick)) { if (alive && mine === soundPick) note('The TV can\'t play this sound (' + codecName(stream.codec) + ')'); return; }
+    audioStream = stream;
+    addon.choose({ audio: stream.languageCode });
+    log('add-on: sound track', stream.displayTitle);
+    open(position).catch(e => failed(e.message));
+  }
+  function pickAddonTracks() {
+    const c = addon.choice(), every = streamsOf(part, 2), heard = every.filter(s => DIRECT.audio[s.codec]);
+    const audios = heard.length ? heard : every; // DTS and TrueHD only when there's nothing else
+    audioStream = audios.find(s => c.audio && sameLang(s.languageCode, c.audio)) || audios.find(s => s.isDefault) || audios[0] || null;
+    subStream = firstSubtitle(part.Stream, c.subtitle, pref('preferredLanguage'));
+    subDelay = loadDelay();
+  }
+  // Once it's open: what the TV found, where the file itself didn't say.
+  function takeTvTracks() {
+    if (part.known) return;
+    part.known = true;
+    const had = subStream, list = player.described();
+    if (list.length && !list.some(t => t.type === 'AUDIO')) note('The TV can\'t play this file\'s sound (most likely DTS)');
+    part.Stream = part.Stream.concat(tvStreams(part.id, list, addon.audio));
+    pickAddonTracks();
+    if (had) subStream = had;
+    log('add-on tracks, from the TV:', JSON.stringify(list));
+  }
+  // The chosen ones. A text subtitle inside the file that the TV doesn't
+  // list: Velox reads its lines from the file itself.
+  function applyAddonTracks() {
+    if (applyTracks() || !inFile(subStream)) return;
+    const stream = subStream;
+    linesOf(stream).then(lines => {
+      if (!alive || subStream !== stream) return;
+      cueFor = stream;
+      cueTrack = { cues: [], showing: ms => lines.showing(ms) };
+      clearInterval(cueTimer);
+      cueTimer = setInterval(() => { if (started && cueTrack) showCues(cueTrack.showing(fileTime() - subDelay)); }, 120);
+      log('add-on: Velox draws', stream.displayTitle);
+    }).catch(e => { warn('add-on: subtitle can\'t be read', e.message); note('That subtitle can\'t be read'); });
+  }
+
   async function start() {
     steps = { at: Date.now(), list: [] };
     try {
       // A trailer from Plex's catalogue (a title not in the library): its
       // link as is, nothing asked of or reported to the server.
       if (initial.streamUrl) {
-        media = { container: 'hls', videoCodec: 'h264', Part: [{ id: 'link', key: initial.streamUrl }] };
+        media = { container: initial.container || 'hls', videoCodec: addon ? '' : 'h264', Part: [{ id: addon ? addon.id : 'link', key: initial.streamUrl }] };
         part = media.Part[0];
+        if (addon) await readAddonTracks();
+        if (!alive) return;
         partStart = 0;
         mode = 'link';
         renderTitles();
-        position = offset || 0;
+        position = Math.max(0, (offset || 0) - (addon ? Number(pref('resumeRewind')) * 1000 : 0));
         renderProgress(position);
         showOsd();
         await open(position);
@@ -1365,7 +1474,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     error('playback failed', msg);
     toggleClass(spinner, 'on', false);
     errorEl.classList.remove('hidden');
-    setText(errorEl, msg === MISSING_FILE ? msg : 'Playback failed: ' + msg);
+    setText(errorEl, msg === MISSING_FILE ? msg : initial.fromAddon ? 'The TV couldn\'t play this ' + String(initial.container || '').toUpperCase() + ' file' : 'Playback failed: ' + msg);
   }
 
   // --- Controls ---------------------------------------------------------
@@ -1460,12 +1569,12 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     const audio = playedAudio() || audioStream;
     const lang = (audio && audio.languageCode) || pref('preferredLanguage');
     const subs = streamsOf(part, 3).filter(s => sameLang(s.languageCode, lang) && !isForced(s));
-    const pick = subs.find(isSidecarText) || (mode === 'direct' ? subs.find(isEmbeddedText) : null);
+    const pick = subs.find(isSidecarText) || (mode === 'direct' || addon ? subs.find(isEmbeddedText) : null);
     if (!pick) return;
     rewind = { until };
     subStream = pick;
     restoreDelay();
-    if (isSidecarText(pick)) syncSidecar(); else applyTracks();
+    if (isSidecarText(pick)) syncSidecar(); else if (addon) applyAddonTracks(); else applyTracks();
     log('subtitles after rewinding', pick.displayTitle, 'until', until);
   }
   // Back where the rewind started (or a track picked meanwhile): off again.
@@ -1475,7 +1584,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     if (keep) return;
     subStream = null;
     syncSidecar();
-    if (mode === 'direct') applyTracks();
+    if (mode === 'direct' || addon) applyTracks();
   }
 
   // quiet: Velox's own little rewind, so no subtitles for it.
@@ -1663,6 +1772,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     const draw = () => pairs.forEach(([img, it]) => {
       const ep = it.type === 'episode';
       const art = ep ? it.thumb : it.art || it.thumb;
+      toggleClass(img, 'hidden', !!it.ready); // an add-on's has no picture
       const src = art ? srv().image(art, w, ht, ep && spoilerPicture(it) ? spoilerBlur(w) : undefined) : '';
       if (src && img.getAttribute('src') !== src) img.src = src;
     });
@@ -1720,7 +1830,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
         const rest = queue.length ? queue.slice(at + 1) : [];
         stepList();
         if (rep.listed && at > 0) rep.played = rep.played.concat(queue.slice(0, at)); // jumped over: round again with Repeat
-        router.replace(PlayerScreen(pick, { offset: pick.viewOffset || 0, queue: rest, repeat: rep }));
+        goTo(pick, { offset: pick.viewOffset || 0, queue: rest, repeat: rep });
         return true;
       }
       case 'back': case 'up': closeQueue(); showOsd(); return true;
@@ -1847,10 +1957,12 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     searchToken++;
     panelHeads = [{ name: 'Audio', icon: icons.audio }, { name: 'Subtitles', icon: icons.subtitles }];
     panelLists = [
-      audios.map(s => ({ label: s.displayTitle || s.language || 'Track', stream: s, on: s === audioStream })),
+      audios.map(s => Object.assign({ label: s.displayTitle || s.language || 'Track', stream: s, on: s === audioStream },
+        !addon || convertible(s) ? {} : s.converted ? { label: (s.displayTitle || 'Track') + ' · converted' }
+          : DIRECT.audio[s.codec] ? {} : { label: (s.displayTitle || 'Track') + ' · not on this TV', status: true })),
       [{ label: 'Off', stream: null, on: !subStream }]
         .concat(texts.map(s => ({ label: subtitleLabel(s), stream: s, on: s === subStream })))
-        .concat([{ label: 'Search subtitles…', search: true }]),
+        .concat(initial.streamUrl ? [] : [{ label: 'Search subtitles…', search: true }]), // Plex's search
     ];
     panelIndex = panelLists.map(l => Math.max(0, l.findIndex(x => x.on)));
     panelCol = col || 0;
@@ -1897,15 +2009,18 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     const sub = (label, value, step) => ({ label, value, step });
     return [
       { heading: 'Playback' },
-      { label: 'Quality', value: limitNow().label, pick: pickQuality },
-      { label: 'File info', value: '', pick: () => showFileInfo(item) },
+      ...(initial.streamUrl ? [] : [ // Plex converts nothing here, and knows nothing of the file
+        { label: 'Quality', value: limitNow().label, pick: pickQuality },
+        { label: 'File info', value: '', pick: () => showFileInfo(item) },
+      ]),
       { label: 'Playback info', value: store.get('playbackInfo', false) ? 'On' : 'Off', step: () => setInfo(!store.get('playbackInfo', false)) },
       // Fit / Stretch, saved as the default too (Settings → Playback → Display).
       { label: 'Sleep timer', value: sleepLabel(), step: dir => setSleep((sleep.step + dir + SLEEP_STEPS.length) % SLEEP_STEPS.length) },
       // Original / 5.1 / Stereo: reopens at the same spot (saved as the default too).
-      { label: 'Audio channels', value: AUDIO_CHANNELS[pref('audioChannels')] || 'Original', step: dir => setChannels(dir) },
+      ...(initial.streamUrl ? [] : [{ label: 'Audio channels', value: AUDIO_CHANNELS[pref('audioChannels')] || 'Original', step: dir => setChannels(dir) }]),
       { label: 'Display', value: pref('displayMode') === 'stretch' ? 'Stretch' : 'Fit',
         step: () => { setPref('displayMode', pref('displayMode') === 'stretch' ? 'fit' : 'stretch'); player.setDisplay(pref('displayMode')); applySubStyle(); } },
+      ...(addon && addon.louder ? [{ label: 'Volume boost', value: boostText(), step: stepBoost }] : []),
       { heading: 'Subtitles' },
       { label: 'Subtitle look', value: lookSummary(), pick: openLook },
     ].concat(!subStream ? [] : [
@@ -1914,6 +2029,23 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     subStream && item.type === 'episode' && item.grandparentRatingKey && (subDelay || delayByShow()) ? [
       sub('Same for the whole show', delayByShow() ? 'On' : 'Off', () => setDelay(subDelay, !delayByShow())),
     ] : [], secondRows());
+  }
+
+  // An add-on's quiet file, louder (js/addons.js): the file is opened again
+  // where it was, once you've stopped changing it.
+  const BOOSTS = [0, 2, 4, 6, 8, 10, 12]; // steps of 1.5 dB
+  let boostTimer = 0;
+  const boostText = () => { const n = addon.louder.now(); return n ? '+' + n * 1.5 + ' dB' : 'Off'; };
+  function stepBoost(dir) {
+    addon.louder.set(BOOSTS[roundStep(Math.max(0, BOOSTS.indexOf(addon.louder.now())), BOOSTS.length, dir)]);
+    clearTimeout(boostTimer);
+    boostTimer = setTimeout(() => {
+      const url = addon.louder.url();
+      if (!alive || !started || part.key === url) return;
+      part.key = url;
+      log('add-on: volume boost', boostText());
+      open(position).catch(e => failed(e.message));
+    }, 900);
   }
 
   function secondRows() {
@@ -2245,9 +2377,19 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
 
   async function choose(col, opt) {
     const server = srv();
+    if (col === 0 && convertible(opt.stream)) { chooseConverted(opt.stream); return; }
+    if (col === 0) soundPick++; // instead of one that's on its way
     if (col === 1) endRewindSubs(true); // your pick stands
     if (col === 0) audioStream = opt.stream;
     else { subStream = opt.stream; restoreDelay(); }
+    if (initial.streamUrl) {
+      if (addon) addon.choose(col === 0 ? { audio: audioStream ? audioStream.languageCode : undefined } : { subtitle: subStream ? subStream.languageCode : 'off' });
+      closePanel();
+      syncSidecar();
+      syncPicture();
+      if (addon) applyAddonTracks();
+      return;
+    }
     recordChoice(item); // this episode keeps it, whatever the show's choice
     server.selectStreams(part.id, {
       audioStreamID: audioStream ? audioStream.id : undefined,
@@ -2456,7 +2598,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
 
   async function finished() {
     position = duration;
-    report('stopped');
+    report(addon ? 'ended' : 'stopped');
     clearInterval(timelineTimer);
     clearInterval(cueTimer);
     clearInterval(pictureTimer);
@@ -2486,7 +2628,16 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     clearInterval(upnextTimer);
     if (sleepEnd()) { exit(); return; }
     stepList();
-    router.replace(PlayerScreen(nextItem, { offset: 0, queue: queue.slice(1), repeat: rep }));
+    goTo(nextItem, { offset: 0, queue: queue.slice(1), repeat: rep });
+  }
+
+  // On to another video. An add-on's in a queue is only a name until its turn (ready).
+  let going = false;
+  function goTo(next, opts) {
+    if (!next.ready) { router.replace(PlayerScreen(next, opts)); return; }
+    if (going) return;
+    going = true;
+    next.ready().then(v => { if (alive) router.replace(PlayerScreen(v, opts)); }, e => { if (!alive) return; warn('add-on: the next one', e.message); exit(); });
   }
 
   // The sleep timer ran out: pause and count down on a card; OK keeps
@@ -2538,7 +2689,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     if (!alive) return;
     alive = false;
     if (started && position < duration) report('stopped');
-    [seekTimer, osdTimer, subTimer, thumbTimer, noteTimer].forEach(clearTimeout);
+    [seekTimer, osdTimer, subTimer, thumbTimer, noteTimer, boostTimer].forEach(clearTimeout);
     clearInterval(infoTimer);
     clearInterval(timelineTimer);
     clearInterval(upnextTimer);

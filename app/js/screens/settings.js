@@ -34,6 +34,9 @@ import { loadLook, applyLook, drawLine, lookSummary, fitted } from '../player/su
 import { fresh } from '../input.js';
 import { SubEditorScreen } from './subeditor.js';
 import { TvCheckScreen } from './tvcheck.js';
+import { ShareTestScreen } from './sharetest.js';
+import { showForm } from '../ui/form.js';
+import { addons, myAddons, navIdOf, inHomeMenu, saveAddon, removeAddon, newId, whereIs, me, seenBy, showTo, checkAddon, tidyAddress, tidyHost } from '../addons.js';
 import { topBar, setTopBar, arrangeNav, NAV_ICONS, UNHIDEABLE } from '../util/topbar.js';
 import * as seerr from '../plex/seerr.js';
 import { LANGUAGES, languageName } from '../player/tracks.js';
@@ -131,6 +134,7 @@ export function SettingsScreen() {
   let viaSearch = false; // ...and whether Back returns to them
   let seerrCheck = ''; // Library → Requests: who Seerr knows us as, or why not
   let sonarrCheck = '';
+  const addonState = {}; // add-on id -> what checking it said
 
   // Playback, Home, Library, Title pages, Look, Screensaver,
   // Account and About. A category's headings are its sections (sub headings stay
@@ -287,6 +291,8 @@ export function SettingsScreen() {
       ...(pref('themeMusic') ? [tip({ label: 'Theme music volume', value: THEME_VOLUMES[pref('themeVolume')] || '35%', run: () => moveThemeVolume(1), adjust: moveThemeVolume },
         'How loud theme tunes play, as a share of the TV\'s volume. ◀▶ changes it.')] : []),
     ] },
+    // The one whose server it is adds them, as with the server itself.
+    ...(isAdmin() ? [{ name: 'Add-ons', icon: icons.plusCircle, blurb: 'More to play from: folders on your network, and add-ons other people make.', single: true, rows: addonRows }] : []),
     { name: 'Look', icon: icons.palette, blurb: 'Colours, size and text, focus, posters and badges, sounds.', rows: () => themeRows().concat([
       { heading: 'Size and text' },
       // Takes a restart to lay everything out again; OK applies the choice.
@@ -371,6 +377,8 @@ export function SettingsScreen() {
       tip(toggleRow('Check for updates', 'updateCheck'), 'Look for a newer Velox when it starts, at most twice a day, and say once when there is one.'),
       tip({ label: 'Check this TV', value: 'About 2 minutes', run: () => router.push(TvCheckScreen()) },
         'Tries what Velox needs from the TV, plays a few short clips and asks how they looked. At the end, a code to send the result with. Nothing is marked as watched.'),
+      tip({ label: 'File share test', value: 'First add-on', run: () => router.push(ShareTestScreen()) },
+        'A test for add-ons: opens a share on your network from the TV itself, and tries how fast it reads and what plays.'),
       tip({ label: 'Source code', value: 'github.com/SuperDOS/velox', run: () => {}, qr: 'https://github.com/SuperDOS/velox' },
         'Velox is free and open source. Releases, changes and bug reports are on GitHub.'),
       tip({ label: 'Support Velox', value: 'ko-fi.com/superdos', run: () => {}, qr: 'https://ko-fi.com/superdos' },
@@ -794,7 +802,8 @@ export function SettingsScreen() {
   async function pickMenuIcons() {
     const secs = await session.server.sections().catch(() => []);
     const entries = secs.map(s => ({ key: 'section:' + s.key, title: s.title, usual: usualIcon(s) }))
-      .concat(barShelves().map(sh => ({ key: shelfKey(sh), title: sh.title, usual: usualIcon(sh) })));
+      .concat(barShelves().map(sh => ({ key: shelfKey(sh), title: sh.title, usual: usualIcon(sh) })))
+      .concat(inHomeMenu().map(x => ({ key: x.navId, title: x.title, usual: usualIcon({ addon: true }) })));
     if (entries.length && el.isConnected) editIcons(entries, () => { if (el.isConnected) build(); });
   }
 
@@ -803,6 +812,7 @@ export function SettingsScreen() {
     if (!barSections) barSections = await session.server.sections().catch(() => []);
     const entries = barSections.map(s => ({ navId: 'section:' + s.key, title: s.title }))
       .concat([{ navId: 'shelves', title: 'Pinned' }])
+      .concat(inHomeMenu().map(x => ({ navId: x.navId, title: x.title })))
       .concat(NAV_ICONS.map(([id, title]) => ({ navId: id, title: title + (id === 'collections' || id === 'playlists' ? '  (when there are any)' : '') })));
     const list = arrangeNav(entries, { keepHidden: true });
     const ids = list.map(e => e.navId);
@@ -961,6 +971,97 @@ export function SettingsScreen() {
     };
     const s = pref('autoplay');
     return { label: 'Autoplay next episode', value: s ? 'After ' + s + ' seconds' : 'Off', run: () => move(1), adjust: move };
+  }
+
+  // Add-ons (js/addons.js): the ones added, then adding one.
+  function addonRows() {
+    return addons().map(a => tip({ label: a.name, value: addonState[a.id] || whereIs(a), run: () => addonMenu(a) },
+      (a.kind === 'share' ? 'A file share: ' : 'An add-on at ') + whereIs(a) + '. ' + seers(a) + 'OK checks, changes or removes it.'))
+      .concat([
+        tip({ label: 'Add a file share', value: 'NAS or computer', run: () => editAddon({ kind: 'share' }) },
+          'A shared folder on your network (SMB), opened by the TV itself. Its videos play as they are, without Plex, so the TV has to know the format. The password is kept on this TV: a user who can only read the videos is best.'),
+        tip({ label: 'Add by address', value: 'http://…', run: () => editAddon({ kind: 'web' }) },
+          'An add-on someone made, by its web address. It runs where that address is, not in Velox, and gets nothing from your Plex account. Only add ones you trust.'),
+      ]);
+  }
+
+  function addonMenu(a) {
+    showMenu({ title: a.name, subtitle: whereIs(a), items: [
+      { icon: icons.check, label: 'Check it', run: () => checkOne(a) },
+      cachedHomeUsers().length > 1 && { icon: icons.people, label: 'Who sees it…', run: () => chooseSeers(a.id) },
+      { icon: icons.gear, label: 'Change…', run: () => editAddon(a) },
+      { icon: icons.close, label: 'Remove', run: () => { removeAddon(a.id); delete addonState[a.id]; build(); } },
+    ].filter(Boolean) });
+  }
+
+  // 'Seen by Anna and Bo. ', with a Plex Home of more than one.
+  function seers(a) {
+    const home = cachedHomeUsers();
+    if (home.length < 2) return '';
+    const names = home.filter(u => seenBy(a, u.uuid)).map(u => u.title);
+    if (names.length === home.length) return 'Seen by everyone. ';
+    return names.length ? 'Seen by ' + names.join(', ').replace(/, ([^,]*)$/, ' and $1') + '. ' : 'Nobody sees it. ';
+  }
+
+  function chooseSeers(id) {
+    const a = addons().find(x => x.id === id);
+    if (!a) return;
+    const users = cachedHomeUsers().map(u => {
+      const it = { label: u.title, on: seenBy(a, u.uuid), stay: true, run: () => { it.on = !it.on; showTo(id, u.uuid, it.on); } };
+      return it;
+    });
+    showMenu({ title: 'Who sees ' + a.name + '?', subtitle: 'Plex\'s age limits don\'t apply to what\'s in it.', items: users, focus: 0,
+      onClose: () => { if (el.isConnected) build(); } });
+  }
+
+  function checkOne(a) {
+    const say = t => { addonState[a.id] = t; if (el.isConnected) build(); };
+    say('Checking…');
+    checkAddon(a).then(() => say('Works'), e => say(e.message));
+  }
+
+  // Saved only once it has answered.
+  async function editAddon(a) {
+    const share = a.kind === 'share';
+    const saved = await showForm({
+      title: share ? (a.id ? 'Change the file share' : 'Add a file share') : a.id ? 'Change the add-on' : 'Add an add-on',
+      button: share ? 'Connect' : 'Add it',
+      fields: share ? [
+        { key: 'host', label: 'Address of the NAS or computer', value: a.host, placeholder: '192.168.1.10' },
+        { key: 'share', label: 'Name of the share', value: a.share, placeholder: 'video' },
+        { key: 'user', label: 'User name (empty for a guest)', value: a.user },
+        { key: 'password', label: 'Password', secret: true, kept: !!a.password },
+        { key: 'name', label: 'What to call it in Velox (if you like)', value: a.name === a.share ? '' : a.name, placeholder: 'The share\'s own name' },
+      ] : [
+        { key: 'address', label: 'Address', value: a.address, placeholder: 'http://192.168.1.10:7000' },
+        { key: 'name', label: 'What to call it in Velox (if you like)', value: a.name, placeholder: 'The add-on\'s own name' },
+      ],
+      submit: async v => {
+        let next;
+        if (share) {
+          const at = tidyHost(v.host);
+          const name = v.share.replace(/^[\\/]+|[\\/]+$/g, '') || at.share;
+          if (!at.host) throw new Error('It needs the address of the NAS or computer');
+          if (!name) throw new Error('It needs the name of the share');
+          // An empty password keeps the one there was, for the same user on the same server.
+          const same = a.host === at.host && a.user === v.user;
+          next = { id: a.id || newId(), kind: 'share', host: at.host, share: name, user: v.user, password: v.user ? v.password || (same && a.password) || '' : '', name: v.name || name };
+        } else {
+          const address = tidyAddress(v.address);
+          if (!address) throw new Error('It needs an address');
+          next = { id: a.id || newId(), kind: 'web', address, name: v.name };
+        }
+        const got = await checkAddon(next);
+        if (!next.name) next.name = got.name || whereIs(next);
+        return next;
+      },
+    });
+    if (!saved) return;
+    const old = addons().find(x => x.id === saved.id);
+    saved.users = old ? old.users || [] : me() ? [me()] : [];
+    saveAddon(saved);
+    addonState[saved.id] = 'Works';
+    if (el.isConnected) build();
   }
 
   // Library → Requests (Seerr), with Seerr's API key (the

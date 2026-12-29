@@ -7,6 +7,10 @@
 //     POST /open        {token, title, placeholder, value} → {port, ip}
 //     GET  /poll?t=     waits up to 20 s → {value} once something's sent, else {}
 //     POST /close?t=    the prompt closed
+//   A form (js/ui/form.js) has fields: [{key, label, placeholder, value, secret}]
+//   instead of the one value; the poll then gives {values: {key: text}}, and
+//     POST /again?t=    {note, fields}: that didn't work, the same page asks once more
+//   A secret one's value never goes to the page, only that there is one (kept).
 //   From the network:
 //     GET  /<token>     the page
 //     POST /<token>     v=<text>: kept for Velox's next poll, and the token is spent
@@ -24,8 +28,9 @@ var MAX_MISSES = 8;
 var server = null;
 var listening = false;
 var idleTimer = null;
-// { token, title, placeholder, value, sent: null | text, waiting: [fn], misses }
+// { token, title, placeholder, value, fields, note, sent: null | text | values, waiting: [fn], misses }
 var session = null;
+var finished = ''; // the form last closed: its page says so
 
 function quitLater() {
   clearTimeout(idleTimer);
@@ -63,6 +68,9 @@ var STYLE = 'html{background:#0b0d12;color:#fff7e6;font:17px/1.4 -apple-system,B
   'textarea{display:block;box-sizing:border-box;width:100%;padding:14px;border:0;border-radius:12px;outline:0;resize:vertical;' +
   'background:#1d2027;color:#fff7e6;font:16px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;word-break:break-all}' +
   'textarea:focus{box-shadow:0 0 0 3px #D95F0E}' +
+  '.n{color:#F0806A}label{display:block;margin:0 0 16px;color:#a89f8e;font-size:15px}' +
+  'input{display:block;box-sizing:border-box;width:100%;margin-top:6px;padding:14px;border:0;border-radius:12px;outline:0;background:#1d2027;color:#fff7e6;font-size:17px;font-family:inherit}' +
+  'input:focus{box-shadow:0 0 0 3px #D95F0E}' +
   'button{display:block;width:100%;margin-top:16px;padding:15px;border:0;border-radius:12px;background:#D95F0E;color:#0b0d12;font-family:inherit;font-size:17px;font-weight:700}';
 
 function shell(title, inner) {
@@ -78,6 +86,28 @@ function formPage(s) {
     '<textarea name="v" rows="3" maxlength="' + MAX_TEXT + '" placeholder="' + esc(s.placeholder) + '" autofocus ' +
     'autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false">' + esc(s.value) + '</textarea>' +
     '<button type="submit">Send to the TV</button></form>');
+}
+
+function fieldsOf(list) {
+  return (Array.isArray(list) ? list : []).slice(0, 10).map(function (f) {
+    return { key: String(f.key || ''), label: String(f.label || '').slice(0, 100), placeholder: String(f.placeholder || '').slice(0, 200),
+      value: f.secret ? '' : String(f.value || '').slice(0, MAX_TEXT), secret: !!f.secret, kept: !!f.kept };
+  }).filter(function (f) { return /^[a-z]{1,20}$/.test(f.key); });
+}
+
+function manyPage(s) {
+  return shell(s.title, '<h1>' + esc(s.title) + '</h1>' +
+    (s.note ? '<p class="n">' + esc(s.note) + '</p>' : '<p>Fill this in and it goes to the TV.</p>') +
+    '<form method="post" action="/' + esc(s.token) + '" autocomplete="off">' +
+    s.fields.map(function (f) {
+      return '<label>' + esc(f.label) + '<input name="' + f.key + '" type="' + (f.secret ? 'password' : 'text') + '" maxlength="' + MAX_TEXT + '" value="' + esc(f.value) + '" placeholder="' +
+        esc(f.kept ? 'Leave empty to keep the one the TV has' : f.placeholder) + '" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></label>';
+    }).join('') +
+    '<button type="submit">Send to the TV</button></form>');
+}
+
+function waitPage(s) {
+  return shell(s.title, '<h1>The TV is trying it</h1><p>This page says how it went.</p>').replace('<meta charset', '<meta http-equiv="refresh" content="2;url=/' + esc(s.token) + '"><meta charset');
 }
 
 function notePage(title, text) {
@@ -124,6 +154,7 @@ function wake() {
 
 function end() {
   wake();
+  if (session && session.fields.length) finished = session.token;
   session = null;
 }
 
@@ -141,7 +172,7 @@ function fromVelox(rq, rs, path) {
       end();
       session = {
         token: String(o.token), title: String(o.title || 'Text').slice(0, 200), placeholder: String(o.placeholder || '').slice(0, 200),
-        value: String(o.value || '').slice(0, MAX_TEXT), sent: null, waiting: [], misses: 0,
+        value: String(o.value || '').slice(0, MAX_TEXT), fields: fieldsOf(o.fields), note: '', sent: null, waiting: [], misses: 0,
       };
       json(rs, 200, { port: PORT, ip: lanIp() });
     });
@@ -155,10 +186,22 @@ function fromVelox(rq, rs, path) {
       if (answered) return;
       answered = true;
       clearTimeout(timer);
-      json(rs, 200, s.sent == null ? {} : { value: s.sent });
+      if (s.sent == null) json(rs, 200, {}); else json(rs, 200, s.fields.length ? { values: s.sent } : { value: s.sent });
     };
     var timer = setTimeout(answer, POLL_MS);
     if (s.sent != null) answer(); else s.waiting.push(answer);
+    return;
+  }
+  if (path === '/again' && rq.method === 'POST') {
+    if (!s) { json(rs, 404, { error: 'closed' }); return; }
+    body(rq, function (text) {
+      var o = {};
+      try { o = JSON.parse(text) || {}; } catch (e) {}
+      s.note = String(o.note || '').slice(0, 300);
+      s.fields = fieldsOf(o.fields);
+      s.sent = null;
+      json(rs, 200, {});
+    });
     return;
   }
   if (path === '/close' && rq.method === 'POST') {
@@ -171,16 +214,39 @@ function fromVelox(rq, rs, path) {
 
 function fromNetwork(rq, rs, path) {
   var s = session;
+  if (finished && path === '/' + finished && (!s || s.token !== finished)) {
+    html(rs, 200, notePage('All done', 'You can close this page.'));
+    return;
+  }
   if (!s || path !== '/' + s.token) {
     if (s && !/^\/(favicon|apple-touch-icon|robots|\.well-known)/.test(path) && ++s.misses >= MAX_MISSES) end();
     html(rs, 404, notePage('Nothing here', 'This page is only open while Velox is asking for text on the TV. Scan the code on the TV again.'));
     return;
   }
   if (rq.method === 'GET') {
-    html(rs, 200, s.sent == null ? formPage(s) : notePage('Sent', 'Velox has it. You can close this page.'));
+    html(rs, 200, s.fields.length ? (s.sent == null ? manyPage(s) : waitPage(s)) : s.sent == null ? formPage(s) : notePage('Sent', 'Velox has it. You can close this page.'));
     return;
   }
   if (rq.method !== 'POST') { html(rs, 405, notePage('Nothing here', '')); return; }
+  if (s.fields.length) {
+    body(rq, function (text) {
+      if (text == null || session !== s) { html(rs, 400, notePage('That didn\'t go through', 'Scan the code on the TV and try again.')); return; }
+      if (s.sent == null) {
+        var values = {};
+        s.fields.forEach(function (f) {
+          var m = new RegExp('(?:^|&)' + f.key + '=([^&]*)').exec(text);
+          var v = '';
+          try { v = m ? decodeURIComponent(m[1].replace(/\+/g, ' ')) : ''; } catch (e) {}
+          v = v.replace(/[\r\n\t]+/g, ' ').slice(0, MAX_TEXT);
+          values[f.key] = f.secret ? v : v.replace(/^\s+|\s+$/g, '');
+        });
+        s.sent = values;
+        wake();
+      }
+      html(rs, 200, waitPage(s));
+    });
+    return;
+  }
   body(rq, function (text) {
     var v = null;
     if (text != null) {
@@ -198,7 +264,7 @@ function fromNetwork(rq, rs, path) {
 function handle(rq, rs) {
   quitLater();
   var path = rq.url.split('?')[0];
-  var mine = path === '/open' || path === '/poll' || path === '/close';
+  var mine = path === '/open' || path === '/poll' || path === '/again' || path === '/close';
   if (mine && local(rq)) fromVelox(rq, rs, path); else fromNetwork(rq, rs, path);
 }
 

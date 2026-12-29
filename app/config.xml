@@ -41,6 +41,14 @@
         <tizen:description>Velox text from your phone</tizen:description>
         <tizen:category name="http://tizen.org/category/service"/>
     </tizen:service>
+    <!-- Test of the first add-on: opens a file share and serves its videos on 127.0.0.1 (service/share.js). -->
+    <tizen:service id="VeloxApp01.share" auto-restart="false" on-boot="false">
+        <tizen:content src="service/share.js"/>
+        <tizen:name>share</tizen:name>
+        <tizen:icon src="icon.png"/>
+        <tizen:description>Velox file share test</tizen:description>
+        <tizen:category name="http://tizen.org/category/service"/>
+    </tizen:service>
     <access origin="*" subdomains="true"/>
     <tizen:setting screen-orientation="landscape" context-menu="disable" background-support="disable" encryption="disable" install-location="auto" hwkey-event="enable"/>
 </widget>

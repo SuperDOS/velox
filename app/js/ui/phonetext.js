@@ -70,14 +70,11 @@ function ownIp() {
   try { return webapis.network.getIp() || ''; } catch (e) { return ''; }
 }
 
-// Opens the page for one prompt. Resolves to { url, svg, sent, close }:
-// sent resolves with the text once it arrives (never after close()).
-// value: what the field starts with (left out for keys). Rejects when the
-// service won't start or the TV has no address on a network.
-export async function openPhoneText({ title, placeholder = '', value = '' }) {
+// Opens the page for one prompt (below) or form.
+async function openPage(what) {
   await startService();
   const token = newToken();
-  const got = await post('/open', { token, title, placeholder, value });
+  const got = await post('/open', Object.assign({ token }, what));
   const ip = got.ip || ownIp();
   if (!ip) {
     post('/close?t=' + token).catch(() => {});
@@ -88,6 +85,54 @@ export async function openPhoneText({ title, placeholder = '', value = '' }) {
   qr.addData(url);
   qr.make();
   log('phone text: open at', 'http://' + ip + ':' + got.port);
+  return { token, url, svg: qr.createSvgTag({ cellSize: 6, margin: 0, scalable: true }) };
+}
+
+// One page for a whole form (ui/form.js). onValues({ key: text }) each time it's
+// sent; again(note, fields) has the page ask once more, saying why.
+export async function openPhoneForm({ title, fields, onValues }) {
+  // A secret never goes to the page, only that there is one.
+  const plain = list => list.map(f => ({ key: f.key, label: f.label, placeholder: f.placeholder, secret: f.secret, kept: f.kept, value: f.secret ? '' : f.value }));
+  const page = await openPage({ title, fields: plain(fields) });
+  let closed = false;
+  let misses = 0;
+  const poll = async () => {
+    if (closed) return;
+    try {
+      const res = await fetch(LOCAL + '/poll?t=' + page.token);
+      if (closed || res.status === 404) return;
+      const json = await res.json();
+      misses = 0;
+      if (json.values) { onValues(json.values); return; } // on again after again()
+      poll();
+    } catch (e) {
+      if (closed || ++misses > 5) { if (!closed) warn('phone form: lost the service:', e.message); return; }
+      setTimeout(poll, 1500);
+    }
+  };
+  poll();
+  let sent = Promise.resolve();
+  return {
+    url: page.url,
+    svg: page.svg,
+    again(note, list) {
+      sent = post('/again?t=' + page.token, { note, fields: plain(list) }).then(poll, e => warn('phone form:', e.message));
+      return sent;
+    },
+    close() {
+      if (closed) return;
+      closed = true;
+      post('/close?t=' + page.token).catch(() => {});
+    },
+  };
+}
+
+// Opens the page for one prompt. Resolves to { url, svg, sent, close }:
+// sent resolves with the text once it arrives (never after close()).
+// value: what the field starts with (left out for keys). Rejects when the
+// service won't start or the TV has no address on a network.
+export async function openPhoneText({ title, placeholder = '', value = '' }) {
+  const { token, url, svg } = await openPage({ title, placeholder, value });
 
   let closed = false;
   const sent = new Promise(resolve => {
@@ -113,7 +158,7 @@ export async function openPhoneText({ title, placeholder = '', value = '' }) {
 
   return {
     url,
-    svg: qr.createSvgTag({ cellSize: 6, margin: 0, scalable: true }),
+    svg,
     sent,
     close() {
       if (closed) return;

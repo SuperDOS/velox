@@ -11,6 +11,8 @@ const ID = {
   TRACK_TYPE: 0x83, CODEC: 0x86, CODEC_PRIVATE: 0x63A2, ENCODINGS: 0x6D80, ENCODING: 0x6240, COMPRESSION: 0x5034,
   COMP_ALGO: 0x4254, COMP_SETTINGS: 0x4255, CUES: 0x1C53BB6B, CUE_POINT: 0xBB, CUE_TIME: 0xB3,
   CUE_POSITIONS: 0xB7, CUE_TRACK: 0xF7, CUE_CLUSTER: 0xF1, CUE_RELATIVE: 0xF0, CLUSTER: 0x1F43B675,
+  NAME: 0x536E, LANGUAGE: 0x22B59C, LANGUAGE_TAG: 0x22B59D, DEFAULT: 0x88, FORCED: 0x55AA, HEARING: 0x55AB,
+  VIDEO: 0xE0, WIDTH: 0xB0, HEIGHT: 0xBA, AUDIO: 0xE1, CHANNELS: 0x9F,
   SIMPLE_BLOCK: 0xA3, BLOCK_GROUP: 0xA0, BLOCK: 0xA1, BLOCK_DURATION: 0x9B,
 };
 
@@ -68,10 +70,8 @@ async function readElement(readRange, pos, id) {
   return data;
 }
 
-// streamIndex: the track's place among the file's tracks (Plex's stream
-// `index`). Resolves to { codec, codecPrivate, encoding, entries: [{ ms, cluster, rel }],
-// packet(i) → Promise<Uint8Array>, timed(i) → Promise<{ data, ms }> } or throws when the file can't be read so.
-export async function openTrack(readRange, streamIndex) {
+// The file's top-level elements: { segStart, load(id) → its data or null }.
+async function openFile(readRange) {
   const head = await readRange(0, 65536);
   const ebml = vint(head, 0, true);
   const ebmlSize = vint(head, ebml.length);
@@ -111,7 +111,37 @@ export async function openTrack(readRange, streamIndex) {
     if (typeof w === 'object') return head.subarray(w.at, w.at + w.size);
     return readElement(readRange, w, id);
   };
+  return { segStart, load };
+}
 
+// What's in the file, for videos nobody has described (an add-on's):
+// [{ index, type: 'video' | 'audio' | 'subtitle', codec, language, name,
+//    isDefault, forced, hearing, width, height, channels }], in the file's order.
+export async function listTracks(readRange) {
+  const { load } = await openFile(readRange);
+  const b = await load(ID.TRACKS);
+  if (!b) throw new Error('mkv: no tracks');
+  const utf8 = new TextDecoder('utf-8');
+  return children(b, 0, b.length).filter(c => c.id === ID.TRACK).map((entry, index) => {
+    const parts = children(b, entry.at, entry.at + entry.size);
+    const num = (id, fallback, list = parts) => { const e = list.find(c => c.id === id); return e ? uint(b, e.at, e.size) : fallback; };
+    const text = id => { const e = parts.find(c => c.id === id); return e ? utf8.decode(b.subarray(e.at, e.at + e.size)).replace(/\0+$/, '') : ''; };
+    const inside = id => { const e = parts.find(c => c.id === id); return e ? children(b, e.at, e.at + e.size) : []; };
+    const lang = text(ID.LANGUAGE_TAG) || text(ID.LANGUAGE);
+    return {
+      index, type: { 1: 'video', 2: 'audio', 17: 'subtitle' }[num(ID.TRACK_TYPE)] || '', codec: text(ID.CODEC),
+      language: lang === 'und' ? '' : lang, name: text(ID.NAME),
+      isDefault: num(ID.DEFAULT, 1) === 1, forced: num(ID.FORCED, 0) === 1, hearing: num(ID.HEARING, 0) === 1,
+      width: num(ID.WIDTH, 0, inside(ID.VIDEO)), height: num(ID.HEIGHT, 0, inside(ID.VIDEO)), channels: num(ID.CHANNELS, 0, inside(ID.AUDIO)),
+    };
+  });
+}
+
+// streamIndex: the track's place among the file's tracks (Plex's stream
+// `index`). Resolves to { codec, codecPrivate, encoding, entries: [{ ms, cluster, rel }],
+// packet(i) → Promise<Uint8Array>, timed(i) → Promise<{ data, ms }> } or throws when the file can't be read so.
+export async function openTrack(readRange, streamIndex) {
+  const { segStart, load } = await openFile(readRange);
   const info = await load(ID.INFO);
   let scale = 1000000; // ns per timestamp unit
   if (info) {

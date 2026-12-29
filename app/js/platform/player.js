@@ -72,6 +72,10 @@ function avplayBackend(container, listener) {
     time() {
       try { return av.getCurrentTime(); } catch (e) { return 0; }
     },
+    // The file's length in ms, once prepared (0: not known).
+    duration() {
+      try { return av.getDuration() || 0; } catch (e) { return 0; }
+    },
     tracks() {
       let info = [];
       try { info = av.getTotalTrackInfo() || []; } catch (e) {}
@@ -79,6 +83,16 @@ function avplayBackend(container, listener) {
         audio: info.filter(t => t.type === 'AUDIO').map(t => t.index),
         text: info.filter(t => t.type === 'TEXT').map(t => t.index),
       };
+    },
+    // The same with what AVPlay says of each: [{ type, index, language, name, channels, width }].
+    described() {
+      let info = [];
+      try { info = av.getTotalTrackInfo() || []; } catch (e) {}
+      return info.map(t => {
+        let x = {};
+        try { x = JSON.parse(t.extra_info) || {}; } catch (e) {}
+        return { type: t.type, index: t.index, language: String(x.language || x.track_lang || '').trim(), codec: String(x.fourCC || '').trim(), channels: Number(x.channels) || 0, width: Number(x.Width) || 0 };
+      });
     },
     selectAudio(avIndex) {
       try { av.setSelectTrack('AUDIO', avIndex); return true; } catch (e) { return false; }
@@ -145,7 +159,9 @@ function videoBackend(container, listener) {
     pause() { v.pause(); },
     seek(ms) { v.currentTime = ms / 1000; return Promise.resolve(); },
     time() { return v.currentTime * 1000; },
+    duration() { return isFinite(v.duration) ? v.duration * 1000 : 0; },
     tracks() { return { audio: [], text: [] }; },
+    described() { return []; },
     selectAudio() { return false; },
     current() { return null; },
     selectText() { return false; },

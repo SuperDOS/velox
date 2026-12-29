@@ -35,6 +35,7 @@ import { showFixMatch } from './ui/fixmatch.js';
 import { discoverId, onWatchlist, setWatchlisted, watchlist, exploreHubs, listed as discoverSeasons, rateDiscover, discoverRatings } from './plex/discover.js';
 import { shelfFor, pinShelf, unpinShelf, forgetShelf, setShelfOnHome, renameShelf, inBar, onHome } from './util/shelves.js';
 import { showPrompt } from './ui/menu.js';
+import { FolderScreen } from './screens/folder.js';
 import { editSmartCollection } from './ui/smartedit.js';
 import { enabled as seerrEnabled } from './plex/seerr.js';
 import { openRequest } from './ui/request.js';
@@ -719,6 +720,12 @@ export function openPerson(person) {
 
 export function openSearch() {
   router.push(SearchScreen());
+}
+
+// An add-on's folders and videos (Settings → Add-ons).
+// folder: one of its pinned ones, to open it there.
+export function openAddon(addon, folder) {
+  router.push(FolderScreen(addon, folder));
 }
 
 export function openInsights() {

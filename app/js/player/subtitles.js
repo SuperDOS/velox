@@ -208,6 +208,17 @@ export function assDialogue(line) {
   return new AssReader().line(line);
 }
 
+// A subtitle file's bytes as text. Plex hands its own over as UTF-8; a file
+// straight from a share may be older than that, in its language's Windows letters.
+const OLD_LETTERS = { pl: 1250, cs: 1250, sk: 1250, hu: 1250, sl: 1250, hr: 1250, ro: 1250, ru: 1251, uk: 1251, bg: 1251, sr: 1251, el: 1253, tr: 1254, he: 1255, ar: 1256, vi: 1258 };
+export function decodeText(bytes, tag) {
+  if (bytes[0] === 0xFF && bytes[1] === 0xFE) return new TextDecoder('utf-16le').decode(bytes);
+  if (bytes[0] === 0xFE && bytes[1] === 0xFF) return new TextDecoder('utf-16be').decode(bytes);
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch (e) {
+    return new TextDecoder('windows-' + (OLD_LETTERS[tag] || 1252)).decode(bytes);
+  }
+}
+
 export function parseSubtitles(text, codec) {
   text = text.replace(/\r\n/g, '\n').replace(/^﻿/, '');
   if (codec === 'ass' || codec === 'ssa' || /^\[Script Info\]/m.test(text)) return parseAss(text);

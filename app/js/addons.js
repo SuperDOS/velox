@@ -1,0 +1,255 @@
+// Add-ons: more places to play from than Plex. An add-on is a web address that
+// answers a few questions in JSON, written by anyone in any language, and
+// people add it in Settings → Add-ons. It never runs inside Velox and never
+// gets anything of Plex's (its token, who is watching).
+//
+//   GET <address>/manifest.json   {protocol: 1, id, name, version}
+//   GET <address>/browse?path=P   {items: [folders and videos]}, without a path the top (service/share.js)
+//
+// A file share is one too: Velox's own service on the TV opens it and answers
+// the same questions on 127.0.0.1. Kept on this TV only, a share's password
+// with it (it has to log in again each time Velox starts).
+import { session } from './session.js';
+import { cachedHomeUsers } from './homeUsers.js';
+import { isTizen } from './platform/tizen.js';
+import { log } from './util/log.js';
+import * as store from './util/store.js';
+import { touchTopBar } from './util/topbar.js';
+import { uuid } from './util/format.js';
+
+const KEY = 'addons';
+const SERVICE = 'VeloxApp01.share';
+const LOCAL = 'http://127.0.0.1:41819';
+
+// [{ id, users, kind: 'share', name, host, share, user, password } | { id, users, kind: 'web', name, address }]
+// users: the Plex Home users (uuids) who see it, at first only the one who added it: Plex's age limits know nothing of these files.
+export const addons = () => store.get(KEY, []);
+export function saveAddon(addon) {
+  const list = addons();
+  const i = list.findIndex(a => a.id === addon.id);
+  if (i < 0) list.push(addon); else list[i] = addon;
+  store.set(KEY, list);
+  touchTopBar(); // Home's menu has them
+}
+export function removeAddon(id) {
+  store.set(KEY, addons().filter(a => a.id !== id));
+  ['addonSeen:', 'addonTracks:', 'addonLouder:', 'addonPins:'].forEach(k => store.keys(k + id + ':').forEach(x => store.set(x, undefined)));
+  touchTopBar();
+  opened.delete(id);
+}
+export const newId = () => uuid();
+export const me = () => (session.user && session.user.uuid) || '';
+export const seenBy = (a, id) => (a.users || []).indexOf(id) >= 0;
+export function showTo(id, user, on) {
+  const a = addons().find(x => x.id === id);
+  if (!a) return;
+  a.users = (a.users || []).filter(u => u !== user).concat(on ? user : []);
+  saveAddon(a);
+}
+// The signed-in user's; everyone's when there's no Plex Home of more than one.
+export const myAddons = () => (cachedHomeUsers().length < 2 ? addons() : addons().filter(a => seenBy(a, me())));
+export const whereIs = a => (a.kind === 'share' ? a.share + ' on ' + a.host : a.address.replace(/^https?:\/\//, ''));
+
+const limit = (p, ms, what) => {
+  let t;
+  return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error(what)), ms); })]).then(v => { clearTimeout(t); return v; }, e => { clearTimeout(t); throw e; });
+};
+
+function startService() {
+  if (!isTizen) return Promise.resolve(); // by hand: node app/service/share.js
+  return limit(new Promise((resolve, reject) => {
+    const ctl = new tizen.ApplicationControl('http://tizen.org/appcontrol/operation/pick', null, null, null, []);
+    tizen.application.launchAppControl(ctl, SERVICE, () => {}, reject, {
+      onsuccess: data => {
+        const status = (data.find(d => d.key === 'status') || { value: [''] }).value[0];
+        if (/^ready/.test(status)) resolve(); else reject(new Error('The TV couldn\'t start file shares: ' + (status || 'no status')));
+      },
+      onfailure: () => reject(new Error('The TV couldn\'t start file shares')),
+    });
+  }), 8000, 'The TV couldn\'t start file shares');
+}
+
+// The share service's errors, in words for the screen ('logging in: wrong user name or password').
+const PLAIN = [[/ECONNREFUSED/, 'Nothing there shares files (SMB)'], [/EHOSTUNREACH|ENETUNREACH|ETIMEDOUT|^no answer/i, 'No answer from that address'], [/ENOTFOUND|EAI_AGAIN/, 'No computer by that name on the network']];
+function plain(text) {
+  if (!text || text === 'not found') return text || '';
+  const known = PLAIN.find(x => x[0].test(text));
+  const t = known ? known[1] : text.replace(/^(logging in|opening the share|connecting|connection): /, '');
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+async function ask(url, options, ms = 20000) {
+  let res;
+  try { res = await limit(fetch(url, options), ms, 'No answer'); } catch (e) {
+    const err = new Error(e.message === 'No answer' ? 'No answer from there' : 'Couldn\'t reach it');
+    err.unreachable = true;
+    throw err;
+  }
+  let json = null;
+  try { json = await res.json(); } catch (e) { /* not JSON: said below */ }
+  if (!res.ok) throw new Error(plain(json && json.error) || 'It answered with error ' + res.status);
+  if (!json || typeof json !== 'object') throw new Error('That address isn\'t an add-on');
+  return json;
+}
+
+// What people type, as an address: http:// when left out, no manifest.json or slash at the end.
+export function tidyAddress(text) {
+  let u = String(text || '').trim();
+  if (!u) return '';
+  if (u.indexOf('://') < 0) u = 'http://' + u;
+  return u.replace(/[?#].*$/, '').replace(/\/manifest\.json$/i, '').replace(/\/+$/, '');
+}
+// \\nas\video, smb://nas/video or just nas: { host, share }, the share if it was in there.
+export function tidyHost(text) {
+  const parts = String(text || '').trim().replace(/^smb:/i, '').replace(/^[\\/]+/, '').split(/[\\/]+/);
+  return { host: parts[0].replace(/^.*@/, ''), share: parts[1] || '' };
+}
+
+const opened = new Map(); // id -> a share's address while the service has it open
+const opening = new Map(); // id -> the promise of it, shared by all who ask meanwhile
+
+async function address(a) {
+  if (a.kind !== 'share') return a.address;
+  if (opened.has(a.id)) return opened.get(a.id);
+  if (!opening.has(a.id)) {
+    const p = open(a);
+    opening.set(a.id, p);
+    const over = () => opening.delete(a.id);
+    p.then(over, over);
+  }
+  return opening.get(a.id);
+}
+async function open(a) {
+  await startService();
+  const r = await ask(LOCAL + '/connect', { method: 'POST', body: JSON.stringify({ host: a.host, share: a.share, user: a.user, password: a.password }) }, 30000);
+  log('add-on: share open,', r.dialect, r.guest ? 'guest' : '', r.signed ? 'signed' : '');
+  opened.set(a.id, r.address);
+  return r.address;
+}
+
+// A share's service quits when nothing has used it for a while: opened once more then.
+async function get(a, path) {
+  const base = await address(a);
+  try { return await ask(base + path); } catch (e) {
+    if (a.kind !== 'share' || !(e.unreachable || e.message === 'not found')) throw e;
+    if (opened.get(a.id) === base) opened.delete(a.id); // else somebody has already
+    return ask(await address(a) + path);
+  }
+}
+
+export const browse = (a, path = '') => get(a, '/browse' + (path ? '?path=' + encodeURIComponent(path) : ''));
+export const navIdOf = a => 'addon:' + a.id; // in Home's menu
+// A url from its answers may be relative to its address.
+async function linkOf(a, url) {
+  return new URL(url, await address(a) + '/').href;
+}
+
+// How far each user has watched what: nobody else keeps it for these files.
+// { video id: [ms, its length, when] }, ms -1 when watched to the end. The oldest go first.
+const SEEN_MAX = 1000;
+const seenKey = a => 'addonSeen:' + a.id + ':' + me();
+export const seenOf = a => store.get(seenKey(a), {});
+export function setSeen(a, id, ms, length = 0) {
+  const all = seenOf(a);
+  if (ms) all[id] = [Math.round(ms), Math.round(length), Date.now()]; else delete all[id];
+  const ids = Object.keys(all);
+  if (ids.length > SEEN_MAX) ids.sort((x, y) => all[x][2] - all[y][2]).slice(0, ids.length - SEEN_MAX).forEach(x => { delete all[x]; });
+  store.set(seenKey(a), all);
+}
+
+// The folders each user keeps at the top of an add-on: [{ path, title, inside, disc,
+// home: in Home's menu too }], in the order they were pinned.
+const pinsKey = a => 'addonPins:' + a.id + ':' + me();
+export const pinsOf = a => store.get(pinsKey(a), []);
+export function setPin(a, folder, on) {
+  const all = pinsOf(a), at = all.findIndex(p => p.path === folder.path);
+  const pin = { path: folder.path, title: folder.title, inside: folder.inside || '', disc: !!folder.disc, home: !!folder.home };
+  if (!on) { if (at >= 0) all.splice(at, 1); } else if (at >= 0) all[at] = pin; else all.push(pin);
+  store.set(pinsKey(a), all);
+  touchTopBar();
+}
+// This user's add-ons and the folders of theirs in Home's menu: [{ navId, title, addon, folder }].
+export const inHomeMenu = () => [].concat(...myAddons().map(a => [{ navId: navIdOf(a), title: a.name, addon: a }]
+  .concat(pinsOf(a).filter(p => p.home).map(p => ({ navId: 'addonFolder:' + a.id + ':' + p.path, title: p.title, addon: a, folder: p })))));
+
+// The videos that go on from this one, by their names: the same up to a number
+// that's the next one or a little further ('Show S01E09' → 'S01E10', 'S02E01').
+// list: the folder's videos in name order.
+export function following(it, list) {
+  const goesOn = (a, b) => {
+    let i = 0;
+    while (i < a.length && i < b.length && a[i].toLowerCase() === b[i].toLowerCase()) i++;
+    while (i > 0 && /\d/.test(a[i - 1])) i--; // to where the number starts
+    const x = /^\d+/.exec(a.slice(i)), y = /^\d+/.exec(b.slice(i));
+    const by = x && y ? Number(y[0]) - Number(x[0]) : 0;
+    return by >= 1 && by <= 3 && !/^(19|20)\d\d$/.test(x[0]); // years are other films
+  };
+  const out = [];
+  let last = it;
+  if (it.container === 'dvd') return out; // a disc's titles: the film and what comes with it
+  for (const v of list.slice(list.findIndex(x => x.id === it.id) + 1)) {
+    if (goesOn(last.title, v.title)) { out.push(v); last = v; } else if (out.length) break;
+  }
+  return out.slice(0, 100);
+}
+
+// What the player needs of a video of an add-on's (screens/player.js,
+// initial.fromAddon). Its subtitles' links whole, where you are kept as Plex
+// does: from a minute in, watched at 90%. The languages picked are kept per add-on.
+export async function playable(a, it) {
+  // A share's service may have quit since the folder was read: asked first, which opens it again.
+  if (a.kind === 'share') await get(a, '/manifest.json');
+  const streamUrl = await linkOf(a, it.url);
+  const subtitles = [];
+  for (const s of it.subtitles || []) if (s && s.url) subtitles.push({ url: await linkOf(a, s.url), lang: String(s.lang || ''), format: String(s.format || '').toLowerCase() });
+  // A share's service can raise the sound of an AVI with MP3 as it plays; kept
+  // per folder, as a series is usually as quiet all through.
+  let louder = null;
+  if (a.kind === 'share' && /^avi$/i.test(it.container || '')) {
+    const can = await get(a, '/sound?path=' + encodeURIComponent(it.path)).catch(() => ({}));
+    const key = 'addonLouder:' + a.id + ':' + me(), folder = it.path.split('/').slice(0, -1).join('/');
+    const now = () => store.get(key, {})[folder] || 0;
+    if (can.louder) louder = {
+      now, // in steps of 1.5 dB
+      set(steps) { const all = store.get(key, {}); if (steps) all[folder] = steps; else delete all[folder]; store.set(key, all); },
+      url: () => streamUrl + (now() ? '&louder=' + now() : ''),
+    };
+  }
+  // And turn an MKV's or M2TS's DTS sound, which the TV can't play, into AC-3 as it plays:
+  // its address with that track converted, or null. index: the track's place in the file.
+  const isTs = a.kind === 'share' && /^(m2ts|mts|ts)$/i.test(it.container || '');
+  const converted = a.kind !== 'share' || !(isTs || /^mkv$/i.test(it.container || '')) ? null : async index => {
+    const can = await get(a, '/dts?path=' + encodeURIComponent(it.path) + '&track=' + index).catch(e => ({ why: e.message }));
+    log('add-on: DTS', can.ok ? 'as AC-3 ' + can.kbps + ' kbps, ' + can.channels + ' channels, ' + can.speed + ' times playback' : 'stays: ' + can.why);
+    return can.ok ? streamUrl + '&dts=' + index : null;
+  };
+  const pickKey = 'addonTracks:' + a.id + ':' + me();
+  return {
+    type: 'clip', title: it.title, duration: Number(it.duration) || 0, streamUrl: louder ? louder.url() : streamUrl, container: String(it.container || '').toLowerCase(),
+    fromAddon: {
+      id: 'addon:' + a.id + ':' + it.id, show: 'addon:' + a.id, subtitles, louder, converted,
+      sounds: isTs ? () => get(a, '/sounds?path=' + encodeURIComponent(it.path)).then(r => r.sounds || []).catch(() => []) : null, // [{ codec, lang }]
+      audio: Array.isArray(it.audio) ? it.audio : [],
+      choice: () => store.get(pickKey, {}),
+      choose: c => store.set(pickKey, Object.assign(store.get(pickKey, {}), c)),
+      progress(ms, length, ended) {
+        if (ended || (length && ms >= length * 0.9)) setSeen(a, it.id, -1, length);
+        else if (ms >= 60000) setSeen(a, it.id, ms, length);
+      },
+    },
+  };
+}
+
+// Asks it who it is and for its top folder; resolves to { name, items }, rejects with what's wrong.
+export async function checkAddon(a) {
+  opened.delete(a.id);
+  const m = await get(a, '/manifest.json');
+  if (m.protocol !== 1) {
+    if (m.protocol > 1) throw new Error('That add-on needs a newer Velox');
+    if (Array.isArray(m.resources)) throw new Error('That\'s a Stremio add-on, which Velox can\'t use');
+    throw new Error('That address isn\'t an add-on');
+  }
+  const top = await browse(a);
+  if (!Array.isArray(top.items)) throw new Error('The add-on didn\'t list anything Velox understands');
+  return { name: String(m.name || '').slice(0, 60), items: top.items.length };
+}

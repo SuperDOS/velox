@@ -84,7 +84,8 @@ export const shelfKey = sh => 'shelf:' + sh.ratingKey;
 // The one it was given, or ''.
 export const givenIcon = key => drawing(chosen()[key]);
 export const shelfIcon = sh => givenIcon(shelfKey(sh)) || usualIcon(sh);
-export const usualIcon = x => (x.kind === 'playlist' ? icons.list : x.kind ? icons.collection : x.type === 'show' ? icons.tv : icons.film);
+// x: a pinned shelf, a library, or an add-on ({ addon: true }, js/addons.js).
+export const usualIcon = x => (x.addon ? icons.folder : x.kind === 'playlist' ? icons.list : x.kind ? icons.collection : x.type === 'show' ? icons.tv : icons.film);
 export const givenCount = () => Object.keys(chosen()).length;
 
 function give(key, id) {
