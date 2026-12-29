@@ -5,6 +5,7 @@
 import { DEV } from '../config.js';
 import { h, setText, setTransform, toggleClass, fitText } from '../util/dom.js';
 import { createPlayer } from '../platform/player.js';
+import { roundStep } from '../input.js';
 import { setScreenSaver, supports4K } from '../platform/tizen.js';
 import { session, serverOf } from '../session.js';
 import { copiesOf } from '../plex/shared.js';
@@ -2275,12 +2276,10 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       return true;
     }
     if (panelMode === 'options') return optionsKey(action);
-    if (action === 'up' && panelIndex[panelCol] === 0) return true;
     if (action === 'left' || action === 'right') {
       panelCol = Math.max(0, Math.min(panelLists.length - 1, panelCol + (action === 'left' ? -1 : 1)));
     }
-    if (action === 'up') panelIndex[panelCol]--;
-    if (action === 'down') panelIndex[panelCol] = Math.min(panelLists[panelCol].length - 1, panelIndex[panelCol] + 1);
+    if (action === 'up' || action === 'down') panelIndex[panelCol] = roundStep(panelIndex[panelCol], panelLists[panelCol].length, action === 'up' ? -1 : 1);
     if (action === 'enter') {
       const opt = panelLists[panelCol][panelIndex[panelCol]];
       if (!opt || opt.status) return true;
@@ -2298,10 +2297,9 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     const list = panelLists[0];
     const opt = list[panelIndex[0]];
     if (action === 'up' || action === 'down') {
-      // Skip headings; stop at the ends.
-      let i = panelIndex[0] + (action === 'up' ? -1 : 1);
-      while (list[i] && list[i].heading) i += action === 'up' ? -1 : 1;
-      if (list[i]) panelIndex[0] = i;
+      // Skip headings; round past the ends (a held key stops there).
+      const rows = list.map((o, i) => i).filter(i => !list[i].heading);
+      panelIndex[0] = rows[roundStep(rows.indexOf(panelIndex[0]), rows.length, action === 'up' ? -1 : 1)];
     } else if (opt.pick && (action === 'enter' || !opt.step)) {
       opt.pick();
       if (panelMode !== 'options') return true;

@@ -1,6 +1,8 @@
 // A list of actions over the current screen (the item menu: hold OK on a tile).
+// ▲▼ go round, as in the other menus.
 import { h, toggleClass, setTransform } from '../util/dom.js';
 import * as router from '../router.js';
+import { roundStep } from '../input.js';
 import { loopText } from './focusfx.js';
 import { openPhoneText } from './phonetext.js';
 import { warn } from '../util/log.js';
@@ -67,8 +69,7 @@ export function showMenu({ title, subtitle, items, onClose, onBack, start = 0, f
 
   router.setModal({
     onKey(action) {
-      if (action === 'up') index = Math.max(0, index - 1);
-      else if (action === 'down') index = Math.min(rows.length - 1, index + 1);
+      if (action === 'up' || action === 'down') index = roundStep(index, rows.length, action === 'up' ? -1 : 1);
       else if (action === 'back' || action === 'menu') { close(); if (onBack) onBack(); return; }
       else if ((action === 'left' || action === 'right') && rows[index] && rows[index].it.adjust) {
         rows[index].it.adjust(action === 'left' ? -1 : 1);
