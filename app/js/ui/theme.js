@@ -68,6 +68,7 @@ export function applyTheme() {
   root.setProperty('--cream', c.text);
   root.setProperty('--cream-rgb', triplet(c.text));
   setAmbienceTheme(ambientOn() ? null : c.bg);
+  document.documentElement.classList.toggle('theme-oled', themeId() === 'oled'); // lighter shades over backdrops (app.css)
   applyAccent();
 }
 

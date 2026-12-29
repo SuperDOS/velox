@@ -141,6 +141,35 @@ export function useAmbience(initial) {
   };
 }
 
+// OLED theme: how much of the shade over a picture it needs for the text to
+// read, 0.3 to 1, from how bright it is behind the text (its left and upper
+// part; the brightest twentieth aside). Dark pictures keep most of their light.
+const SAMPLE_W = 32, SAMPLE_H = 18;
+let sampler = null;
+// Shrunk by createImageBitmap, away from the page: drawing the full picture
+// small held a 2025 TV up 40-60 ms, each time the focus moved on.
+async function shadeFor(img) {
+  try {
+    const small = await createImageBitmap(img, { resizeWidth: SAMPLE_W, resizeHeight: SAMPLE_H, resizeQuality: 'low' });
+    if (!sampler) {
+      const canvas = document.createElement('canvas');
+      canvas.width = SAMPLE_W;
+      canvas.height = SAMPLE_H;
+      sampler = canvas.getContext('2d', { willReadFrequently: true });
+    }
+    sampler.clearRect(0, 0, SAMPLE_W, SAMPLE_H);
+    sampler.drawImage(small, 0, 0);
+    small.close();
+    const w = Math.round(SAMPLE_W * 0.6), hh = Math.round(SAMPLE_H * 0.75);
+    const d = sampler.getImageData(0, 0, w, hh).data;
+    if (d[3] < 255) return 1; // nothing came out: the full shade
+    const light = [];
+    for (let i = 0; i < d.length; i += 4) light.push(0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]);
+    light.sort((a, b) => a - b);
+    return Math.max(0.3, Math.min(1, (light[Math.floor(light.length * 0.95)] - 60) / 80));
+  } catch (e) { return 1; } // a picture from elsewhere can't be read
+}
+
 export class HeroArt {
   constructor(parent, className) {
     this.el = h('div', className || 'hero-art', parent);
@@ -203,6 +232,9 @@ export class HeroArt {
       back.style.zIndex = 1;
       old.style.zIndex = 0;
       this.front = 1 - this.front;
+      if (document.documentElement.classList.contains('theme-oled')) {
+        shadeFor(loader).then(k => { if (token === this.token) this.fade.style.setProperty('--shade', k.toFixed(2)); });
+      }
       requestAnimationFrame(() => { if (token === this.token) back.classList.add('on'); }); // from opacity 0
       setTimeout(() => { if (this.imgs[this.front] !== old) old.classList.remove('on'); }, 650); // app.css .hero-img: 600 ms
     };

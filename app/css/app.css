@@ -1294,6 +1294,21 @@ html.no-glow .whos-user.focus .whos-pic { box-shadow: 0 0 0 6px var(--accent); }
   background: linear-gradient(90deg, rgba(var(--bg-rgb), 0.92) 0%, rgba(var(--bg-rgb), 0.78) 45%, rgba(var(--bg-rgb), 0.45) 100%),
     linear-gradient(0deg, rgba(var(--bg-rgb), 0.85) 0%, transparent 50%);
 }
+/* OLED: the backdrops fade into pure black, not into the artwork's colours, so the
+   full shade over them as well left half the screen black. Less of it here, the most
+   where the text ends: further left the picture itself has faded. Text on a white
+   picture reads as in the Dark theme. */
+html.theme-oled .hero-fade { opacity: var(--shade, 1); transition: opacity 600ms ease; } /* less over a dark picture: ui/backdrop.js shadeFor */
+html.theme-oled .hero-art.trailer-on .hero-fade { opacity: 1; }
+html.theme-oled .home-art .hero-fade { background: linear-gradient(180deg, rgba(0, 0, 0, 0.45) 0%, transparent 22%), linear-gradient(90deg, rgba(0, 0, 0, 0.3) 0%, rgba(0, 0, 0, 0.42) 35%, transparent 65%), linear-gradient(0deg, rgba(0, 0, 0, 0.2) 0%, transparent 45%); }
+html.theme-oled .detail-art .hero-fade {
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.3) 0%, rgba(0, 0, 0, 0.6) 44%, rgba(0, 0, 0, 0.1) 78%, transparent 100%),
+    linear-gradient(0deg, rgba(0, 0, 0, 0.35) 0%, transparent 42%);
+}
+html.theme-oled .season .detail-art .hero-fade, html.theme-oled .episode-page .detail-art .hero-fade {
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.35) 0%, rgba(0, 0, 0, 0.62) 45%, rgba(0, 0, 0, 0.2) 100%),
+    linear-gradient(0deg, rgba(0, 0, 0, 0.4) 0%, transparent 50%);
+}
 .season .grid { left: -48px; }
 /* The episode ring only shows once ▼ has moved focus into the grid. */
 .season:not(.in-grid) .grid .ring { opacity: 0; }
