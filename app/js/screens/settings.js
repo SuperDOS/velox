@@ -1032,7 +1032,7 @@ export function SettingsScreen() {
         { key: 'password', label: 'Password', secret: true, kept: !!a.password },
         { key: 'name', label: 'What to call it in Velox (if you like)', value: a.name === a.share ? '' : a.name, placeholder: 'The share\'s own name' },
       ] : [
-        { key: 'address', label: 'Address', value: a.address, placeholder: 'http://192.168.1.10:7000' },
+        { key: 'address', label: 'Address', value: a.address, placeholder: 'http://192.168.1.10:7070' },
         { key: 'name', label: 'What to call it in Velox (if you like)', value: a.name, placeholder: 'The add-on\'s own name' },
       ],
       submit: async v => {
