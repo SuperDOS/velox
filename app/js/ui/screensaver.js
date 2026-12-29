@@ -28,6 +28,7 @@ const GL_STYLES = { pipes: startPipes, starfield: startStarfield, matrix: el => 
 // each time, changing every few minutes while the screensaver stays up.
 const SCENES = { aurora: startAurora, nebula: startNebula, plasma: startPlasma, fireflies: startFireflies, lava: startLava, waves: startWaves, pool: startPool, blackhole: startBlackHole };
 const SCENE_MS = 5 * 60000;
+const SCENE_FADE = 1200; // ms to black, and back (app.css .saver-fade)
 let lastScene = '';
 
 function startScenes(container) {
@@ -37,15 +38,25 @@ function startScenes(container) {
     lastScene = names[Math.floor(Math.random() * names.length)];
     return SCENES[lastScene];
   };
+  // Black over the scene: the next one is made behind it (its shaders hold the
+  // TV up a moment), so a change never cuts or flashes.
+  const black = h('div', 'saver-fade', container);
+  let step = 0;
+  const show = () => { step = setTimeout(() => black.classList.add('off'), 150); }; // its first frames drawn
   let stopScene = (fixed || pick())(container);
-  if (!stopScene) return null;
+  if (!stopScene) { container.removeChild(black); return null; }
+  show();
   // Fireflies go round their places the same way.
   const stays = fixed && !(fixed === startFireflies && pref('flyPlace') === 'random');
   const timer = stays ? 0 : setInterval(() => {
-    stopScene();
-    stopScene = (fixed || pick())(container) || (() => {});
+    black.classList.remove('off');
+    step = setTimeout(() => {
+      stopScene();
+      stopScene = (fixed || pick())(container) || (() => {});
+      show();
+    }, SCENE_FADE + 100);
   }, SCENE_MS);
-  return () => { clearInterval(timer); stopScene(); };
+  return () => { clearInterval(timer); clearTimeout(step); stopScene(); container.removeChild(black); };
 }
 
 const SIZES = { logo: [460, 213], dvd: [440, 194] }; // on screen; the Velox masks are 561×260, the DVD one 685×302
