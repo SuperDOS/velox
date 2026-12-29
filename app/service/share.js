@@ -15,15 +15,11 @@
 // The DTS track N (its place among an MKV's tracks, or a TS's sounds: sounds?path=P) as AC-3: <url>&dts=N; dts?path=P&track=N says if it can be.
 // Only this one has, from Velox itself:
 //   POST /connect  {host, port?, share, user, password} -> {address, dialect, signed, guest, maxRead, node}
-//   GET  <address>/speed?path=P   reads without the web server in between
 // Each share's address holds a random key of its own, so other apps on the TV
 // can't open it. The service only has the password in memory.
 var PORT = 41819;
 var IDLE_MS = 600000;
 var READ_AHEAD = 4; // reads on their way at once
-// The speed test's ways of reading: [size of each, how many at once].
-var WAYS = [[65536, 32], [262144, 8], [262144, 24], [1048576, 4]];
-var WAY_BYTES = 20000000;
 var net, http, crypto;
 
 // --- NTLMv2 (Node no longer always has MD4 and RC4) ---------------------------
@@ -412,7 +408,7 @@ Smb.prototype.list = function (path) {
 
 // Hands from..to (to not included) to sink in order, READ_AHEAD reads under way.
 // sink returns a promise when it wants to wait; stopped() ends it early.
-Smb.prototype.stream = function (file, from, to, sink, stopped, way) {
+Smb.prototype.stream = function (file, from, to, sink, stopped) {
   var me = this;
   var ahead = [];
   var next = from;
@@ -420,8 +416,8 @@ Smb.prototype.stream = function (file, from, to, sink, stopped, way) {
   // most of its reads, and what's on its way then holds up the next one.
   var size = 65536, most = 2;
   var fill = function () {
-    while (ahead.length < (way ? way[1] : most) && next < to) {
-      var n = Math.min(way ? Math.min(way[0], me.maxRead) : size, to - next);
+    while (ahead.length < most && next < to) {
+      var n = Math.min(size, to - next);
       size = Math.min(me.readSize, size * 2);
       var p = me.read(file, next, n);
       p.catch(function () {}); // seen when its turn comes
@@ -794,27 +790,6 @@ function listed(path, all) {
     return { items: items, skipped: all.skipped };
 }
 
-// 20 MB each way, to the last byte, one after the other through the file (so
-// nothing comes from the server's memory); cpu: how much of one core this took.
-function speed(key, path) {
-  return connected(key).then(function (s) {
-    return s.create(path).then(function (f) {
-      var out = [], at = 0;
-      var next = function (i) {
-        if (i === WAYS.length || at >= f.size) { s.close(f); return { ways: out }; }
-        var t0 = Date.now(), cpu = process.cpuUsage(), bytes = 0;
-        return s.stream(f, at, Math.min(f.size, at + WAY_BYTES), function (b) { bytes += b.length; }, function () { return false; }, WAYS[i]).then(function () {
-          var ms = Math.max(1, Date.now() - t0), c = process.cpuUsage(cpu);
-          at += bytes;
-          out.push({ way: WAYS[i][0] / 1024 + 'K x' + WAYS[i][1], bytes: bytes, ms: ms, mbit: Math.round(bytes * 8 / ms / 1000), cpu: Math.round((c.user + c.system) / ms / 10) });
-          return next(i + 1);
-        });
-      };
-      return next(0);
-    });
-  });
-}
-
 // Answers with a stretch of something: open(smb) → { size, type, stream(from, to, sink, stopped), close() }.
 function send(rq, rs, key, open) {
   var gone = false;
@@ -1155,7 +1130,6 @@ function handle(rq, rs) {
   var file = query(rq.url, 'path');
   if (what === 'manifest.json') json(rs, 200, { protocol: 1, id: 'velox.share', name: shares[key].o.share, version: '0.1.0' });
   else if (what === 'browse') answer(browse(key, file));
-  else if (what === 'speed') answer(speed(key, file));
   else if (what === 'file' && Number(query(rq.url, 'louder')) > 0) sendLouder(rq, rs, key, file, Math.min(20, Math.round(Number(query(rq.url, 'louder')))));
   else if (what === 'file' && query(rq.url, 'dts')) sendDts(rq, rs, key, file, Number(query(rq.url, 'dts')));
   else if (what === 'file') sendFile(rq, rs, key, file);

@@ -34,7 +34,6 @@ import { loadLook, applyLook, drawLine, lookSummary, fitted } from '../player/su
 import { fresh } from '../input.js';
 import { SubEditorScreen } from './subeditor.js';
 import { TvCheckScreen } from './tvcheck.js';
-import { ShareTestScreen } from './sharetest.js';
 import { showForm } from '../ui/form.js';
 import { addons, myAddons, navIdOf, inHomeMenu, saveAddon, removeAddon, newId, whereIs, me, seenBy, showTo, checkAddon, tidyAddress, tidyHost } from '../addons.js';
 import { topBar, setTopBar, arrangeNav, NAV_ICONS, UNHIDEABLE } from '../util/topbar.js';
@@ -377,10 +376,10 @@ export function SettingsScreen() {
       tip(toggleRow('Check for updates', 'updateCheck'), 'Look for a newer Velox when it starts, at most twice a day, and say once when there is one.'),
       tip({ label: 'Check this TV', value: 'About 2 minutes', run: () => router.push(TvCheckScreen()) },
         'Tries what Velox needs from the TV, plays a few short clips and asks how they looked. At the end, a code to send the result with. Nothing is marked as watched.'),
-      tip({ label: 'File share test', value: 'First add-on', run: () => router.push(ShareTestScreen()) },
-        'A test for add-ons: opens a share on your network from the TV itself, and tries how fast it reads and what plays.'),
       tip({ label: 'Source code', value: 'github.com/SuperDOS/velox', run: () => {}, qr: 'https://github.com/SuperDOS/velox' },
         'Velox is free and open source. Releases, changes and bug reports are on GitHub.'),
+      tip({ label: 'FFmpeg', value: 'LGPL 2.1 or later', run: () => {}, qr: 'https://github.com/SuperDOS/velox/tree/main/tools/dts' },
+        'DTS sound in files on a file share is converted with parts of FFmpeg (ffmpeg.org). Its licence comes with Velox; the source and how it was built are at this address.'),
       tip({ label: 'Support Velox', value: 'ko-fi.com/superdos', run: () => {}, qr: 'https://ko-fi.com/superdos' },
         'If Velox is useful to you, you can buy me a coffee on Ko-fi. Thank you!'),
       tip({ label: 'Performance overlay', value: hudEnabled() ? 'On' : 'Off', run: () => { setHud(!hudEnabled()); build(); } },
