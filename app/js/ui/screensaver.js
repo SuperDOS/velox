@@ -446,8 +446,11 @@ function watching() {
 export function initScreensaver() {
   // The TV switching away (Power, Home, Art Mode): stop at once. A running
   // animation kept the TV from finishing the switch to standby.
-  document.addEventListener('visibilitychange', () => { if (document.hidden) idle(); });
+  // Coming back counts as a key press: the time away isn't time idle, or it
+  // would start seconds after Velox shows again.
+  document.addEventListener('visibilitychange', idle);
   window.addEventListener('blur', idle);
+  window.addEventListener('focus', idle);
 
   setInterval(() => {
     const minutes = pref('screensaver');
