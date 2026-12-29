@@ -1,10 +1,10 @@
-// An add-on's folders and videos (js/addons.js), as a plain list: there's no
+// A file share's folders and videos (js/shares.js), as a plain list: there's no
 // more to know about them than their names, so no posters. Folders open in
 // place, Back goes up again to where you were. Only the rows on the screen
 // exist, whatever the folder holds. The focused one's whole name, size, date
 // and subtitles are along the bottom. ▲ from the first row reaches the toolbar,
 // as in a library: Search (this folder and those in it), Unwatched, Sort, Filter.
-// Folders pinned from ⋯ (hold OK) come first where the add-on opens.
+// Folders pinned from ⋯ (hold OK) come first where the share opens.
 import { h, setText, setTransform, toggleClass } from '../util/dom.js';
 import { addClock } from '../ui/clock.js';
 import { showMenu, showPrompt, relabel } from '../ui/menu.js';
@@ -12,7 +12,7 @@ import * as icons from '../ui/icons.js';
 import * as router from '../router.js';
 import { H } from '../util/screen.js';
 import { roundStep, holdJump, fresh } from '../input.js';
-import { browse, playable, seenOf, setSeen, pinsOf, setPin, following } from '../addons.js';
+import { browse, playable, seenOf, setSeen, pinsOf, setPin, following } from '../shares.js';
 import { clock } from '../util/format.js';
 import { besideStreams } from '../player/linktracks.js';
 import { log, warn } from '../util/log.js';
@@ -55,7 +55,7 @@ function sorted(items) {
 }
 
 // start: a pinned folder to open at (from Home's menu); Back leaves from there.
-export function FolderScreen(addon, start) {
+export function FolderScreen(share, start) {
   const el = h('div', 'screen folder');
   addClock(el, { page: true });
   const where = h('div', 'folder-where', el);
@@ -81,7 +81,7 @@ export function FolderScreen(addon, start) {
   }
 
   // The way here: [{ path, title, items, index }]; the last one is on the screen.
-  const trail = [{ path: start ? start.path : '', title: start ? start.title : addon.name, items: null, index: 0 }];
+  const trail = [{ path: start ? start.path : '', title: start ? start.title : share.name, items: null, index: 0 }];
   const here = () => trail[trail.length - 1];
   let gone = false;
   let asking = 0;
@@ -89,7 +89,7 @@ export function FolderScreen(addon, start) {
   let starting = false;
   let played = ''; // the last one that did: where you are when you come back
 
-  let seen = seenOf(addon); // how far you've watched: { id: [ms, length] }, ms -1 to the end
+  let seen = seenOf(share); // how far you've watched: { id: [ms, length] }, ms -1 to the end
   const part = it => { const s = seen[it.id]; return !s ? 0 : s[0] < 0 ? 1 : s[1] ? Math.min(1, s[0] / s[1]) : 0.02; };
 
   const maxTop = () => Math.max(0, here().items.length * STEP - room);
@@ -135,7 +135,7 @@ export function FolderScreen(addon, start) {
   function show() {
     const f = here();
     pool.forEach(p => { p.at = -1; });
-    setText(where, (start ? [{ title: addon.name }] : []).concat(trail.slice(0, -1)).map(x => x.title).join('  ›  '));
+    setText(where, (start ? [{ title: share.name }] : []).concat(trail.slice(0, -1)).map(x => x.title).join('  ›  '));
     setText(title, f.title);
     const shown = (f.items || []).filter(i => !i.pinned); // a pinned one is counted where it is
     const folders = shown.filter(i => i.type === 'folder').length;
@@ -153,7 +153,7 @@ export function FolderScreen(addon, start) {
   let zone = 'list'; // or 'tools'
   let toolIndex = 0;
   let tools = [];
-  // Kept while this add-on is open, whichever folder.
+  // Kept while this share is open, whichever folder.
   let filter = { watched: 'any', kind: '', subs: '' };
   const filtersOn = () => (filter.watched !== 'any' && filter.watched !== 'new' ? 1 : 0) + (filter.kind ? 1 : 0) + (filter.subs ? 1 : 0);
 
@@ -172,7 +172,7 @@ export function FolderScreen(addon, start) {
     if (!f.all) return;
     const at = id || (f.items && f.items[f.index] && f.items[f.index].id);
     f.items = sorted(f.all.filter(passes));
-    if (f === trail[0] && !start) f.items = pinsOf(addon).map(p => Object.assign({ type: 'folder', id: 'pin:' + p.path, pinned: true }, p)).concat(f.items);
+    if (f === trail[0] && !start) f.items = pinsOf(share).map(p => Object.assign({ type: 'folder', id: 'pin:' + p.path, pinned: true }, p)).concat(f.items);
     const i = at ? f.items.findIndex(x => x.id === at) : -1;
     f.index = Math.max(0, i >= 0 ? i : Math.min(f.index, f.items.length - 1));
   }
@@ -274,7 +274,7 @@ export function FolderScreen(addon, start) {
     const look = async at => {
       let items = [];
       read++;
-      try { items = usable(await browse(addon, at.path)); } catch (e) { failed++; if (at.path === f.path) throw e; }
+      try { items = usable(await browse(share, at.path)); } catch (e) { failed++; if (at.path === f.path) throw e; }
       if (gone || mine !== asking) return;
       const before = f.all.length;
       items.forEach(it => {
@@ -291,7 +291,7 @@ export function FolderScreen(addon, start) {
     }
     if (gone || mine !== asking) return;
     f.busy = false;
-    log('add-on search:', read + ' folders,', f.all.length + ' found', failed ? failed + ' unreadable' : '', cut ? 'stopped early' : '');
+    log('share search:', read + ' folders,', f.all.length + ' found', failed ? failed + ' unreadable' : '', cut ? 'stopped early' : '');
     arrange(f);
     tellEmpty();
     if (cut && !f.items.length) say('Nothing found in the first ' + read + ' folders');
@@ -316,7 +316,7 @@ export function FolderScreen(addon, start) {
     const slow = setTimeout(() => { if (mine === asking && !gone && !f.search) say('Opening…'); }, 400);
     try {
       if (f.search) { await searchFolders(f, mine); return; }
-      const r = await browse(addon, f.path);
+      const r = await browse(share, f.path);
       if (gone || mine !== asking) return;
       f.all = usable(r);
       arrange(f, focusId);
@@ -324,7 +324,7 @@ export function FolderScreen(addon, start) {
       show();
     } catch (e) {
       if (gone || mine !== asking) return;
-      warn('add-on folder', e);
+      warn('share folder', e);
       f.items = f.all = null;
       f.busy = false;
       say(e.message + '.  OK tries again', true);
@@ -359,13 +359,13 @@ export function FolderScreen(addon, start) {
     if (starting) return;
     starting = true;
     try {
-      const video = await playable(addon, it);
+      const video = await playable(share, it);
       if (gone) return;
-      log('add-on: play', it.container || '', sizeOf(it.size));
+      log('share: play', it.container || '', sizeOf(it.size));
       played = it.id;
       const beside = () => here().all.filter(x => x.type === 'video' && (x.inside || '') === (it.inside || '')).sort(SORTS.name[2]);
-      const next = (list || following(it, beside())).map(x => ({ type: 'clip', title: x.title, ready: async () => { const v = await playable(addon, x); played = x.id; return v; } }));
-      if (next.length) log('add-on:', next.length, 'to play after it');
+      const next = (list || following(it, beside())).map(x => ({ type: 'clip', title: x.title, ready: async () => { const v = await playable(share, x); played = x.id; return v; } }));
+      if (next.length) log('share:', next.length, 'to play after it');
       router.push(PlayerScreen(video, { offset: at || 0, queue: next }));
     } catch (e) {
       if (!gone) showMenu({ title: it.title, subtitle: e.message, center: true, items: [{ label: 'OK', run: () => {} }] });
@@ -378,21 +378,21 @@ export function FolderScreen(addon, start) {
     if (!f.items || f.busy) return;
     const it = f.items[f.index];
     const video = it && it.type === 'video' ? it : null;
-    const mark = ms => { setSeen(addon, video.id, ms); seen = seenOf(addon); arrangeAll(); };
+    const mark = ms => { setSeen(share, video.id, ms); seen = seenOf(share); arrangeAll(); };
     const done = video && seen[video.id] && seen[video.id][0] < 0;
     const folder = it && it.type === 'folder' ? it : null;
-    const pinned = folder && pinsOf(addon).find(p => p.path === folder.path);
+    const pinned = folder && pinsOf(share).find(p => p.path === folder.path);
     const after = video ? f.items.slice(f.index + 1).filter(x => x.type === 'video') : [];
     const pin = (on, home) => {
       const way = (start ? [start.inside, start.title] : []).filter(Boolean).concat(trail.slice(1).filter(x => !x.search).map(x => x.title), folder.inside || []);
-      setPin(addon, Object.assign({}, folder, { inside: folder.pinned ? folder.inside : way.join(' › '), home }), on);
+      setPin(share, Object.assign({}, folder, { inside: folder.pinned ? folder.inside : way.join(' › '), home }), on);
       arrange(trail[0]);
       tellEmpty();
       show();
     };
     showMenu({ title: it ? it.title : f.title, fit: true, items: (video ? [
       done ? { icon: icons.uncheck, label: 'Mark as unwatched', run: () => mark(0) } : { icon: icons.check, label: 'Mark as watched', run: () => mark(-1) },
-    ].concat(after.length ? [{ icon: icons.play, label: 'Play from here', run: () => open(video, seen[video.id] && seen[video.id][0] > 0 ? seen[video.id][0] : 0, after) }] : []) : folder ? [{ icon: icons.pin, label: pinned ? 'Unpin' : 'Pin to the top of ' + addon.name, run: () => pin(!pinned, false) },
+    ].concat(after.length ? [{ icon: icons.play, label: 'Play from here', run: () => open(video, seen[video.id] && seen[video.id][0] > 0 ? seen[video.id][0] : 0, after) }] : []) : folder ? [{ icon: icons.pin, label: pinned ? 'Unpin' : 'Pin to the top of ' + share.name, run: () => pin(!pinned, false) },
       pinned && pinned.home ? { icon: icons.home, label: 'Remove from Home\'s menu', run: () => pin(true, false) } : { icon: icons.home, label: 'Show in Home\'s menu', run: () => pin(true, true) }] : []).concat([{ icon: icons.restart, label: f.search ? 'Search again' : 'Read the folder again', run: () => load(it && it.id) }]) });
   }
 
@@ -447,7 +447,7 @@ export function FolderScreen(addon, start) {
     },
     // Back from the player: how far you got.
     onShow() {
-      seen = seenOf(addon);
+      seen = seenOf(share);
       if (!here().items || here().busy) return;
       if (played) arrange(here(), played);
       played = '';

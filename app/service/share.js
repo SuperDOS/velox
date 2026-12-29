@@ -1,10 +1,5 @@
-// The first add-on: file shares (SMB) opened by the TV itself, their videos
-// served on 127.0.0.1 with ranges so AVPlay can play them (js/addons.js).
-//
-// Velox add-ons are web addresses that answer JSON. Anyone can write one, in
-// any language, and people add it by its address; it never runs inside Velox
-// and never gets the Plex token. This service answers the same questions, so
-// Velox can't tell it from anyone else's add-on:
+// File shares (SMB) opened by the TV itself, their videos served on 127.0.0.1
+// with ranges so AVPlay can play them (js/shares.js):
 //   GET <address>/manifest.json   {protocol: 1, id, name, version}
 //   GET <address>/browse?path=P   {items: [{type: 'folder'|'video', id, title, path | url, size, modified,
 //                                  subtitles: [{url, lang, format}]}]}   (no path: the top)
@@ -13,7 +8,7 @@
 //   GET <url>                     the file; Range works. A url may be relative to <address>/.
 // A share's AVI files with MP3 sound can be had louder: <url>&louder=N (1.5 dB each); sound?path=P says if so.
 // The DTS track N (its place among an MKV's tracks, or a TS's sounds: sounds?path=P) as AC-3: <url>&dts=N; dts?path=P&track=N says if it can be.
-// Only this one has, from Velox itself:
+// And to open one:
 //   POST /connect  {host, port?, share, user, password} -> {address, dialect, signed, guest, maxRead, node}
 // Each share's address holds a random key of its own, so other apps on the TV
 // can't open it. The service only has the password in memory.
@@ -442,7 +437,7 @@ Smb.prototype.stream = function (file, from, to, sink, stopped) {
   return step();
 };
 
-// --- The add-on ------------------------------------------------------------------
+// --- What Velox asks ------------------------------------------------------------------
 
 var shares = {}; // key -> Smb
 var streams = 0;

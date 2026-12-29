@@ -1,4 +1,4 @@
-// Several things to fill in at once (Settings → Add-ons): the fields on the
+// Several things to fill in at once (Settings → File shares): the fields on the
 // left, one after the other with the TV's keyboard, and on the right one code
 // for a page where a phone fills in all of them (service/phone.js). The form
 // stays while submit tries what was given, and says what was wrong, on the TV

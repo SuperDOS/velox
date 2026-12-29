@@ -114,7 +114,7 @@ async function openFile(readRange) {
   return { segStart, load };
 }
 
-// What's in the file, for videos nobody has described (an add-on's):
+// What's in the file, for videos nobody has described (a file share's):
 // [{ index, type: 'video' | 'audio' | 'subtitle', codec, language, name,
 //    isDefault, forced, hearing, width, height, channels }], in the file's order.
 export async function listTracks(readRange) {

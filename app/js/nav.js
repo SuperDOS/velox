@@ -722,10 +722,10 @@ export function openSearch() {
   router.push(SearchScreen());
 }
 
-// An add-on's folders and videos (Settings → Add-ons).
+// A file share's folders and videos (Settings → File shares).
 // folder: one of its pinned ones, to open it there.
-export function openAddon(addon, folder) {
-  router.push(FolderScreen(addon, folder));
+export function openShare(share, folder) {
+  router.push(FolderScreen(share, folder));
 }
 
 export function openInsights() {

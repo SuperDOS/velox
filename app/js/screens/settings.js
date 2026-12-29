@@ -35,7 +35,7 @@ import { fresh } from '../input.js';
 import { SubEditorScreen } from './subeditor.js';
 import { TvCheckScreen } from './tvcheck.js';
 import { showForm } from '../ui/form.js';
-import { addons, myAddons, navIdOf, inHomeMenu, saveAddon, removeAddon, newId, whereIs, me, seenBy, showTo, checkAddon, tidyAddress, tidyHost } from '../addons.js';
+import { shares, myShares, navIdOf, inHomeMenu, saveShare, removeShare, newId, whereIs, me, seenBy, showTo, checkShare, tidyHost } from '../shares.js';
 import { topBar, setTopBar, arrangeNav, NAV_ICONS, UNHIDEABLE } from '../util/topbar.js';
 import * as seerr from '../plex/seerr.js';
 import { LANGUAGES, languageName } from '../player/tracks.js';
@@ -133,7 +133,7 @@ export function SettingsScreen() {
   let viaSearch = false; // ...and whether Back returns to them
   let seerrCheck = ''; // Library → Requests: who Seerr knows us as, or why not
   let sonarrCheck = '';
-  const addonState = {}; // add-on id -> what checking it said
+  const shareState = {}; // share id -> what checking it said
 
   // Playback, Home, Library, Title pages, Look, Screensaver,
   // Account and About. A category's headings are its sections (sub headings stay
@@ -291,7 +291,7 @@ export function SettingsScreen() {
         'How loud theme tunes play, as a share of the TV\'s volume. ◀▶ changes it.')] : []),
     ] },
     // The one whose server it is adds them, as with the server itself.
-    ...(isAdmin() ? [{ name: 'Add-ons', icon: icons.plusCircle, blurb: 'More to play from: folders on your network, and add-ons other people make.', single: true, rows: addonRows }] : []),
+    ...(isAdmin() ? [{ name: 'File shares', icon: icons.folder, blurb: 'Folders on a NAS or computer, for videos that aren\'t in Plex.', single: true, rows: shareRows }] : []),
     { name: 'Look', icon: icons.palette, blurb: 'Colours, size and text, focus, posters and badges, sounds.', rows: () => themeRows().concat([
       { heading: 'Size and text' },
       // Takes a restart to lay everything out again; OK applies the choice.
@@ -802,7 +802,7 @@ export function SettingsScreen() {
     const secs = await session.server.sections().catch(() => []);
     const entries = secs.map(s => ({ key: 'section:' + s.key, title: s.title, usual: usualIcon(s) }))
       .concat(barShelves().map(sh => ({ key: shelfKey(sh), title: sh.title, usual: usualIcon(sh) })))
-      .concat(inHomeMenu().map(x => ({ key: x.navId, title: x.title, usual: usualIcon({ addon: true }) })));
+      .concat(inHomeMenu().map(x => ({ key: x.navId, title: x.title, usual: usualIcon({ share: true }) })));
     if (entries.length && el.isConnected) editIcons(entries, () => { if (el.isConnected) build(); });
   }
 
@@ -972,24 +972,22 @@ export function SettingsScreen() {
     return { label: 'Autoplay next episode', value: s ? 'After ' + s + ' seconds' : 'Off', run: () => move(1), adjust: move };
   }
 
-  // Add-ons (js/addons.js): the ones added, then adding one.
-  function addonRows() {
-    return addons().map(a => tip({ label: a.name, value: addonState[a.id] || whereIs(a), run: () => addonMenu(a) },
-      (a.kind === 'share' ? 'A file share: ' : 'An add-on at ') + whereIs(a) + '. ' + seers(a) + 'OK checks, changes or removes it.'))
+  // File shares (js/shares.js): the ones added, then adding one.
+  function shareRows() {
+    return shares().map(a => tip({ label: a.name, value: shareState[a.id] || whereIs(a), run: () => shareMenu(a) },
+      'A file share: ' + whereIs(a) + '. ' + seers(a) + 'OK checks, changes or removes it.'))
       .concat([
-        tip({ label: 'Add a file share', value: 'NAS or computer', run: () => editAddon({ kind: 'share' }) },
+        tip({ label: 'Add a file share', value: 'NAS or computer', run: () => editShare({}) },
           'A shared folder on your network (SMB), opened by the TV itself. Its videos play as they are, without Plex, so the TV has to know the format. The password is kept on this TV: a user who can only read the videos is best.'),
-        tip({ label: 'Add by address', value: 'http://…', run: () => editAddon({ kind: 'web' }) },
-          'An add-on someone made, by its web address. It runs where that address is, not in Velox, and gets nothing from your Plex account. Only add ones you trust.'),
       ]);
   }
 
-  function addonMenu(a) {
+  function shareMenu(a) {
     showMenu({ title: a.name, subtitle: whereIs(a), items: [
       { icon: icons.check, label: 'Check it', run: () => checkOne(a) },
       cachedHomeUsers().length > 1 && { icon: icons.people, label: 'Who sees it…', run: () => chooseSeers(a.id) },
-      { icon: icons.gear, label: 'Change…', run: () => editAddon(a) },
-      { icon: icons.close, label: 'Remove', run: () => { removeAddon(a.id); delete addonState[a.id]; build(); } },
+      { icon: icons.gear, label: 'Change…', run: () => editShare(a) },
+      { icon: icons.close, label: 'Remove', run: () => { removeShare(a.id); delete shareState[a.id]; build(); } },
     ].filter(Boolean) });
   }
 
@@ -1003,7 +1001,7 @@ export function SettingsScreen() {
   }
 
   function chooseSeers(id) {
-    const a = addons().find(x => x.id === id);
+    const a = shares().find(x => x.id === id);
     if (!a) return;
     const users = cachedHomeUsers().map(u => {
       const it = { label: u.title, on: seenBy(a, u.uuid), stay: true, run: () => { it.on = !it.on; showTo(id, u.uuid, it.on); } };
@@ -1014,52 +1012,40 @@ export function SettingsScreen() {
   }
 
   function checkOne(a) {
-    const say = t => { addonState[a.id] = t; if (el.isConnected) build(); };
+    const say = t => { shareState[a.id] = t; if (el.isConnected) build(); };
     say('Checking…');
-    checkAddon(a).then(() => say('Works'), e => say(e.message));
+    checkShare(a).then(() => say('Works'), e => say(e.message));
   }
 
   // Saved only once it has answered.
-  async function editAddon(a) {
-    const share = a.kind === 'share';
+  async function editShare(a) {
     const saved = await showForm({
-      title: share ? (a.id ? 'Change the file share' : 'Add a file share') : a.id ? 'Change the add-on' : 'Add an add-on',
-      button: share ? 'Connect' : 'Add it',
-      fields: share ? [
+      title: a.id ? 'Change the file share' : 'Add a file share',
+      button: 'Connect',
+      fields: [
         { key: 'host', label: 'Address of the NAS or computer', value: a.host, placeholder: '192.168.1.10' },
         { key: 'share', label: 'Name of the share', value: a.share, placeholder: 'video' },
         { key: 'user', label: 'User name (empty for a guest)', value: a.user },
         { key: 'password', label: 'Password', secret: true, kept: !!a.password },
         { key: 'name', label: 'What to call it in Velox (if you like)', value: a.name === a.share ? '' : a.name, placeholder: 'The share\'s own name' },
-      ] : [
-        { key: 'address', label: 'Address', value: a.address, placeholder: 'http://192.168.1.10:7070' },
-        { key: 'name', label: 'What to call it in Velox (if you like)', value: a.name, placeholder: 'The add-on\'s own name' },
       ],
       submit: async v => {
-        let next;
-        if (share) {
-          const at = tidyHost(v.host);
-          const name = v.share.replace(/^[\\/]+|[\\/]+$/g, '') || at.share;
-          if (!at.host) throw new Error('It needs the address of the NAS or computer');
-          if (!name) throw new Error('It needs the name of the share');
-          // An empty password keeps the one there was, for the same user on the same server.
-          const same = a.host === at.host && a.user === v.user;
-          next = { id: a.id || newId(), kind: 'share', host: at.host, share: name, user: v.user, password: v.user ? v.password || (same && a.password) || '' : '', name: v.name || name };
-        } else {
-          const address = tidyAddress(v.address);
-          if (!address) throw new Error('It needs an address');
-          next = { id: a.id || newId(), kind: 'web', address, name: v.name };
-        }
-        const got = await checkAddon(next);
-        if (!next.name) next.name = got.name || whereIs(next);
+        const at = tidyHost(v.host);
+        const name = v.share.replace(/^[\\/]+|[\\/]+$/g, '') || at.share;
+        if (!at.host) throw new Error('It needs the address of the NAS or computer');
+        if (!name) throw new Error('It needs the name of the share');
+        // An empty password keeps the one there was, for the same user on the same server.
+        const same = a.host === at.host && a.user === v.user;
+        const next = { id: a.id || newId(), host: at.host, share: name, user: v.user, password: v.user ? v.password || (same && a.password) || '' : '', name: v.name || name };
+        await checkShare(next);
         return next;
       },
     });
     if (!saved) return;
-    const old = addons().find(x => x.id === saved.id);
+    const old = shares().find(x => x.id === saved.id);
     saved.users = old ? old.users || [] : me() ? [me()] : [];
-    saveAddon(saved);
-    addonState[saved.id] = 'Works';
+    saveShare(saved);
+    shareState[saved.id] = 'Works';
     if (el.isConnected) build();
   }
 

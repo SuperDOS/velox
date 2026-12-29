@@ -1,4 +1,4 @@
-// The tracks of a video Plex knows nothing of (an add-on's), in the shape of
+// The tracks of a video Plex knows nothing of (a file share's), in the shape of
 // Plex's streams, so the player treats them alike: text files beside it, and
 // what's inside, from the file itself for MKV (names, languages, picture
 // subtitles), else what the TV says of it once it's open.
@@ -46,7 +46,7 @@ export async function mkvStreams(id, readRange) {
   });
 }
 
-// What an add-on's service says a file's sounds are: [{ codec, lang }].
+// What a file share's service says a file's sounds are: [{ codec, lang }].
 export function soundStreams(id, sounds) {
   return sounds.map((s, i) => {
     const l = language(s.lang);
@@ -55,7 +55,7 @@ export function soundStreams(id, sounds) {
 }
 
 // From AVPlay (platform/player.js described()): only tracks it can play are there.
-// said: what the add-on told of the sound tracks (a DVD's languages), used when it's as many.
+// said: what the share told of the sound tracks (a DVD's languages), used when it's as many.
 export function tvStreams(id, list, said = []) {
   let n = 0, a = 0;
   const sounds = list.filter(t => t.type === 'AUDIO').length;
@@ -69,7 +69,7 @@ export function tvStreams(id, list, said = []) {
 }
 
 // Which subtitle to start with. choice: the language you last picked for this
-// add-on, or 'off'. Before that: one beside the video, in your language if
+// share, or 'off'. Before that: one beside the video, in your language if
 // there is one, as somebody put it there to be used; else one the file wants shown.
 export function firstSubtitle(streams, choice, preferred) {
   const subs = streams.filter(s => s.streamType === 3);

@@ -202,9 +202,9 @@ runs the same app code as the TV.</sub>
   for, the Watchlist, Explore, a person's filmography) open a page as Seerr has them:
   poster, backdrop, tagline, ratings, each season's state, and Request.
 
-### File shares and add-ons
+### File shares
 - **File shares:** the folders on a NAS or computer (SMB), opened by the TV itself, for videos
-  that aren't in Plex. Settings → Add-ons.
+  that aren't in Plex. Settings → File shares.
 - **Folders:** search through them all, sort, filter and unwatched only. Hold OK on a folder to
   pin it to the top or to show it in Home's menu.
 - **Playing:** in the usual player, with resume, watched marks, subtitles beside and inside the
@@ -212,7 +212,6 @@ runs the same app code as the TV.</sub>
 - **Sound:** Volume boost for quiet AVI files with MP3 sound. DTS in MKV, M2TS and TS files is
   converted as it plays, on TVs fast enough for it.
 - **Who sees it:** only the one who added it, until you choose others. Plex's age limits don't apply to these files.
-- **Add-ons other people make:** added by their web address. [How to make one](addons/README.md).
 
 ### Season recaps (YouTube)
 

@@ -20,8 +20,8 @@ import { pref, prefsVersion } from '../util/prefs.js';
 import { shuffleFrom } from '../plex/shuffle.js';
 import { MENU_ICONS, givenIcon, shelfIcon, shelfKey, usualIcon, pickIcon } from '../ui/menuicons.js';
 import * as icons from '../ui/icons.js';
-import { openItem, playItem, selectEpisode, openLibrary, openSearch, openSettings, openWatchlist, openExplore, openInsights, openHub, openAwards, homeShuffle, itemMenu, removedFromContinueWatching, openShelf, openPlaylists, openAllCollections, openMergedLibrary, openUserPicker, openAddon } from '../nav.js';
-import { inHomeMenu } from '../addons.js';
+import { openItem, playItem, selectEpisode, openLibrary, openSearch, openSettings, openWatchlist, openExplore, openInsights, openHub, openAwards, homeShuffle, itemMenu, removedFromContinueWatching, openShelf, openPlaylists, openAllCollections, openMergedLibrary, openUserPicker, openShare } from '../nav.js';
+import { inHomeMenu } from '../shares.js';
 import { awardRow } from '../plex/awardrows.js';
 import { shelves, barShelves, arrangeHubs, homeRows, nameThemed, withShelfRows, shelvesVersion, slimHub } from '../util/shelves.js';
 import { smartRows, EARLY, refreshSmartTitles } from '../plex/smartrows.js';
@@ -184,7 +184,7 @@ export function HomeScreen() {
       .map(x => ({ navId: 'section:' + x.$srv + ':' + x.key, items: [{ label: sectionLabel(x), id: 'section', section: x, also: [] }] })))
       .concat(all.length ? [{ navId: 'shelves', items: inline.map(sh => ({ label: sh.title, id: 'shelf', shelf: sh }))
         .concat(all.length > inline.length ? [{ label: 'Pinned', id: 'shelves' }] : []) }] : [])
-      .concat(inHomeMenu().map(x => ({ navId: x.navId, items: [{ label: x.title, id: 'addon', addon: x.addon, folder: x.folder }] })))
+      .concat(inHomeMenu().map(x => ({ navId: x.navId, items: [{ label: x.title, id: 'share', share: x.share, folder: x.folder }] })))
       .concat([{ navId: 'explore', items: [{ label: 'Explore', id: 'explore', icon: icons.compass }] }])
       .concat([{ navId: 'watchlist', items: [{ label: 'Watchlist', id: 'watchlist', icon: icons.bookmark }] }])
       .concat(collectionSections.length ? [{ navId: 'collections', items: [{ label: 'Collections', id: 'collections', icon: icons.collection }] }] : [])
@@ -196,7 +196,7 @@ export function HomeScreen() {
         { navId: 'settings', items: [{ label: 'Settings', id: 'settings', icon: icons.gear }] }]);
     const had = hasProfile();
     navItems = profileItems().concat([].concat.apply([], arrangeNav(entries).map(e => {
-      e.items.forEach(n => { if (n.section || n.addon) n.iconKey = e.navId; else if (n.shelf) n.iconKey = shelfKey(n.shelf); });
+      e.items.forEach(n => { if (n.section || n.share) n.iconKey = e.navId; else if (n.shelf) n.iconKey = shelfKey(n.shelf); });
       return e.items;
     })));
     builtTopBar = topBarVersion();
@@ -211,7 +211,7 @@ export function HomeScreen() {
       const seps = navItems.map((n, i) => sepAt(i));
       navItems.forEach((n, i) => {
         n.sepBefore = seps[i];
-        if (!n.avatar) n.icon = n.icon || (n.id === 'shelves' ? PIN : (n.iconKey && givenIcon(n.iconKey)) || usualIcon(n.shelf || n.section || { addon: true }));
+        if (!n.avatar) n.icon = n.icon || (n.id === 'shelves' ? PIN : (n.iconKey && givenIcon(n.iconKey)) || usualIcon(n.shelf || n.section || { share: true }));
       });
       side.setItems(navItems);
       navFitted = true;
@@ -687,7 +687,7 @@ export function HomeScreen() {
   // Hold OK on a library or a pinned one: its icon.
   function navIcon(n) {
     if (!n || !n.iconKey) return;
-    pickIcon({ key: n.iconKey, title: n.label, usual: usualIcon(n.shelf || n.section || { addon: true }), done: () => {
+    pickIcon({ key: n.iconKey, title: n.label, usual: usualIcon(n.shelf || n.section || { share: true }), done: () => {
       refitNav();
       // A wider name can push a pinned one into the list: stay on this one.
       const at = navItems.findIndex(x => x.iconKey === n.iconKey);
@@ -701,7 +701,7 @@ export function HomeScreen() {
     if (n.id === 'section' && n.also && n.also.length) libraryMenu(n);
     else if (n.id === 'section') openLibrary(n.section);
     else if (n.id === 'shelf') openShelf(n.shelf);
-    else if (n.id === 'addon') openAddon(n.addon, n.folder);
+    else if (n.id === 'share') openShare(n.share, n.folder);
     else if (n.id === 'shelves') {
       showMenu({ title: 'Pinned', anchor: n.el, oneLine: true, items: barShelves().map(sh => ({
         icon: shelfIcon(sh), label: sh.title, run: () => openShelf(sh),

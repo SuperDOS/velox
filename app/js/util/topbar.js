@@ -18,7 +18,7 @@ let version = 0;
 export const topBarVersion = () => version;
 export function touchTopBar() { version++; } // something else in it changed (its icons: ui/menuicons.js)
 
-// { order: [id…], hidden: [id…] }; ids: 'section:<key>', 'shelves', 'addon:<id>', or an icon's.
+// { order: [id…], hidden: [id…] }; ids: 'section:<key>', 'shelves', 'share:<id>', or an icon's.
 export function topBar() {
   const saved = store.get(key());
   if (saved) return Object.assign({ order: [], hidden: [] }, saved);

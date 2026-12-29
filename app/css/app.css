@@ -776,7 +776,7 @@ html.btn-icons-only .detail-buttons .btn span { display: none; }
   font: 500 30px var(--body);
 }
 .prompt-input:focus { box-shadow: 0 0 0 4px var(--accent); }
-/* An add-on's folders (screens/folder.js). */
+/* A file share's folders (screens/folder.js). */
 .folder { background: var(--bg); }
 .folder-where { position: absolute; left: 120px; top: 62px; right: 420px; height: 34px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 24px/34px var(--body); color: var(--dim); }
 .folder-title { position: absolute; left: 120px; top: 100px; right: 420px; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 54px/66px var(--display); color: var(--cream); }
