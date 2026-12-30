@@ -1312,7 +1312,7 @@ export function SettingsScreen() {
     if (!it || !it.el) return;
     const room = clip.clientHeight - 20;
     if (index === firstRow()) scrollY = 0;
-    else scrollY = Math.max(0, Math.min(it.el.offsetTop - room * 0.36, list.offsetHeight - room + 40));
+    else scrollY = Math.max(0, Math.min(it.el.offsetTop - room * 0.36, list.offsetHeight - room + 66));
     setTransform(list, 'translateY(' + (-scrollY) + 'px)');
   }
 

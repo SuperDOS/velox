@@ -4,7 +4,7 @@
 import { addClock } from '../ui/clock.js';
 import { h, setText, setTransform, toggleClass, fitText } from '../util/dom.js';
 import { useAmbience, HeroArt } from '../ui/backdrop.js';
-import { Grid } from '../ui/grid.js';
+import { Grid, fillWidth } from '../ui/grid.js';
 import { H } from '../util/screen.js';
 import { session, serverOf } from '../session.js';
 import { clock, episodeLabel } from '../util/format.js';
@@ -58,7 +58,7 @@ export function SeasonScreen(initial) {
   let visible = false;
 
   const grid = new Grid({
-    cols: 4, kind: 'episode', top: GRID_TOP, height: H - GRID_TOP + SLIDE,
+    kind: 'episode', ...fillWidth('episode', 4), top: GRID_TOP, height: H - GRID_TOP + SLIDE,
     getItem: i => episodes[i],
     // Settings → Home → Episode action: play, or open the episode's page.
     onSelect: selectEpisode,

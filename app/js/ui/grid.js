@@ -16,6 +16,14 @@ export function placeGrid(grid, x) {
   grid.el.style.width = (W - 16 - x + PAD) + 'px';
 }
 
+// Columns and tile size for a kind of tile that is cols across on a 1920 screen:
+// a smaller interface size gets as many as fit, a little wider so they fill it.
+export function fillWidth(kind, cols, gapX = 41) {
+  const { w, h } = KINDS[kind], across = W - 1920 + cols * w + (cols - 1) * gapX;
+  const n = Math.floor((across + gapX) / (w + gapX)), wide = Math.floor((across - (n - 1) * gapX) / n);
+  return { cols: n, size: { w: wide, h: Math.round(wide * h / w) } };
+}
+
 export class Grid {
   // size overrides the kind's tile size (libraries fit tiles to their column count).
   constructor({ cols = 7, kind = 'grid', size = KINDS[kind], gapX = 41, gapY = 28, captionH = 70, top = 0, height = 1080, getItem, total = 0, onFocus, onSelect, onNeed }) {

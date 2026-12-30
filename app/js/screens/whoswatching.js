@@ -11,9 +11,9 @@ import { userAvatar } from '../ui/avatar.js';
 import * as router from '../router.js';
 import * as icons from '../ui/icons.js';
 import { error } from '../util/log.js';
+import { W } from '../util/screen.js';
 
 const PITCH = 308; // one user's width with its margins (app.css .whos-user)
-const SCREEN = 1920;
 const EDGE = 60; // free space past the first and last user when the row scrolls
 const WAIT_FOR_LIST = 3000; // ms: at startup, for a PIN added since the last list
 
@@ -50,7 +50,7 @@ export function WhosWatchingScreen({ fresh, onDone, onCancel }) {
     // More users than fit: the focused one moves to the middle, but the row
     // never goes further than its ends. (It's centred, so it overflows evenly.)
     const width = tiles.length * PITCH;
-    const max = width > SCREEN ? (width - SCREEN) / 2 + EDGE : 0;
+    const max = width > W ? (width - W) / 2 + EDGE : 0;
     const x = ((tiles.length - 1) / 2 - index) * PITCH;
     setTransform(list, 'translateX(' + Math.max(-max, Math.min(max, x)) + 'px)');
   }

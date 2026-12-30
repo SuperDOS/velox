@@ -2,7 +2,7 @@
 // OK opens the library filtered to that genre.
 import { h, setText, toggleClass } from '../util/dom.js';
 import { useAmbience } from '../ui/backdrop.js';
-import { Grid, placeGrid } from '../ui/grid.js';
+import { Grid, fillWidth, placeGrid } from '../ui/grid.js';
 import { W, H } from '../util/screen.js';
 import { serverOf } from '../session.js';
 import { sectionLabel } from '../plex/shared.js';
@@ -27,7 +27,7 @@ export function GenresScreen(section, { onPick, tabs: withTabs = false }) {
   const w = x ? Math.floor((W - 56 - x - 3 * 41) / 4) : 0; // four across beside the left menu
   const top = x ? 160 : 200;
   const grid = new Grid({
-    cols: 4, kind: 'wide', top, height: H - top, ...(x ? { size: { w, h: Math.round(w * 9 / 16) } } : {}),
+    kind: 'wide', top, height: H - top, ...(x ? { cols: 4, size: { w, h: Math.round(w * 9 / 16) } } : fillWidth('wide', 4)),
     getItem: i => genres[i],
     onSelect: g => onPick({ key: 'genre', value: g.key, label: g.title }),
   });

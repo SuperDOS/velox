@@ -4,7 +4,7 @@
 // to the whole poster beside its title, before the next. Takes the titles
 // (with a poster and a backdrop) and their server; returns stop().
 import { h } from '../util/dom.js';
-import { W, H } from '../util/screen.js';
+import { W, H, SCALE } from '../util/screen.js';
 import { pictureReady, within } from './posterspot.js';
 
 const WAIT_MS = 6000;
@@ -31,8 +31,8 @@ const PAN_W = 1440, PAN_H = 2160; // the poster's picture, large enough to fill 
 const PAN_MS = 13000;
 const PULL_MS = 2600;
 const HOLD_MS = 7000;
-const FIT = 960 / PAN_H; // pulled back: 960 px high
-const FIT_X = 200, FIT_Y = 60;
+const FIT = 960 / SCALE / PAN_H; // pulled back: 960 px high, whatever the interface size
+const FIT_X = 200 / SCALE, FIT_Y = 60 / SCALE;
 
 export function startPan(root, list, server) {
   const el = h('div', 'pone pone-pan', root);
@@ -71,7 +71,7 @@ export function startPan(root, list, server) {
       meta.textContent = [item.year, (item.Genre || []).slice(0, 2).map(g => g.tag).join(', ')].filter(Boolean).join('  ·  ');
       tagline.textContent = item.tagline || '';
       // From high up to low down, or the other way, across the picture.
-      const s = rnd(1.45, 1.9);
+      const s = rnd(1.45, 1.9) / SCALE;
       const down = Math.random() < 0.6;
       const a = close(s, down ? 0 : 0.6, down ? 0.4 : 1), b = close(s * rnd(0.92, 1.08), down ? 0.6 : 0, down ? 1 : 0.4);
       place(a[0], a[1], a[2], 0);

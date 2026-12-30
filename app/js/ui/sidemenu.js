@@ -11,6 +11,7 @@ import { userAvatar } from './avatar.js';
 
 const X = 48, NARROW = 80, WIDE = 316, WIDEST = 760; // as in app.css
 const PAD = 8, ITEM = 56, STEP = 60, SEP = 20;
+const AIR = 4; // the clip's, over and under its entries (app.css .side-clip)
 const TOP = 136, FOOT = 40; // kept clear: the logo's line above, some room below
 
 export const sideMenu = () => pref('homeMenu') === 'side';
@@ -54,7 +55,7 @@ export class SideMenu {
     this.room = Math.min(H - TOP - FOOT, this.inner + 2 * PAD) - 2 * PAD;
     this.top = Math.round(Math.max(TOP, (H - this.room) / 2 - PAD)); // mid-screen, or lower when it would reach the logo's line
     this.el.style.top = this.top + 'px';
-    this.clip.style.height = this.room + 'px';
+    this.clip.style.height = this.room + 2 * AIR + 'px';
   }
 
   // focused: the entry's place, or -1 while the menu isn't in use.
