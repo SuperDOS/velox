@@ -210,12 +210,13 @@ export function assDialogue(line) {
 
 // A subtitle file's bytes as text. Plex hands its own over as UTF-8; a file
 // straight from a share may be older than that, in its language's Windows letters.
-const OLD_LETTERS = { pl: 1250, cs: 1250, sk: 1250, hu: 1250, sl: 1250, hr: 1250, ro: 1250, ru: 1251, uk: 1251, bg: 1251, sr: 1251, el: 1253, tr: 1254, he: 1255, ar: 1256, vi: 1258 };
+const OLD_LETTERS = { pl: 1250, cs: 1250, sk: 1250, hu: 1250, sl: 1250, hr: 1250, ro: 1250, ru: 1251, uk: 1251, bg: 1251, sr: 1251, el: 1253, tr: 1254, he: 1255, ar: 1256, vi: 1258, bs: 1250, sq: 1250, mk: 1251, be: 1251, fa: 1256, ur: 1256, et: 1257, lv: 1257, lt: 1257, th: 874 };
+const OLD_WRITING = { zh: 'gbk', 'zh-TW': 'big5', ja: 'shift_jis', ko: 'euc-kr' };
 export function decodeText(bytes, tag) {
   if (bytes[0] === 0xFF && bytes[1] === 0xFE) return new TextDecoder('utf-16le').decode(bytes);
   if (bytes[0] === 0xFE && bytes[1] === 0xFF) return new TextDecoder('utf-16be').decode(bytes);
   try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch (e) {
-    return new TextDecoder('windows-' + (OLD_LETTERS[tag] || 1252)).decode(bytes);
+    return new TextDecoder(OLD_WRITING[tag] || 'windows-' + (OLD_LETTERS[tag] || 1252)).decode(bytes);
   }
 }
 

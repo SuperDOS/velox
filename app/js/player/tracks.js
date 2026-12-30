@@ -23,7 +23,7 @@ const BIBLIOGRAPHIC = {
   ice: 'isl', alb: 'sqi', arm: 'hye', baq: 'eus', bur: 'mya', geo: 'kat', mac: 'mkd', mao: 'mri', may: 'msa',
   tib: 'bod', wel: 'cym', nob: 'nor', nno: 'nor',
 };
-const norm = c => { const l = String(c).toLowerCase(); return BIBLIOGRAPHIC[l] || l; };
+export const norm = c => { const l = String(c).toLowerCase(); return BIBLIOGRAPHIC[l] || l; };
 export const sameLang = (a, b) => !!a && !!b && norm(a) === norm(b);
 
 let displayNames = null;

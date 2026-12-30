@@ -38,7 +38,7 @@ import { showForm } from '../ui/form.js';
 import * as events from '../events.js';
 import * as trakt from '../trakt.js';
 import { showTraktCode } from '../ui/traktcode.js';
-import { shares, myShares, navIdOf, inHomeMenu, saveShare, removeShare, newId, whereIs, me, seenBy, showTo, checkShare, tidyHost } from '../shares.js';
+import { shares, myShares, navIdOf, inHomeMenu, saveShare, removeShare, newId, whereIs, me, seenBy, showTo, checkShare, tidyHost, isForeign } from '../shares.js';
 import { topBar, setTopBar, arrangeNav, NAV_ICONS, UNHIDEABLE } from '../util/topbar.js';
 import * as seerr from '../plex/seerr.js';
 import { LANGUAGES, languageName } from '../player/tracks.js';
@@ -1017,12 +1017,20 @@ export function SettingsScreen() {
 
   // File shares (js/shares.js): the ones added, then adding one.
   function shareRows() {
-    return shares().map(a => tip({ label: a.name, value: shareState[a.id] || whereIs(a), run: () => shareMenu(a) },
+    return shares().map(a => isForeign(a) ? tip({ label: 'Another account\'s file share', value: 'Not shown to you', run: () => foreignMenu(a) },
+      'Added by somebody signed in to Plex here before. Only they can open it. OK removes it from this TV.') : tip({ label: a.name, value: shareState[a.id] || whereIs(a), run: () => shareMenu(a) },
       'A file share: ' + whereIs(a) + '. ' + seers(a) + 'OK checks, changes or removes it.'))
       .concat([
         tip({ label: 'Add a file share', value: 'NAS or computer', run: () => editShare({}) },
           'A shared folder on your network (SMB), opened by the TV itself. Its videos play as they are, without Plex, so the TV has to know the format. The password is kept on this TV: a user who can only read the videos is best.'),
       ]);
+  }
+
+  function foreignMenu(a) {
+    showMenu({ title: 'Another account\'s file share', subtitle: 'Removing it forgets its address and password on this TV.', items: [
+      { icon: icons.restart, label: 'Keep it', run: () => {} },
+      { icon: icons.close, label: 'Remove', run: () => { removeShare(a.id); build(); } },
+    ] });
   }
 
   function shareMenu(a) {

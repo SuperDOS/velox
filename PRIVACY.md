@@ -24,7 +24,8 @@ It isn't encrypted by Velox, so for a file share it's best to use an account tha
 the videos.
 
 Signing out of Plex in Velox removes your Plex and Trakt sign-ins from the TV, and Velox's
-rows from the TV's home screen. Uninstalling Velox removes everything. You can also remove
+rows from the TV's home screen. Your file shares and settings stay, but another Plex account
+can't open your file shares, only remove them. Uninstalling Velox removes everything. You can also remove
 Velox under Authorized Devices in your Plex account.
 
 ## What is always used

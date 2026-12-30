@@ -376,6 +376,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     onTime(ms) {
       if (!started) return;
       position = base + ms;
+      if (fromShare && !duration) duration = player.duration(); // some files' is known only once they play
       if (rewind && position >= rewind.until) endRewindSubs();
       if (sleep.at && Date.now() >= sleep.at && !sleepTimer) sleepCountdown();
       if (seekTarget == null) {
@@ -412,8 +413,8 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     if (now - lastText > 900 || seekTarget != null) {
       lastText = now;
       setText(tNow, clock(ms, long()));
-      setText(tLeft, '−' + clock(duration - ms, long()));
-      setText(tInfo, 'Ends at ' + timeOfDay(new Date(now + (duration - ms))));
+      setText(tLeft, duration ? '−' + clock(duration - ms, long()) : '');
+      setText(tInfo, duration ? 'Ends at ' + timeOfDay(new Date(now + (duration - ms))) : '');
     }
   }
 
@@ -678,10 +679,12 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     const end = markers.find(x => x.type === 'credits' && x.endTimeOffset >= duration - 60000);
     events.playback(playing, paused ? 'paused' : end && position >= end.startTimeOffset ? 'credits' : 'playing', aboutThis);
   }
+  // Matched by Plex to a film or show, not a home video: those have 'local' or 'none' for a guid.
+  const isKnown = x => (x.Guid || []).length > 0 || /^plex:\/\/|^[\w.]+\.agents\.(?!none\b)/.test(x.guid || '');
   function aboutThis() {
     const ep = item.type === 'episode';
     return {
-      type: preroll ? 'trailer' : fromShare ? 'file' : item.type, title: item.title, year: item.year,
+      type: preroll ? 'trailer' : fromShare ? 'file' : isKnown(item) ? item.type : 'video', title: item.title, year: item.year,
       show: ep ? item.grandparentTitle : undefined, season: ep ? item.parentIndex : undefined, episode: ep ? item.index : undefined,
       ids: (item.Guid || []).map(g => g.id), position: Math.round(position / 1000), duration: Math.round(duration / 1000),
     };
@@ -964,7 +967,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     log('playing after ' + (Date.now() - t0) + 'ms (' + mode + ')');
     if (steps) { step('rest'); log('start steps: ' + steps.list.join(' · ')); steps = null; }
     retriedHls = false; // playing again: a later failure gets its own retry
-    report('playing');
+    if (!comingBack) report('playing');
     startTimeline();
   }
 
@@ -1088,11 +1091,14 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
 
   const isMkv = () => /mkv|matroska/.test((part && part.container) || (media && media.container) || '');
   const inFile = s => isEmbeddedText(s) && isMkv();
+  // A file share's as it is, not with its sound converted on the way: that
+  // would have to read far more for each line.
+  const plainFile = () => part.file || part.key;
   const lineReaders = new Map(); // part:stream → Promise of its lines (filelines.js)
   function linesOf(s) {
     const key = part.id + ':' + s.id;
     if (!lineReaders.has(key)) {
-      const p = openLines(rangeReader(srv(), part.key), s.index);
+      const p = openLines(rangeReader(srv(), plainFile()), s.index);
       // No index stays so; a failed request may work next time.
       p.catch(e => { if (!/^(mkv|codec)/.test(e.message)) lineReaders.delete(key); });
       lineReaders.set(key, p);
@@ -1202,7 +1208,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   // Plays from here (paused or not), without the controls.
   function playFrom(ms) {
     pausedAt.when = Date.now(); // no rewind after this pause
-    seekTarget = Math.max(0, Math.min(duration - 3000, ms));
+    seekTarget = inside(ms);
     if (paused && !((mode === 'direct' || mode === 'link') && partAt(seekTarget) === part)) {
       paused = false; // it opens again, playing
       toggleClass(el, 'paused', false);
@@ -1285,7 +1291,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
         if (!r.ok) throw new Error('idx HTTP ' + r.status);
         return r.text();
       }).then(text => sidecarSource(text, wholeFileReader(server, sub.key + '.sub'), sub.languageTag || (sub.languageCode || '').slice(0, 2)))
-      : () => embeddedSource(rangeReader(server, part.key), sub.index);
+      : () => embeddedSource(rangeReader(server, plainFile()), sub.index);
     const v = streamsOf(part, 1)[0];
     pictureSubs.load(sub, open, displayAspect() || (v && v.width && v.height ? v.width / v.height : 0));
     if (!pictureTimer) {
@@ -1407,7 +1413,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       // A trailer from Plex's catalogue (a title not in the library): its
       // link as is, nothing asked of or reported to the server.
       if (initial.streamUrl) {
-        media = { container: initial.container || 'hls', videoCodec: fromShare ? '' : 'h264', Part: [{ id: fromShare ? fromShare.id : 'link', key: initial.streamUrl }] };
+        media = { container: initial.container || 'hls', videoCodec: fromShare ? '' : 'h264', Part: [{ id: fromShare ? fromShare.id : 'link', key: initial.streamUrl, file: fromShare ? fromShare.file : undefined }] };
         part = media.Part[0];
         if (fromShare) await readShareTracks();
         if (!alive) return;
@@ -1543,6 +1549,8 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     report(paused ? 'paused' : 'playing');
   }
 
+  // No later than just before the end, where the length is known.
+  const inside = ms => Math.max(0, duration > 0 ? Math.min(duration - 3000, ms) : ms);
   function seekBy(dir) {
     if (!started) return;
     const now = Date.now();
@@ -1550,7 +1558,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     lastSeekAt = now;
     const step = seekCount < 3 ? 10000 : seekCount < 8 ? 30000 : seekCount < 16 ? 60000 : 180000;
     const from = seekTarget == null ? position : seekTarget;
-    seekTarget = Math.max(0, Math.min(duration - 3000, from + dir * step));
+    seekTarget = inside(from + dir * step);
     previewAt(seekTarget);
     toggleClass(el, 'seeking', true);
     setText(seekLabel, seekText(seekTarget));
@@ -1579,7 +1587,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   function jumpBy(ms) {
     if (!started) return;
     const from = seekTarget == null ? position : seekTarget;
-    seekTarget = Math.max(0, Math.min(duration - 3000, from + ms));
+    seekTarget = inside(from + ms);
     previewAt(seekTarget);
     toggleClass(el, 'seeking', true);
     setText(seekLabel, seekText(seekTarget));
@@ -1625,6 +1633,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     if (seekTarget == null) return;
     const target = seekTarget;
     seekTarget = null;
+    const from = position;
     if (!quiet && target < position - 1000) rewindSubs(position);
     toggleClass(el, 'seeking', false);
     showOsd();
@@ -1640,7 +1649,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       }
     } catch (e) {
       warn('seek failed, reopening', e.message);
-      open(target).catch(err => failed(err.message));
+      open(fromShare && !duration ? from : target).catch(err => failed(err.message));
     }
   }
 
@@ -1758,7 +1767,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
 
   function goToChapter(i) {
     if (!started || !chapters[i]) return;
-    seekTarget = Math.min(chapters[i].startTimeOffset, duration - 3000);
+    seekTarget = inside(chapters[i].startTimeOffset);
     toggleClass(el, 'seeking', true);
     setText(seekLabel, seekText(seekTarget));
     renderProgress(seekTarget);
@@ -1969,7 +1978,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       }
       return;
     }
-    seekTarget = Math.min(m.endTimeOffset, duration - 3000);
+    seekTarget = inside(m.endTimeOffset);
     commitSeek();
   }
 
@@ -2752,8 +2761,44 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       events.away();
       if (started && !paused) togglePause();
       player.suspend();
-    } else {
-      player.restore();
+    } else if (fromShare && started) comeBack();
+    else player.restore();
+  }
+
+  // A file share's service quits when nothing has used it for a while, and the
+  // TV lets go of the file while Velox is away: the video may have to be opened
+  // again, at its new address. Paused where it was, as when it hasn't.
+  let comingBack = false;
+  async function comeBack() {
+    if (comingBack) return;
+    comingBack = true;
+    started = false; // no keys for the video until it's there
+    toggleClass(spinner, 'on', true);
+    const at = position;
+    try {
+      const to = await fromShare.renew();
+      if (!alive) return;
+      if (!to) {
+        if (!document.hidden) player.restore(); // left again meanwhile: next time
+        started = true;
+        return;
+      }
+      log('share: opened again after a while away');
+      part.key = to(part.key);
+      part.file = to(part.file);
+      (part.Stream || []).forEach(s => { if (s.key) s.key = to(s.key); });
+      lineReaders.clear();
+      pictureSubs.stop();
+      stopSecond();
+      await open(at);
+      if (!alive) return;
+      if (started && !paused) togglePause();
+      if (document.hidden) player.suspend();
+    } catch (e) {
+      if (alive) failed(e.message);
+    } finally {
+      comingBack = false;
+      toggleClass(spinner, 'on', false);
     }
   }
 
@@ -2805,6 +2850,8 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
         showOsd(paused);
         return true;
       }
+      // Those keys scrub whatever is selected; OK then plays from there.
+      if ((action === 'rw' || action === 'ff') && ctlIndex >= 0) { ctlIndex = -1; ctlAuto = false; }
       if (ctlIndex >= 0 && el.classList.contains('osd-on') && !(action === 'enter' && okElsewhere())) {
         if (/^(left|right|up|down)$/.test(action)) ctlAuto = false;
         if (action === 'left' || action === 'right') {

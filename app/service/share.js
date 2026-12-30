@@ -14,6 +14,7 @@
 // can't open it. The service only has the password in memory.
 var PORT = 41819;
 var IDLE_MS = 600000;
+var SILENT_MS = 18000; // a server that owes an answer this long is gone (less than the app waits: js/shares.js ask)
 var READ_AHEAD = 4; // reads on their way at once
 var net, http, crypto;
 
@@ -145,15 +146,20 @@ function spnegoNext(token) { return der(0xa1, der(0x30, der(0xa2, der(4, token))
 var STATUS = {
   0xc000006d: 'wrong user name or password', 0xc000006e: 'this account may not log in', 0xc0000022: 'access denied',
   0xc000000f: 'not found', 0xc00000cc: 'no share with that name', 0xc0000034: 'not found', 0xc000003a: 'folder not found', 0xc00000bb: 'the server refuses SMB 2 (SMB 3 only?)',
-  0xc0000203: 'the session ended', 0xc000000d: 'the server refused the request', 0xc0000071: 'the password has expired', 0xc0000234: 'the account is locked',
+  0xc0000203: 'the session ended', 0xc000035c: 'the session ended', 0xc00000c9: 'the share was closed', 0xc000000d: 'the server refused the request', 0xc0000071: 'the password has expired', 0xc0000234: 'the account is locked',
 };
 var MORE = 0xc0000016, PENDING = 0x103, NO_MORE_FILES = 0x80000006, EOF = 0xc0000011;
+
+// The session or the share is gone, though the connection may live on: a new one is needed.
+var LAPSED = { 0xc0000203: 1, 0xc000035c: 1, 0xc00000c9: 1 };
 
 function smbError(what, status) {
   var e = new Error(what + ': ' + (STATUS[status] || 'error 0x' + status.toString(16)));
   e.status = status;
   return e;
 }
+// A NAS's or computer's own. Not every name that begins so: '#Alive (2020)', '$9.99', '.45 (2006)'.
+var OWN_FOLDERS = /^(@(eaDir|tmp|Recycle|Recently-Snapshot|Transcode|sharebin|__thumb|SynoResource|SynoEAStream|appstore|database)|#(recycle|snapshot)|\$(RECYCLE\.BIN|WinREAgent|Extend)|System Volume Information|lost\+found|\.(?!\d)\S*)$/i;
 function u64(b, at) { return b.readUInt32LE(at + 4) * 4294967296 + b.readUInt32LE(at); }
 function putU64(b, n, at) { b.writeUInt32LE(n % 4294967296 >>> 0, at); b.writeUInt32LE(Math.floor(n / 4294967296), at + 4); }
 
@@ -185,9 +191,18 @@ Smb.prototype.open = function () {
   }).then(function () { return me.negotiate(); }).then(function () { return me.login(); }).then(function () { return me.mount(); });
 };
 
+// Started afresh by every message, and stopped when nothing is waited for.
+Smb.prototype.watch = function () {
+  var me = this;
+  clearTimeout(me.silent);
+  if (me.dead || !Object.keys(me.waiting).length) return;
+  me.silent = setTimeout(function () { me.end(new Error('no answer from ' + me.o.host)); }, SILENT_MS);
+};
+
 Smb.prototype.end = function (e) {
   if (this.dead) return;
   this.dead = e;
+  clearTimeout(this.silent);
   var w = this.waiting;
   this.waiting = {};
   Object.keys(w).forEach(function (k) { w[k].reject(e); });
@@ -221,6 +236,12 @@ Smb.prototype.message = function (m) {
     delete this.waiting[id];
     w.resolve({ status: status, head: m, body: m.slice(64) });
   }
+  if (LAPSED[status]) {
+    this.lapsed = true;
+    this.end(smbError('reading', status));
+    return;
+  }
+  this.watch();
   this.pump();
 };
 
@@ -259,6 +280,7 @@ Smb.prototype.pump = function () {
       crypto.createHmac('sha256', this.key).update(msg.slice(4)).digest().copy(msg, 52, 0, 16);
     }
     this.socket.write(msg);
+    if (Object.keys(this.waiting).length === 1) this.watch();
   }
 };
 
@@ -385,7 +407,7 @@ Smb.prototype.list = function (path) {
           // Not a NAS's own folders (@eaDir, #recycle), nor hidden files; a folder marked
           // hidden or system is still shown. 0x400: a link, taken for a folder unless it's a video.
           var folder = !!(attr & 16) || (!!(attr & 0x400) && !VIDEO[ext(name)] && !SUBS[ext(name)]);
-          if (name === '.' || name === '..') { /* itself and the one above */ } else if ((folder ? /^[.@#$]/ : /^\./).test(name) || (!folder && attr & 6)) {
+          if (name === '.' || name === '..') { /* itself and the one above */ } else if ((folder ? OWN_FOLDERS : /^\./).test(name) || (!folder && attr & 6)) {
             skipped.push(name + ' 0x' + attr.toString(16));
           } else {
             out.push({ name: name, folder: folder, size: u64(r.body, at + 40), modified: Math.round(u64(r.body, at + 24) / 10000 - 11644473600000) });
@@ -457,6 +479,16 @@ function connected(key) {
     smb.again = next.open().then(function () { shares[key] = next; return next; }, function (e) { smb.again = null; next.end(e); throw e; });
   }
   return smb.again;
+}
+
+// fn(smb), once more in a new session if the server had ended the old one.
+function within(key, fn) {
+  return connected(key).then(function (s) {
+    return Promise.resolve(fn(s)).catch(function (e) {
+      if (!s.lapsed) throw e;
+      return connected(key).then(fn);
+    });
+  });
 }
 
 // --- DVDs: a VIDEO_TS folder, or a disc image (.iso) of one ------------------------
@@ -739,7 +771,7 @@ function discItems(key, s, path, name, modified) {
 function last(path) { return path.split('/').pop(); }
 
 function browse(key, path) {
-  return connected(key).then(function (s) {
+  return within(key, function (s) {
     if (/\.iso$/i.test(path)) return discItems(key, s, path, stem(last(path))).then(function (items) { return { items: items, skipped: [] }; });
     return s.list(path).then(function (all) {
       var has = function (name, folder) { return all.filter(function (f) { return f.folder === folder && f.name.toUpperCase() === name; })[0]; };
@@ -773,7 +805,7 @@ function listed(path, all) {
         items.push({
           type: 'video', id: full(f.name), title: stem(f.name), path: full(f.name), url: link(f.name), size: f.size, modified: f.modified, container: ext(f.name),
           subtitles: subs.filter(function (x) { var n = stem(x.name).toLowerCase(); return alone || n === own || n.indexOf(own + '.') === 0; })
-            .map(function (x) { return { url: link(x.name), lang: stem(x.name).toLowerCase().indexOf(own) === 0 ? stem(x.name).slice(own.length + 1) : stem(x.name), format: ext(x.name) }; }),
+            .map(function (x) { return { url: link(x.name), lang: stem(x.name).toLowerCase().indexOf(own) === 0 ? stem(x.name).slice(own.length + 1) : stem(x.name), whole: stem(x.name).toLowerCase().indexOf(own) !== 0, format: ext(x.name) }; }),
         });
       }
     });
@@ -791,7 +823,7 @@ function send(rq, rs, key, open) {
   rs.on('close', function () { gone = true; });
   streams++;
   var done = function () { streams--; quitLater(); };
-  connected(key).then(open).then(function (f) {
+  within(key, open).then(function (f) {
     var m = /^bytes=(\d*)-(\d*)$/.exec(rq.headers.range || '');
     var from = 0, to = f.size;
     if (m && (m[1] || m[2])) {
@@ -949,7 +981,7 @@ function Louder(stream, steps) {
 
 // What can be done for a file's sound: { louder: true } when it can be raised.
 function soundOf(key, path) {
-  return connected(key).then(function (s) {
+  return within(key, function (s) {
     if (ext(path) !== 'avi') return { louder: false };
     return s.create(path).then(function (f) {
       return s.read(f, 0, Math.min(65536, f.size)).then(function (b) {
@@ -1007,7 +1039,7 @@ function dtsOf(s, f, key, path, track) {
   return mine.ready;
 }
 function dtsTold(key, path, track) {
-  return connected(key).then(function (s) {
+  return within(key, function (s) {
     return s.create(path).then(function (f) {
       return dtsOf(s, f, key, path, track).then(function (o) {
         s.close(f);
@@ -1018,7 +1050,7 @@ function dtsTold(key, path, track) {
 }
 // A TS's sound tracks, as the TV says nothing of those it can't play: [{ codec, lang }].
 function tsSounds(key, path) {
-  return connected(key).then(function (s) {
+  return within(key, function (s) {
     return s.create(path).then(function (f) {
       return Promise.resolve().then(function () { return require('./dts.js').tsTracks(function (a, b) { return rangeOf(s, f, a, b); }, f.size); }).then(function (t) {
         s.close(f);
@@ -1109,6 +1141,8 @@ function handle(rq, rs) {
   var path = rq.url.split('?')[0];
   var answer = function (p) { p.then(function (v) { json(rs, 200, v); }, function (e) { json(rs, 502, { error: e.message }); }); };
   if (rq.method === 'POST' && path === '/connect') {
+    // Any page in the TV's browser can ask here; only Velox knows the word (js/shares.js).
+    if (onTv && (!secret || query(rq.url, 'secret') !== secret)) { rq.resume(); json(rs, 403, { error: 'not allowed' }); return; }
     var text = '';
     rq.on('data', function (c) { if (text.length < 10000) text += c; });
     rq.on('end', function () {
@@ -1137,6 +1171,8 @@ function handle(rq, rs) {
 
 // --- The service -------------------------------------------------------------------
 
+var onTv = typeof tizen !== 'undefined';
+var secret = ''; // Velox's, new each time it starts
 var server = null;
 var listening = false;
 var idleTimer = null;
@@ -1175,7 +1211,10 @@ module.exports.onStart = function () {};
 
 module.exports.onRequest = function () {
   var req = null;
-  try { req = tizen.application.getCurrentApplication().getRequestedAppControl(); } catch (e) {}
+  try {
+    req = tizen.application.getCurrentApplication().getRequestedAppControl();
+    (req && req.appControl.data || []).forEach(function (d) { if (d.key === 'secret' && d.value[0]) secret = d.value[0]; });
+  } catch (e) {}
   quitLater();
   start(function (status) { reply(req, status); });
 };

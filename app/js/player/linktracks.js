@@ -3,7 +3,7 @@
 // what's inside, from the file itself for MKV (names, languages, picture
 // subtitles), else what the TV says of it once it's open.
 import { listTracks } from './mkvcues.js';
-import { LANGUAGES, languageName, toTag, sameLang, isForced, isSDH } from './tracks.js';
+import { LANGUAGES, languageName, toTag, norm, sameLang, isForced, isSDH } from './tracks.js';
 
 const CODECS = { 'S_TEXT/UTF8': 'srt', 'S_TEXT/ASS': 'ass', 'S_TEXT/SSA': 'ssa', 'S_TEXT/WEBVTT': 'vtt', 'S_HDMV/PGS': 'pgs', S_VOBSUB: 'vobsub',
   A_AC3: 'ac3', A_EAC3: 'eac3', A_DTS: 'dca', A_TRUEHD: 'truehd', A_FLAC: 'flac', A_OPUS: 'opus', A_VORBIS: 'vorbis', 'A_MPEG/L3': 'mp3', 'A_MPEG/L2': 'mp2',
@@ -13,23 +13,41 @@ const codecOf = c => CODECS[c] || (/^A_AAC/.test(c) ? 'aac' : /^A_PCM/.test(c) ?
 export const codecName = c => SAID[c] || String(c || '').toUpperCase();
 const speakers = n => (!n ? '' : n === 1 ? 'mono' : n === 2 ? 'stereo' : n === 6 ? '5.1' : n === 8 ? '7.1' : n + ' channels');
 
+// The two-letter form of more languages, by which an old text file's letters are known (subtitles.js).
+const TAGS = { ces: 'cs', slk: 'sk', hun: 'hu', slv: 'sl', hrv: 'hr', bos: 'bs', ron: 'ro', sqi: 'sq', ukr: 'uk', bul: 'bg', srp: 'sr', mkd: 'mk', bel: 'be',
+  ell: 'el', heb: 'he', fas: 'fa', urd: 'ur', vie: 'vi', tha: 'th', est: 'et', lav: 'lv', lit: 'lt', isl: 'is' };
+// Chinese is written in two ways, with letters of their own.
+const CHINESE = { cht: 'zh-TW', 'zh-tw': 'zh-TW', 'zh-hk': 'zh-TW', 'zh-hant': 'zh-TW', chs: 'zh', 'zh-cn': 'zh', 'zh-hans': 'zh' };
+const tagOf = code => toTag(code) || TAGS[norm(code)] || '';
+
 // 'sv', 'swe', 'en-US' or 'English': the language codes a stream carries.
 function language(word) {
   const w = String(word || '').trim().toLowerCase();
   if (!w) return {};
+  if (CHINESE[w.replace('_', '-')]) return { languageCode: 'zho', languageTag: CHINESE[w.replace('_', '-')], language: 'Chinese' };
   const l = LANGUAGES.find(x => x[1].toLowerCase() === w || x[2] === w.split(/[-_]/)[0] || sameLang(x[0], w));
   if (l) return { languageCode: l[0], languageTag: l[2], language: l[1] };
+  const named = Object.keys(TAGS).find(c => languageName(c).toLowerCase() === w);
+  if (named) return { languageCode: named, languageTag: TAGS[named], language: languageName(named) };
   if (!/^[a-z]{2,3}([-_][a-z]{2,4})?$/.test(w)) return {};
   const code = w.split(/[-_]/)[0], name = languageName(code);
-  return name === code ? {} : { languageCode: code, languageTag: code.length === 2 ? code : toTag(code), language: name };
+  return name === code ? {} : { languageCode: code, languageTag: code.length === 2 ? code : tagOf(code), language: name };
 }
 const titled = (lang, name) => (!lang ? name : name && name.toLowerCase().indexOf(lang.toLowerCase()) < 0 ? lang + ' · ' + name : name || lang);
 
-// [{ url, lang: what the file's name says after the video's ('sv', 'en.forced', 'English SDH'), format }]
+// What a name's words say of its language, from the last one back. whole: they
+// may be the film's name ('A Star Is Born.eng'), so only the last one counts.
+const MARKS = /^(forced|signs|sdh|cc|hi|full|default|utf-?8|\d+)$/i;
+function saidIn(words, whole) {
+  const real = words.filter(w => !MARKS.test(w)).reverse();
+  return (whole ? real.slice(0, 1) : real).map(language).find(x => x.language) || (/^hi$/i.test(words[words.length - 1] || '') && language('hi')) || {};
+}
+
+// [{ url, lang: what the file's name says after the video's ('sv', 'en.forced', 'English SDH'), whole: it's the whole name, format }]
 export function besideStreams(id, files) {
   return files.map((f, i) => {
     const words = f.lang.split(/[.\s_()[\]]+/).filter(Boolean);
-    const l = words.map(language).find(x => x.language) || {};
+    const l = saidIn(words, f.whole);
     const forced = words.some(w => /^(forced|signs)$/i.test(w)), hearing = words.some(w => /^(sdh|cc|hi)$/i.test(w)) && words.length > 1;
     return Object.assign({ id: id + ':b' + i, streamType: 3, key: f.url, codec: f.format, forced, hearingImpaired: hearing,
       displayTitle: l.language ? l.language + (forced ? ' (forced)' : hearing ? ' (SDH)' : '') : f.lang || 'Subtitles' }, l);

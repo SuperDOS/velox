@@ -13,7 +13,7 @@ const AUTH = 'https://auth.trakt.tv';
 const API = 'https://api.trakt.tv';
 const TIMEOUT_MS = 10000;
 const GAP_MS = 1100;         // Trakt takes one a second from each account
-const RENEW_MS = 24 * 3600000; // a sign-in is renewed this long before it runs out
+const RENEW_MS = 3600000;     // a sign-in (good for a day) is renewed this long before it runs out
 const LEAST = 1;             // Trakt refuses a pause or an end before this (%)
 const SEEN = 90;             // what's told of a video left in its end credits, at least (%)
 
@@ -73,7 +73,8 @@ export async function connect() {
       const t = await call(AUTH + '/oauth/device/token', { body: { code, client_id: CLIENT_ID } });
       if (over) return;
       if (t.status === 200 && t.json && t.json.access_token) {
-        const a = tokens(t.json);
+        const a = tokens(t.json), before = account(who);
+        if (before && before.off) a.off = true; // muted stays muted
         save(who, a); // before anything else can fail
         const s = await call(API + '/users/settings', { token: a.access });
         a.name = (s.json && s.json.user && (s.json.user.username || s.json.user.name)) || 'Trakt';

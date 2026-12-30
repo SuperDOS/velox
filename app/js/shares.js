@@ -12,14 +12,10 @@ import { touchTopBar } from './util/topbar.js';
 import { uuid } from './util/format.js';
 
 const KEY = 'shares';
-// Kept as "addons" until 30 December, on the one TV that had them. TODO: out before the release.
-store.keys('addon').forEach(k => { store.set(k.replace(/^addon/, 'share'), store.get(k)); store.set(k, undefined); });
-['topBar:', 'menuIcons:'].forEach(p => store.keys(p).forEach(k => {
-  const was = JSON.stringify(store.get(k)), now = was.replace(/"addon(Folder)?:/g, '"share$1:');
-  if (now !== was) store.set(k, JSON.parse(now));
-}));
 const SERVICE = 'VeloxApp01.share';
 const LOCAL = 'http://127.0.0.1:41819';
+// Without it the service opens nothing: any page in the TV's browser could ask it.
+const SECRET = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => ('0' + b.toString(16)).slice(-2)).join('');
 
 // [{ id, users, name, host, share, user, password }]
 // users: the Plex Home users (uuids) who see it, at first only the one who added it: Plex's age limits know nothing of these files.
@@ -29,12 +25,15 @@ export function saveShare(share) {
   const i = list.findIndex(a => a.id === share.id);
   if (i < 0) list.push(share); else list[i] = share;
   store.set(KEY, list);
+  opening.delete(share.id);
+  opened.delete(share.id); // it may be somewhere else now
   touchTopBar(); // Home's menu has them
 }
 export function removeShare(id) {
   store.set(KEY, shares().filter(a => a.id !== id));
   ['shareSeen:', 'shareTracks:', 'shareLouder:', 'sharePins:'].forEach(k => store.keys(k + id + ':').forEach(x => store.set(x, undefined)));
   touchTopBar();
+  opening.delete(id);
   opened.delete(id);
 }
 export const newId = () => uuid();
@@ -46,8 +45,13 @@ export function showTo(id, user, on) {
   a.users = (a.users || []).filter(u => u !== user).concat(on ? user : []);
   saveShare(a);
 }
-// The signed-in user's; everyone's when there's no Plex Home of more than one.
-export const myShares = () => (cachedHomeUsers().length < 2 ? shares() : shares().filter(a => seenBy(a, me())));
+// The signed-in user's. One with nobody on its list is seen where there's no Plex Home of more than one.
+export const myShares = () => shares().filter(a => seenBy(a, me()) || (!(a.users || []).length && cachedHomeUsers().length < 2));
+// Left by an account that has signed out: nobody of this one's is on its list.
+export const isForeign = a => {
+  const home = cachedHomeUsers(), ours = home.some(u => u.uuid === me()) ? home.map(u => u.uuid) : [me()];
+  return !!(a.users || []).length && !a.users.some(id => ours.indexOf(id) >= 0);
+};
 export const whereIs = a => a.share + ' on ' + a.host;
 
 const limit = (p, ms, what) => {
@@ -58,7 +62,7 @@ const limit = (p, ms, what) => {
 function startService() {
   if (!isTizen) return Promise.resolve(); // by hand: node app/service/share.js
   return limit(new Promise((resolve, reject) => {
-    const ctl = new tizen.ApplicationControl('http://tizen.org/appcontrol/operation/pick', null, null, null, []);
+    const ctl = new tizen.ApplicationControl('http://tizen.org/appcontrol/operation/pick', null, null, null, [new tizen.ApplicationControlData('secret', [SECRET])]);
     tizen.application.launchAppControl(ctl, SERVICE, () => {}, reject, {
       onsuccess: data => {
         const status = (data.find(d => d.key === 'status') || { value: [''] }).value[0];
@@ -106,16 +110,15 @@ async function address(a) {
   if (!opening.has(a.id)) {
     const p = open(a);
     opening.set(a.id, p);
-    const over = () => opening.delete(a.id);
-    p.then(over, over);
+    // Changed or removed meanwhile: that address isn't this share's any more.
+    p.then(to => { if (opening.get(a.id) === p) { opening.delete(a.id); opened.set(a.id, to); } }, () => { if (opening.get(a.id) === p) opening.delete(a.id); });
   }
   return opening.get(a.id);
 }
 async function open(a) {
   await startService();
-  const r = await ask(LOCAL + '/connect', { method: 'POST', body: JSON.stringify({ host: a.host, share: a.share, user: a.user, password: a.password }) }, 30000);
+  const r = await ask(LOCAL + '/connect?secret=' + SECRET, { method: 'POST', body: JSON.stringify({ host: a.host, share: a.share, user: a.user, password: a.password }) }, 30000);
   log('share: share open,', r.dialect, r.guest ? 'guest' : '', r.signed ? 'signed' : '');
-  opened.set(a.id, r.address);
   return r.address;
 }
 
@@ -191,9 +194,9 @@ export function following(it, list) {
 export async function playable(a, it) {
   // A share's service may have quit since the folder was read: asked first, which opens it again.
   await get(a, '/manifest.json');
-  const streamUrl = await linkOf(a, it.url);
+  let streamUrl = await linkOf(a, it.url), base = await address(a);
   const subtitles = [];
-  for (const s of it.subtitles || []) if (s && s.url) subtitles.push({ url: await linkOf(a, s.url), lang: String(s.lang || ''), format: String(s.format || '').toLowerCase() });
+  for (const s of it.subtitles || []) if (s && s.url) subtitles.push({ url: await linkOf(a, s.url), lang: String(s.lang || ''), whole: !!s.whole, format: String(s.format || '').toLowerCase() });
   // A share's service can raise the sound of an AVI with MP3 as it plays; kept
   // per folder, as a series is usually as quiet all through.
   let louder = null;
@@ -219,7 +222,18 @@ export async function playable(a, it) {
   return {
     type: 'clip', title: it.title, duration: Number(it.duration) || 0, streamUrl: louder ? louder.url() : streamUrl, container: String(it.container || '').toLowerCase(),
     fromShare: {
-      id: 'share:' + a.id + ':' + it.id, show: 'share:' + a.id, subtitles, louder, converted,
+      id: 'share:' + a.id + ':' + it.id, show: 'share:' + a.id, subtitles, louder, converted, file: streamUrl,
+      // After a while away the service may have quit, and has new addresses:
+      // what turns an old one into a new one, or null when they still hold.
+      async renew() {
+        const was = base;
+        await get(a, '/manifest.json');
+        base = await address(a);
+        if (base === was) return null;
+        const to = u => (String(u).indexOf(was + '/') === 0 ? base + u.slice(was.length) : u);
+        streamUrl = to(streamUrl);
+        return to;
+      },
       sounds: isTs ? () => get(a, '/sounds?path=' + encodeURIComponent(it.path)).then(r => r.sounds || []).catch(() => []) : null, // [{ codec, lang }]
       audio: Array.isArray(it.audio) ? it.audio : [],
       choice: () => store.get(pickKey, {}),
@@ -233,7 +247,8 @@ export async function playable(a, it) {
 }
 
 // Opens it and reads its top folder; rejects with what's wrong.
+// Under a name of its own: what's tried may never be saved.
 export async function checkShare(a) {
-  opened.delete(a.id);
-  await browse(a);
+  const trial = Object.assign({}, a, { id: 'trial:' + newId() });
+  try { await browse(trial); } finally { opened.delete(trial.id); }
 }
