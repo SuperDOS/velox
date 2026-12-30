@@ -4,7 +4,8 @@
 // exist, whatever the folder holds. The focused one's whole name, size, date
 // and subtitles are along the bottom. ▲ from the first row reaches the toolbar,
 // as in a library: Search (this folder and those in it), Unwatched, Sort, Filter.
-// Folders pinned from ⋯ (hold OK) come first where the share opens.
+// Where the share opens, what you've started comes first (OK goes on with it),
+// then the folders pinned from ⋯ (hold OK).
 import { h, setText, setTransform, toggleClass } from '../util/dom.js';
 import { addClock } from '../ui/clock.js';
 import { showMenu, showPrompt, relabel } from '../ui/menu.js';
@@ -12,7 +13,7 @@ import * as icons from '../ui/icons.js';
 import * as router from '../router.js';
 import { H } from '../util/screen.js';
 import { roundStep, holdJump, fresh } from '../input.js';
-import { browse, playable, seenOf, setSeen, pinsOf, setPin, following } from '../shares.js';
+import { browse, playable, seenOf, setSeen, pinsOf, setPin, following, toContinue, leaveOut } from '../shares.js';
 import { clock } from '../util/format.js';
 import { besideStreams } from '../player/linktracks.js';
 import { log, warn } from '../util/log.js';
@@ -36,6 +37,11 @@ const WATCHED = { any: 'Any', new: 'Unwatched', started: 'Started', done: 'Watch
 const SEARCH_FOLDERS = 3000;
 const SEARCH_MS = 90000;
 const SEARCH_AT_ONCE = 4;
+const CONTINUE = 3; // shown where the share opens; the others behind a row of their own
+const SHUFFLE_FOLDERS = 300;
+const SHUFFLE_MS = 15000;
+// A row's own id: a video to go on with is in its folder too.
+const idOf = it => it.row || it.id;
 // 'Såpan.S01E02' is found by 'sapan s01'.
 const plainText = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[._\-\s]+/g, ' ');
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -92,6 +98,26 @@ export function FolderScreen(share, start) {
   let seen = seenOf(share); // how far you've watched: { id: [ms, length] }, ms -1 to the end
   const part = it => { const s = seen[it.id]; return !s ? 0 : s[0] < 0 ? 1 : s[1] ? Math.min(1, s[0] / s[1]) : 0.02; };
 
+  // What to go on with, on top where the share opens.
+  let going = [];
+  let goingAsked = 0;
+  let moved = false; // a key was pressed: the focus stays where it is
+  async function findGoing() {
+    const mine = ++goingAsked;
+    let list = [];
+    try { list = await toContinue(share, start ? start.path : ''); } catch (e) { warn('share: continue watching', e.message); }
+    if (gone || mine !== goingAsked) return;
+    going = list.map(v => Object.assign(v, { row: 'go:' + v.id }));
+    const f = here();
+    trail.forEach(x => { if (x.going) x.all = going; });
+    if (!f.all || f.busy || (f !== trail[0] && !f.going)) return;
+    arrange(f);
+    if (!moved) f.index = 0;
+    tellEmpty();
+    show();
+  }
+  const leftOf = it => { const s = seen[it.id]; return it.next ? 'Next' : s && s[0] > 0 && s[1] ? Math.max(1, Math.round((s[1] - s[0]) / 60000)) + ' min left' : ''; };
+
   const maxTop = () => Math.max(0, here().items.length * STEP - room);
 
   function render() {
@@ -110,15 +136,16 @@ export function FolderScreen(share, start) {
         p.row.style.top = i * STEP + 'px';
         const folder = it.type === 'folder';
         const far = folder ? 0 : part(it);
-        p.icon.innerHTML = it.pinned ? icons.pin : folder ? icons.folder : far === 1 ? icons.check : icons.film;
+        p.icon.innerHTML = it.row ? icons.play : it.pinned ? icons.pin : folder ? icons.folder : far === 1 ? icons.check : icons.film;
         toggleClass(p.row, 'seen', far === 1);
         toggleClass(p.bar, 'none', !far || far === 1);
         setTransform(p.bar, 'scaleX(' + far.toFixed(3) + ')');
         toggleClass(p.row, 'is-folder', folder);
         setText(p.name, it.title);
+        toggleClass(p.row, 'top-end', !!(it.row || it.pinned) && !!items[i + 1] && !items[i + 1].row && !items[i + 1].pinned);
         setText(p.kind, folder ? (it.disc ? 'DVD' : '') : String(it.container || '').toUpperCase());
-        setText(p.size, folder ? '' : sizeOf(it.size));
-        setText(p.date, dateOf(it.modified));
+        setText(p.size, folder || it.row ? '' : sizeOf(it.size));
+        setText(p.date, it.row ? it.count || leftOf(it) : dateOf(it.modified));
       }
       toggleClass(p.row, 'focus', i === f.index);
     }
@@ -127,8 +154,8 @@ export function FolderScreen(share, start) {
     if (!it) return;
     setText(footName, it.title);
     const subs = besideStreams('', (it.subtitles || []).map(s => ({ lang: String(s.lang || '') }))).map(s => s.displayTitle).filter(t => t !== 'Subtitles');
-    setText(footLine, it.type === 'folder' ? [it.pinned ? 'Pinned' : it.disc ? 'Disc image' : 'Folder', dateOf(it.modified), it.inside ? 'In ' + it.inside : ''].filter(Boolean).join('  ·  ')
-      : [!seen[it.id] ? '' : seen[it.id][0] < 0 ? 'Watched' : 'At ' + clock(seen[it.id][0]) + (seen[it.id][1] ? ' of ' + clock(seen[it.id][1]) : ''), it.duration ? clock(it.duration) + ' long' : '', String(it.container || '').toUpperCase(), sizeOf(it.size), dateOf(it.modified), (it.subtitles || []).length ? 'Subtitles beside it' + (subs.length ? ': ' + subs.join(', ') : '') : '', it.inside ? 'In ' + it.inside : ''].filter(Boolean).join('  ·  '));
+    setText(footLine, it.count ? 'All the videos you\'ve started' : it.type === 'folder' ? [it.pinned ? 'Pinned' : it.disc ? 'Disc image' : 'Folder', dateOf(it.modified), it.inside ? 'In ' + it.inside : ''].filter(Boolean).join('  ·  ')
+      : [it.next ? 'The next one' : !seen[it.id] ? '' : seen[it.id][0] < 0 ? 'Watched' : 'At ' + clock(seen[it.id][0]) + (seen[it.id][1] ? ' of ' + clock(seen[it.id][1]) : ''), it.duration ? clock(it.duration) + ' long' : '', String(it.container || '').toUpperCase(), sizeOf(it.size), dateOf(it.modified), (it.subtitles || []).length ? 'Subtitles beside it' + (subs.length ? ': ' + subs.join(', ') : '') : '', it.inside ? 'In ' + it.inside : ''].filter(Boolean).join('  ·  '));
   }
 
   // The whole folder drawn afresh (another one, or another order).
@@ -137,7 +164,7 @@ export function FolderScreen(share, start) {
     pool.forEach(p => { p.at = -1; });
     setText(where, (start ? [{ title: share.name }] : []).concat(trail.slice(0, -1)).map(x => x.title).join('  ›  '));
     setText(title, f.title);
-    const shown = (f.items || []).filter(i => !i.pinned); // a pinned one is counted where it is
+    const shown = (f.items || []).filter(i => !i.pinned && (!i.row || f.going)); // these are counted where they are
     const folders = shown.filter(i => i.type === 'folder').length;
     const all = f.all ? f.all.length : 0;
     setText(sum, (f.items ? [count(folders, 'folder', 'folders'), count(shown.length - folders, 'video', 'videos'), shown.length < all ? 'of ' + all : ''].filter(Boolean).join('  ·  ') : '')
@@ -170,15 +197,19 @@ export function FolderScreen(share, start) {
   // What's shown of a folder's items, in order; id: the one to stay on.
   function arrange(f, id) {
     if (!f.all) return;
-    const at = id || (f.items && f.items[f.index] && f.items[f.index].id);
-    f.items = sorted(f.all.filter(passes));
+    const at = id || (f.items && f.items[f.index] && idOf(f.items[f.index]));
+    f.items = f.going ? f.all.slice() : sorted(f.all.filter(passes));
     if (f === trail[0] && !start) f.items = pinsOf(share).map(p => Object.assign({ type: 'folder', id: 'pin:' + p.path, pinned: true }, p)).concat(f.items);
-    const i = at ? f.items.findIndex(x => x.id === at) : -1;
+    if (f === trail[0] && going.length) {
+      const all = going.length > CONTINUE ? [{ type: 'folder', id: 'going', row: 'going', title: 'All to continue', count: going.length + ' videos' }] : [];
+      f.items = going.slice(0, CONTINUE).concat(all, f.items);
+    }
+    const i = at ? f.items.findIndex(x => idOf(x) === at) : -1;
     f.index = Math.max(0, i >= 0 ? i : Math.min(f.index, f.items.length - 1));
   }
   function tellEmpty() {
     const f = here();
-    say(f.busy || !f.items || f.items.length ? '' : f.all.length ? 'Nothing here matches the filter' : f.search ? 'Nothing found' : 'No videos here');
+    say(f.busy || !f.items || f.items.length ? '' : f.all.length ? 'Nothing here matches the filter' : f.search ? 'Nothing found' : f.going ? 'Nothing to continue' : 'No videos here');
   }
   function arrangeAll() {
     trail.forEach(f => arrange(f));
@@ -198,6 +229,7 @@ export function FolderScreen(share, start) {
     add(icons.search, 'Search', search);
     add(filter.watched === 'new' ? icons.check : icons.uncheck, 'Unwatched', () => { filter.watched = filter.watched === 'new' ? 'any' : 'new'; arrangeAll(); });
     add(icons.sort, sortText(sortNow()), openSorts);
+    add(icons.shuffle, 'Shuffle', () => shuffle(here()));
     add(icons.filter, filtersOn() ? 'Filters (' + filtersOn() + ')' : 'Filter', openFilters);
     renderZone();
   }
@@ -262,6 +294,33 @@ export function FolderScreen(share, start) {
     load();
   }
 
+  // The videos of a folder and those in it, in any order. f: a page of the way
+  // here, or a folder in it. Not discs, whose extras would come too.
+  async function shuffle(f) {
+    if (starting || f.busy) return;
+    const mine = ++asking;
+    const found = [], until = Date.now() + SHUFFLE_MS;
+    const keep = it => { if (it.type === 'video' && it.container !== 'dvd' && passes(it)) found.push(it); };
+    setText(sum, 'Shuffling…');
+    if (f.search || f.going) (f.items || []).forEach(keep);
+    else {
+      const queue = [f.path];
+      let read = 0;
+      while (queue.length && read < SHUFFLE_FOLDERS && Date.now() < until) {
+        const some = queue.splice(0, SEARCH_AT_ONCE);
+        read += some.length;
+        const lists = await Promise.all(some.map(p => browse(share, p).then(usable, () => [])));
+        if (gone || mine !== asking) return;
+        lists.forEach(l => l.forEach(it => { if (it.type === 'folder') { if (!it.disc) queue.push(it.path); } else keep(it); }));
+      }
+      log('share: shuffle,', read, 'folders,', found.length, 'videos');
+    }
+    for (let i = found.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [found[i], found[j]] = [found[j], found[i]]; }
+    if (!found.length) { showMenu({ title: f.title, subtitle: 'No videos to shuffle here' + (filtersOn() || filter.watched !== 'any' ? ' with that filter' : ''), center: true, items: [{ label: 'OK', run: () => {} }] }); show(); return; }
+    await open(found[0], 0, found.slice(1, 101));
+    if (!gone) show();
+  }
+
   async function searchFolders(f, mine) {
     const words = plainText(f.search).split(' ').filter(Boolean);
     const until = Date.now() + SEARCH_MS;
@@ -316,12 +375,14 @@ export function FolderScreen(share, start) {
     const slow = setTimeout(() => { if (mine === asking && !gone && !f.search) say('Opening…'); }, 400);
     try {
       if (f.search) { await searchFolders(f, mine); return; }
+      if (f.going) { f.all = going; arrange(f, focusId); tellEmpty(); show(); return; }
       const r = await browse(share, f.path);
       if (gone || mine !== asking) return;
       f.all = usable(r);
       arrange(f, focusId);
       tellEmpty();
       show();
+      if (f === trail[0]) findGoing();
     } catch (e) {
       if (gone || mine !== asking) return;
       warn('share folder', e);
@@ -343,6 +404,8 @@ export function FolderScreen(share, start) {
   // at: where from, in ms; asks when you were part way.
   // list: what plays after it; else the ones that go on from it by name.
   async function open(it, at, list) {
+    if (it.id === 'going') { trail.push({ going: true, path: start ? start.path : '', title: 'Continue watching', items: null, index: 0 }); load(); return; }
+    if (at == null && it.row) at = it.next ? 0 : (seen[it.id] || [0])[0]; // that's what it's there for
     if (it.type === 'folder') {
       trail.push({ path: it.path, title: it.title, items: null, index: 0 });
       load();
@@ -362,8 +425,8 @@ export function FolderScreen(share, start) {
       const video = await playable(share, it);
       if (gone) return;
       log('share: play', it.container || '', sizeOf(it.size));
-      played = it.id;
-      const beside = () => here().all.filter(x => x.type === 'video' && (x.inside || '') === (it.inside || '')).sort(SORTS.name[2]);
+      played = idOf(it);
+      const beside = () => it.beside || here().all.filter(x => x.type === 'video' && (x.inside || '') === (it.inside || '')).sort(SORTS.name[2]);
       const next = (list || following(it, beside())).map(x => ({ type: 'clip', title: x.title, ready: async () => { const v = await playable(share, x); played = x.id; return v; } }));
       if (next.length) log('share:', next.length, 'to play after it');
       router.push(PlayerScreen(video, { offset: at || 0, queue: next }));
@@ -377,23 +440,29 @@ export function FolderScreen(share, start) {
     const f = here();
     if (!f.items || f.busy) return;
     const it = f.items[f.index];
+    if (it && it.id === 'going') return;
     const video = it && it.type === 'video' ? it : null;
-    const mark = ms => { setSeen(share, video.id, ms); seen = seenOf(share); arrangeAll(); };
+    const mark = ms => { setSeen(share, video.id, ms); seen = seenOf(share); arrangeAll(); findGoing(); };
     const done = video && seen[video.id] && seen[video.id][0] < 0;
     const folder = it && it.type === 'folder' ? it : null;
     const pinned = folder && pinsOf(share).find(p => p.path === folder.path);
-    const after = video ? f.items.slice(f.index + 1).filter(x => x.type === 'video') : [];
+    const go = video && video.row ? [
+      { icon: icons.restart, label: 'Play from the start', run: () => open(video, 0) },
+      { icon: icons.folder, label: 'Go to its folder', run: () => { trail.push({ path: video.folder, title: video.folder.split('/').pop() || share.name, items: null, index: 0 }); load(video.id); } },
+      { icon: icons.close, label: 'Remove from what to continue', run: () => { leaveOut(share, video.source); findGoing(); } },
+    ] : [];
+    const after = video && !video.row ? f.items.slice(f.index + 1).filter(x => x.type === 'video' && !x.row) : [];
     const pin = (on, home) => {
-      const way = (start ? [start.inside, start.title] : []).filter(Boolean).concat(trail.slice(1).filter(x => !x.search).map(x => x.title), folder.inside || []);
+      const way = (start ? [start.inside, start.title] : []).filter(Boolean).concat(trail.slice(1).filter(x => !x.search && !x.going).map(x => x.title), folder.inside || []);
       setPin(share, Object.assign({}, folder, { inside: folder.pinned ? folder.inside : way.join(' › '), home }), on);
       arrange(trail[0]);
       tellEmpty();
       show();
     };
-    showMenu({ title: it ? it.title : f.title, fit: true, items: (video ? [
+    showMenu({ title: it ? it.title : f.title, fit: true, items: (video ? go.concat([
       done ? { icon: icons.uncheck, label: 'Mark as unwatched', run: () => mark(0) } : { icon: icons.check, label: 'Mark as watched', run: () => mark(-1) },
-    ].concat(after.length ? [{ icon: icons.play, label: 'Play from here', run: () => open(video, seen[video.id] && seen[video.id][0] > 0 ? seen[video.id][0] : 0, after) }] : []) : folder ? [{ icon: icons.pin, label: pinned ? 'Unpin' : 'Pin to the top of ' + share.name, run: () => pin(!pinned, false) },
-      pinned && pinned.home ? { icon: icons.home, label: 'Remove from Home\'s menu', run: () => pin(true, false) } : { icon: icons.home, label: 'Show in Home\'s menu', run: () => pin(true, true) }] : []).concat([{ icon: icons.restart, label: f.search ? 'Search again' : 'Read the folder again', run: () => load(it && it.id) }]) });
+    ]).concat(after.length ? [{ icon: icons.play, label: 'Play from here', run: () => open(video, seen[video.id] && seen[video.id][0] > 0 ? seen[video.id][0] : 0, after) }] : []) : folder ? [{ icon: icons.pin, label: pinned ? 'Unpin' : 'Pin to the top of ' + share.name, run: () => pin(!pinned, false) },
+      pinned && pinned.home ? { icon: icons.home, label: 'Remove from Home\'s menu', run: () => pin(true, false) } : { icon: icons.home, label: 'Show in Home\'s menu', run: () => pin(true, true) }].concat(folder.disc ? [] : [{ icon: icons.shuffle, label: 'Shuffle what\'s in it', run: () => shuffle({ path: folder.path, title: folder.title }) }]) : []).concat([{ icon: icons.restart, label: f.search ? 'Search again' : 'Read the folder again', run: () => load(it && idOf(it)) }]) });
   }
 
   function move(dir, by = 1) {
@@ -409,6 +478,7 @@ export function FolderScreen(share, start) {
     el,
     name: 'folder',
     onKey(action) {
+      moved = true;
       if (zone === 'tools') {
         switch (action) {
           case 'left': toolIndex = roundStep(toolIndex, tools.length, -1); renderZone(); return true;
@@ -449,9 +519,13 @@ export function FolderScreen(share, start) {
     onShow() {
       seen = seenOf(share);
       if (!here().items || here().busy) return;
+      const was = played;
       if (played) arrange(here(), played);
       played = '';
       arrangeAll();
+      moved = false;
+      if (!/^go:/.test(was)) moved = true;
+      findGoing();
     },
     destroy() { gone = true; },
   };

@@ -177,7 +177,7 @@ function Smb(opts) {
   this.dead = null;
 }
 
-Smb.prototype.open = function () {
+Smb.prototype.dial = function () {
   var me = this;
   return new Promise(function (resolve, reject) {
     var s = me.socket = net.connect({ host: me.o.host, port: me.o.port || 445 });
@@ -188,7 +188,11 @@ Smb.prototype.open = function () {
     s.on('error', function (e) { me.end(new Error('connection: ' + (e.code || e.message))); });
     s.on('close', function () { me.end(new Error('the server closed the connection')); });
     me.failed = function (e) { clearTimeout(timer); reject(e); };
-  }).then(function () { return me.negotiate(); }).then(function () { return me.login(); }).then(function () { return me.mount(); });
+  }).then(function () { return me.negotiate(); });
+};
+Smb.prototype.open = function () {
+  var me = this;
+  return me.dial().then(function () { return me.login(); }).then(function () { return me.mount(); });
 };
 
 // Started afresh by every message, and stopped when nothing is waited for.
@@ -304,22 +308,30 @@ Smb.prototype.negotiate = function () {
   });
 };
 
-Smb.prototype.login = function () {
+Smb.prototype.setup = function (blob) {
+  var b = Buffer.alloc(24);
+  b.writeUInt16LE(25, 0);
+  b[3] = 1;
+  b.writeUInt16LE(88, 12);
+  b.writeUInt16LE(blob.length, 14);
+  return this.send(1, Buffer.concat([b, blob]));
+};
+// Asks to log in: what the server answers first, before it knows who.
+Smb.prototype.greet = function () {
   var me = this;
-  var setup = function (blob) {
-    var b = Buffer.alloc(24);
-    b.writeUInt16LE(25, 0);
-    b[3] = 1;
-    b.writeUInt16LE(88, 12);
-    b.writeUInt16LE(blob.length, 14);
-    return me.send(1, Buffer.concat([b, blob]));
-  };
-  return setup(spnegoFirst(ntlmHello())).then(function (r) {
+  return me.setup(spnegoFirst(ntlmHello())).then(function (r) {
     if (r.status !== MORE) throw smbError('logging in', r.status);
     r.head.copy(me.session, 0, 40, 48);
     var at = r.body.readUInt16LE(4) - 64;
-    var answer = ntlmAnswer(r.body.slice(at, at + r.body.readUInt16LE(6)), me.o.user || 'guest', me.o.password || '');
-    return setup(spnegoNext(answer.token)).then(function (r2) {
+    return r.body.slice(at, at + r.body.readUInt16LE(6));
+  });
+};
+
+Smb.prototype.login = function () {
+  var me = this;
+  return me.greet().then(function (blob) {
+    var answer = ntlmAnswer(blob, me.o.user || 'guest', me.o.password || '');
+    return me.setup(spnegoNext(answer.token)).then(function (r2) {
       if (r2.status) throw smbError('logging in', r2.status);
       var flags = r2.body.readUInt16LE(2);
       me.guest = !!(flags & 3);
@@ -344,12 +356,12 @@ Smb.prototype.mount = function () {
 };
 
 // path: with "/", no slash first. Resolves to { id, size }.
-Smb.prototype.create = function (path, folder) {
+Smb.prototype.create = function (path, folder, pipe) {
   var name = utf16(path.replace(/\//g, '\\'));
   var b = Buffer.alloc(56);
   b.writeUInt16LE(57, 0);
   b.writeUInt32LE(2, 4);
-  b.writeUInt32LE(0x120089, 24); // read
+  b.writeUInt32LE(pipe ? 0x12019f : 0x120089, 24); // read (a pipe is asked by writing to it)
   b.writeUInt32LE(7, 32);        // others may do anything meanwhile
   b.writeUInt32LE(1, 36);        // only what's there already
   b.writeUInt32LE(folder ? 1 : 0x40, 40);
@@ -368,7 +380,8 @@ Smb.prototype.close = function (file) {
   return this.send(6, b).catch(function () {});
 };
 
-Smb.prototype.read = function (file, at, length) {
+// alright: a status that isn't a fault here (a pipe with more to come).
+Smb.prototype.read = function (file, at, length, alright) {
   var b = Buffer.alloc(49);
   b.writeUInt16LE(49, 0);
   b[2] = 0x50;
@@ -377,7 +390,7 @@ Smb.prototype.read = function (file, at, length) {
   file.id.copy(b, 16);
   return this.send(8, b, length).then(function (r) {
     if (r.status === EOF) return Buffer.alloc(0);
-    if (r.status) throw smbError('reading', r.status);
+    if (r.status && r.status !== alright) throw smbError('reading', r.status);
     var from = r.body[2] - 64;
     return r.body.slice(from, from + r.body.readUInt32LE(4));
   });
@@ -491,6 +504,138 @@ function within(key, fn) {
   });
 }
 
+// --- Finding a server, and what it shares (Settings → File shares → Add) ------------
+
+var LOOK_MS = 900; // for a server to answer at all
+var LOOK_AT_ONCE = 48;
+
+// The addresses beside the TV's own: its home network's 254.
+function neighbours() {
+  var out = [], nets = require('os').networkInterfaces();
+  Object.keys(nets).forEach(function (k) {
+    (nets[k] || []).forEach(function (a) {
+      if (a.internal || !/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(a.address)) return;
+      var net3 = a.address.replace(/\d+$/, '');
+      for (var i = 1; i < 255; i++) if (net3 + i !== a.address && out.indexOf(net3 + i) < 0) out.push(net3 + i);
+    });
+  });
+  return out.slice(0, 762);
+}
+function answers(host, port) {
+  return new Promise(function (resolve) {
+    var s = net.connect({ host: host, port: port });
+    var over = function (yes) { clearTimeout(t); s.destroy(); resolve(yes); };
+    var t = setTimeout(function () { over(false); }, LOOK_MS);
+    s.on('connect', function () { over(true); });
+    s.on('error', function () { over(false); });
+  });
+}
+// The name a server gives itself, in its answer to somebody who wants to log in.
+function nameOf(host, port) {
+  var s = new Smb({ host: host, port: port });
+  return s.dial().then(function () { return s.greet(); }).then(function (blob) {
+    var c = blob.slice(blob.indexOf('NTLMSSP\0', 0, 'latin1')), info = c.slice(c.readUInt32LE(44), c.readUInt32LE(44) + c.readUInt16LE(40)), names = {};
+    for (var p = 0; p + 4 <= info.length;) {
+      var id = info.readUInt16LE(p), l = info.readUInt16LE(p + 2);
+      if (!id) break;
+      names[id] = info.toString('utf16le', p + 4, p + 4 + l);
+      p += 4 + l;
+    }
+    return names[1] || names[3] || '';
+  }).catch(function () { return ''; }).then(function (name) { s.end(new Error('done')); return name; });
+}
+// [{ host, name }] of what shares files on the network.
+function find() {
+  var left = neighbours(), found = [], port = 445;
+  var one = function () {
+    var host = left.shift();
+    if (!host) return Promise.resolve();
+    return answers(host, port).then(function (yes) {
+      return yes ? nameOf(host, port).then(function (name) { found.push({ host: host, name: name }); }) : null;
+    }).then(one);
+  };
+  var all = [];
+  for (var i = 0; i < LOOK_AT_ONCE; i++) all.push(one());
+  return Promise.all(all).then(function () {
+    return { servers: found.sort(function (a, b) { return Number(a.host.split('.')[3]) - Number(b.host.split('.')[3]); }) };
+  });
+}
+
+// The names of a server's shares: asked over its "srvsvc" pipe (NetrShareEnum), as Windows does.
+function sharesOf(o) {
+  var s = new Smb({ host: String(o.host || ''), port: Number(o.port) || 445, share: 'IPC$', user: String(o.user || ''), password: String(o.password || '') });
+  var rpc = function (type, call, body) {
+    var h = Buffer.alloc(16);
+    h[0] = 5; h[2] = type; h[3] = 3; h[4] = 0x10;
+    h.writeUInt16LE(16 + body.length, 8);
+    h.writeUInt32LE(call, 12);
+    return Buffer.concat([h, body]);
+  };
+  var bind = Buffer.concat([Buffer.from([0xb8, 0x10, 0xb8, 0x10, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0]),
+    Buffer.from('c84f324b7016d30112785a47bf6ee188', 'hex'), Buffer.from([3, 0, 0, 0]),
+    Buffer.from('045d888aeb1cc9119fe808002b104860', 'hex'), Buffer.from([2, 0, 0, 0])]);
+  var wide = utf16('\\\\' + s.o.host + '\0'), n = wide.length / 2, sizes = Buffer.alloc(16);
+  sizes.writeUInt32LE(0x20000, 0);
+  sizes.writeUInt32LE(n, 4);
+  sizes.writeUInt32LE(n, 12);
+  // Level 1 (names and kinds), an empty list to fill, as much as there is, from the start.
+  var rest = Buffer.alloc(28);
+  [1, 1, 0x20004, 0, 0, 0xffffffff, 0].forEach(function (v, i) { rest.writeUInt32LE(v, i * 4); });
+  var want = Buffer.concat([sizes, wide, Buffer.alloc(wide.length % 4 ? 2 : 0), rest]);
+  var ask = Buffer.alloc(8);
+  ask.writeUInt32LE(want.length, 0);
+  ask.writeUInt16LE(15, 6);
+  var pipe = null;
+  var write = function (data) {
+    var b = Buffer.alloc(48);
+    b.writeUInt16LE(49, 0);
+    b.writeUInt16LE(112, 2);
+    b.writeUInt32LE(data.length, 4);
+    pipe.id.copy(b, 16);
+    return s.send(9, Buffer.concat([b, data])).then(function (r) { if (r.status) throw smbError('listing the shares', r.status); });
+  };
+  // One answer: its parts, each with a head of 24 bytes, until the last.
+  var answer = function () {
+    var have = Buffer.alloc(0), out = [];
+    var more = function () {
+      while (have.length >= 16 && have.length >= have.readUInt16LE(8)) {
+        var len = have.readUInt16LE(8), type = have[2], end = have[3] & 2;
+        if (len < 16) throw new Error('listing the shares: a strange answer');
+        if (type === 3 || type === 13) throw new Error('listing the shares: the server refused');
+        out.push(have.slice(24, len));
+        have = have.slice(len);
+        if (end) return Buffer.concat(out);
+      }
+      return s.read(pipe, 0, 8192, 0x80000005).then(function (b) {
+        if (!b.length) throw new Error('listing the shares: no answer');
+        have = Buffer.concat([have, b]);
+        return more();
+      });
+    };
+    return more();
+  };
+  return s.open().then(function () { return s.create('srvsvc', false, true); }).then(function (p) {
+    pipe = p;
+    return write(rpc(11, 1, bind)).then(answer).then(function () { return write(rpc(0, 2, Buffer.concat([ask, want]))); }).then(answer);
+  }).then(function (b) {
+    var count = b.readUInt32LE(12), kinds = [], out = [], p = 24;
+    if (!b.readUInt32LE(16)) return out;
+    for (var i = 0; i < count; i++, p += 12) kinds.push({ name: b.readUInt32LE(p), kind: b.readUInt32LE(p + 4), note: b.readUInt32LE(p + 8) });
+    var text = function () {
+      var len = b.readUInt32LE(p + 8), t = b.toString('utf16le', p + 12, p + 12 + len * 2).replace(/\0.*$/, '');
+      p += 12 + len * 2;
+      p += p % 4 ? 4 - p % 4 : 0;
+      return t;
+    };
+    kinds.forEach(function (k) {
+      var name = k.name ? text() : '';
+      if (k.note) text();
+      if (name && k.kind === 0 && !/\$$/.test(name)) out.push(name); // folders, not printers nor the server's own (C$)
+    });
+    return out;
+  }).then(function (names) { s.end(new Error('done')); return { shares: names }; }, function (e) { s.end(e); throw e; });
+}
+
 // --- DVDs: a VIDEO_TS folder, or a disc image (.iso) of one ------------------------
 // The TV plays a DVD's video as it is. A title (the film, an extra) is made of
 // cells, stretches of the disc's VOB files, listed in its IFO files: sent as
@@ -558,9 +703,11 @@ function folderFiles(s, path) {
 function bcd(b) { return (b >> 4) * 10 + (b & 15); }
 function lasts(b, at) { return ((bcd(b[at]) * 60 + bcd(b[at + 1])) * 60 + bcd(b[at + 2])) * 1000; }
 var SOUNDS = { 0: 'ac3', 2: 'mp2', 3: 'mp2', 4: 'pcm', 6: 'dca' };
+// The same to the frame: a chapter's place is the sum of many.
+function lastsExactly(b, at) { return lasts(b, at) + bcd(b[at + 3] & 0x3f) * 1000 / ((b[at + 3] >> 6) === 1 ? 25 : 29.97); }
 function two(n) { return (n < 10 ? '0' : '') + n; }
 
-// The titles of one set (VTS_nn): { ttn: { ms, cells: [{ from, to, last }], audio } }, in the set's own sectors.
+// The titles of one set (VTS_nn): { ttn: { ms, cells: [{ from, to, last }], audio, chapters: [ms] } }, in the set's own sectors.
 function readSet(b) {
   if (b.toString('latin1', 0, 12) !== 'DVDVIDEO-VTS') throw new Error('not an IFO');
   var chapters = b.readUInt32BE(0xC8) * SECTOR, programs = b.readUInt32BE(0xCC) * SECTOR, titles = {}, sounds = [];
@@ -571,21 +718,28 @@ function readSet(b) {
   var count = b.readUInt16BE(chapters), end = b.readUInt32BE(chapters + 4) + 1;
   for (var t = 0; t < count; t++) {
     var first = b.readUInt32BE(chapters + 8 + t * 4), stop = t + 1 < count ? b.readUInt32BE(chapters + 12 + t * 4) : end;
-    var seen = {}, title = { ms: 0, cells: [], audio: [] };
+    var seen = {}, title = { ms: 0, cells: [], audio: [], chapters: [] }, run = 0, marks = [];
+    // A chapter is a program (a run of cells): it starts where its first cell does.
+    var mark = function (p, program) { var at = p.starts[b[p.map + program - 1] - 1]; if (program && program <= p.many && at != null) marks.push(Math.round(at)); };
     for (var c = first; c + 4 <= stop; c += 4) {
       var n = b.readUInt16BE(chapters + c);
-      if (!n || seen[n] || n > b.readUInt16BE(programs)) continue;
-      seen[n] = true;
+      if (!n || n > b.readUInt16BE(programs)) continue;
+      if (seen[n]) { mark(seen[n], b.readUInt16BE(chapters + c + 2)); continue; }
       var pgc = programs + b.readUInt32BE(programs + 8 + (n - 1) * 8 + 4);
       if (!title.cells.length) sounds.forEach(function (x, i) { if (b[pgc + 12 + i * 2] & 0x80) title.audio.push(x); });
       title.ms += lasts(b, pgc + 4);
-      var list = pgc + b.readUInt16BE(pgc + 0xE8);
+      var list = pgc + b.readUInt16BE(pgc + 0xE8), starts = [];
+      seen[n] = { map: pgc + b.readUInt16BE(pgc + 0xE6), many: b[pgc + 2], starts: starts };
       for (var i = 0; i < b[pgc + 3]; i++) {
         var e = list + i * 24, block = b[e];
+        starts.push(run);
         if (((block >> 4) & 3) === 1 && (block >> 6) > 1) continue; // another camera angle of the same
         title.cells.push({ from: b.readUInt32BE(e + 8), last: b.readUInt32BE(e + 16), to: b.readUInt32BE(e + 20) + 1, ms: lasts(b, e + 4) });
+        run += lastsExactly(b, e + 4);
       }
+      mark(seen[n], b.readUInt16BE(chapters + c + 2));
     }
+    title.chapters = marks.filter(function (x, i) { return !i || x > marks[i - 1]; });
     titles[t + 1] = title;
   }
   return titles;
@@ -627,7 +781,7 @@ function readDisc(s, path) {
           if (t) {
             var cells = t.cells.filter(function (c) { return c.to > c.from && c.to <= max; });
             var same = set + ':' + cells.map(function (c) { return c.from; }).join();
-            if (cells.length && !have[same]) { have[same] = true; out.push({ n: i + 1, ms: t.ms, vobs: v, audio: t.audio, cells: cells }); }
+            if (cells.length && !have[same]) { have[same] = true; out.push({ n: i + 1, ms: t.ms, vobs: v, audio: t.audio, cells: cells, chapters: cells.length === t.cells.length ? t.chapters : [] }); }
           }
           return next(i + 1);
         });
@@ -763,7 +917,7 @@ function discItems(key, s, path, name, modified) {
     if (film) list = [film].concat(list.filter(function (t) { return t !== film; }));
     return list.map(function (t, i) {
       return { type: 'video', id: path + '#' + t.n, title: t === film ? name : 'Title ' + t.n, order: i, url: 'dvd?path=' + encodeURIComponent(path) + '&title=' + t.n + '&as=.vob',
-        size: t.size, modified: modified, container: 'dvd', duration: t.ms || undefined, audio: t.audio, subtitles: [] };
+        size: t.size, modified: modified, container: 'dvd', duration: t.ms || undefined, audio: t.audio, subtitles: [], chapters: t.chapters && t.chapters.length > 1 ? t.chapters : undefined };
     });
   });
 }
@@ -1140,7 +1294,7 @@ function handle(rq, rs) {
   quitLater();
   var path = rq.url.split('?')[0];
   var answer = function (p) { p.then(function (v) { json(rs, 200, v); }, function (e) { json(rs, 502, { error: e.message }); }); };
-  if (rq.method === 'POST' && path === '/connect') {
+  if (rq.method === 'POST' && /^\/(connect|find|shares)$/.test(path)) {
     // Any page in the TV's browser can ask here; only Velox knows the word (js/shares.js).
     if (onTv && (!secret || query(rq.url, 'secret') !== secret)) { rq.resume(); json(rs, 403, { error: 'not allowed' }); return; }
     var text = '';
@@ -1148,7 +1302,7 @@ function handle(rq, rs) {
     rq.on('end', function () {
       var o = null;
       try { o = JSON.parse(text); } catch (e) {}
-      if (o) answer(connect(o)); else json(rs, 400, { error: 'bad request' });
+      if (o) answer(path === '/find' ? find() : path === '/shares' ? sharesOf(o) : connect(o)); else json(rs, 400, { error: 'bad request' });
     });
     return;
   }

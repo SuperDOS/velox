@@ -59,7 +59,8 @@ Velox under Authorized Devices in your Plex account.
   credits.
 - **Original titles in Latin letters:** the title's IMDb ID goes to Wikidata, and its article is
   read from Wikipedia.
-- **File shares:** Velox connects straight to the NAS or computer you added.
+- **File shares:** Velox connects straight to the NAS or computer you added. When you add one,
+  it asks the addresses on your home network which of them share files.
 - **Home automation:** the address you enter is told when a video starts, pauses, ends
   and so on. What you're watching is only included if you turn that on.
 - **Typing on your phone:** the page is served by the TV itself, on your own network.

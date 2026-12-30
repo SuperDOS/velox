@@ -798,6 +798,7 @@ html.btn-icons-only .detail-buttons .btn span { display: none; }
 .folder-kind, .folder-size, .folder-date { flex: none; margin-left: 24px; font-size: 22px; opacity: 0.65; text-align: right; }
 .folder-kind { width: 80px; } .folder-size { width: 110px; } .folder-date { width: 160px; }
 /* Part way: a thin line under the row. Watched: a tick, and dimmer. */
+.folder-row.top-end::after { content: ''; position: absolute; left: 28px; right: 28px; bottom: -5px; height: 2px; background: rgba(var(--cream-rgb), 0.14); }
 .folder-bar { position: absolute; left: 84px; right: 28px; bottom: 5px; height: 3px; border-radius: 2px; background: var(--accent); transform-origin: 0 50%; }
 .folder-bar.none { display: none; }
 .folder-row.focus .folder-bar { background: var(--bg); opacity: 0.6; }
@@ -952,6 +953,10 @@ html.btn-icons-only .detail-buttons .btn span { display: none; }
   position: absolute; left: 96px; width: calc(var(--W) - 192px); bottom: 90px;
   display: flex; justify-content: space-between; font: 500 26px var(--body);
   font-variant-numeric: tabular-nums;
+.chapters.plain { height: 300px; }
+.chapters.plain .chapter { box-sizing: border-box; padding: 6px 24px 22px; border: 4px solid transparent; border-radius: 16px; background: rgba(var(--cream-rgb), 0.08); }
+.chapters.plain .chapter.focus { border-color: var(--cream); }
+.chapters.plain .chapter img { display: none; }
 }
 /* While scrubbing the bubble over the knob shows the time; don't repeat it. */
 .seeking .osd-now { visibility: hidden; }

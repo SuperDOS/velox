@@ -31,7 +31,7 @@ export function saveShare(share) {
 }
 export function removeShare(id) {
   store.set(KEY, shares().filter(a => a.id !== id));
-  ['shareSeen:', 'shareTracks:', 'shareLouder:', 'sharePins:'].forEach(k => store.keys(k + id + ':').forEach(x => store.set(x, undefined)));
+  ['shareSeen:', 'shareLeft:', 'shareTracks:', 'shareLouder:', 'sharePins:'].forEach(k => store.keys(k + id + ':').forEach(x => store.set(x, undefined)));
   touchTopBar();
   opening.delete(id);
   opened.delete(id);
@@ -78,7 +78,7 @@ const PLAIN = [[/ECONNREFUSED/, 'Nothing there shares files (SMB)'], [/EHOSTUNRE
 function plain(text) {
   if (!text || text === 'not found') return text || '';
   const known = PLAIN.find(x => x[0].test(text));
-  const t = known ? known[1] : text.replace(/^(logging in|opening the share|connecting|connection): /, '');
+  const t = known ? known[1] : text.replace(/^(logging in|opening the share|listing the shares|connecting|connection): /, '');
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
@@ -188,6 +188,72 @@ export function following(it, list) {
   return out.slice(0, 100);
 }
 
+// --- Continue watching, where a share opens ------------------------------------
+// What's been started, the last one first, and after an episode watched to its
+// end the next one, when that's the last thing seen in its folder.
+const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+const KEEP_NEXT_MS = 60 * 86400000; // a next episode is offered this long
+const leftKey = a => 'shareLeft:' + a.id + ':' + me(); // taken out of it: { video id: when }
+// A video's folder; a DVD's titles are 'where it is#n'.
+const folderOf = id => { const m = /^(.*)#\d+$/.exec(id); return m ? m[1] : id.split('/').slice(0, -1).join('/'); };
+
+export function leaveOut(a, source) {
+  const seen = seenOf(a), all = store.get(leftKey(a), {});
+  Object.keys(all).forEach(id => { if (!seen[id]) delete all[id]; });
+  all[source] = Date.now();
+  store.set(leftKey(a), all);
+}
+
+// The videos, as browse() gives them, and with each: source (whose watching put
+// it here), next (it's the next episode), folder (its path), beside (the videos
+// there, by name). under: only from that folder and those in it.
+export async function toContinue(a, under = '', most = 12) {
+  const seen = seenOf(a), left = store.get(leftKey(a), {}), touched = new Set(), wanted = [];
+  Object.keys(seen).sort((x, y) => (seen[y][2] || 0) - (seen[x][2] || 0)).forEach(id => {
+    const [ms, , when] = seen[id], folder = folderOf(id), first = !touched.has(folder);
+    if (under && id.indexOf(under + '/') !== 0) return;
+    touched.add(folder);
+    if (wanted.length >= most || left[id] >= when) return;
+    if (ms > 0 || (first && !/#\d+$/.test(id) && Date.now() - when < KEEP_NEXT_MS)) wanted.push({ id, folder, next: ms < 0 });
+  });
+  const folders = [...new Set(wanted.map(w => w.folder))], videos = {};
+  while (folders.length) {
+    await Promise.all(folders.splice(0, 4).map(async f => {
+      try {
+        videos[f] = (await browse(a, f)).items.filter(i => i && i.type === 'video' && i.url && i.title)
+          .sort((x, y) => (x.order || 0) - (y.order || 0) || byName.compare(x.title, y.title));
+      } catch (e) { videos[f] = []; } // gone, or not to be reached: left out
+    }));
+  }
+  const out = [];
+  wanted.forEach(w => {
+    const beside = videos[w.folder], was = beside.find(v => v.id === w.id);
+    const it = was && w.next ? following(was, beside)[0] : was;
+    if (it && !(w.next && seen[it.id])) out.push(Object.assign({}, it, { source: w.id, next: w.next, folder: w.folder, inside: w.folder.replace(/\/VIDEO_TS$/i, '').split('/').join(' › '), beside }));
+  });
+  return out;
+}
+
+// --- Adding one: what's on the network ------------------------------------------
+const askService = async (what, body, ms) => { await startService(); return ask(LOCAL + what + '?secret=' + SECRET, { method: 'POST', body: JSON.stringify(body) }, ms); };
+// [{ host, name }]
+export async function findServers() {
+  const from = Date.now();
+  try {
+    const list = (await askService('/find', {}, 25000)).servers || [];
+    log('share: looked on the network,', list.length, 'found,', list.filter(s => s.name).length, 'with a name,', Date.now() - from + 'ms');
+    return list;
+  } catch (e) { log('share: looking on the network failed,', e.message); throw e; }
+}
+// The names of what a server shares, for this user.
+export async function sharesOn(v) {
+  try {
+    const list = (await askService('/shares', { host: v.host, user: v.user, password: v.password }, 30000)).shares || [];
+    log('share: the server lists', list.length, 'shares');
+    return list;
+  } catch (e) { log('share: the server\'s list failed,', e.message); throw e; }
+}
+
 // What the player needs of a video of a file share's (screens/player.js,
 // initial.fromShare). Its subtitles' links whole, where you are kept as Plex
 // does: from a minute in, watched at 90%. The languages picked are kept per share.
@@ -223,6 +289,7 @@ export async function playable(a, it) {
     type: 'clip', title: it.title, duration: Number(it.duration) || 0, streamUrl: louder ? louder.url() : streamUrl, container: String(it.container || '').toLowerCase(),
     fromShare: {
       id: 'share:' + a.id + ':' + it.id, show: 'share:' + a.id, subtitles, louder, converted, file: streamUrl,
+      chapters: (it.chapters || []).map(ms => ({ startTimeOffset: ms })), // a DVD's
       // After a while away the service may have quit, and has new addresses:
       // what turns an old one into a new one, or null when they still hold.
       async renew() {

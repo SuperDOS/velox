@@ -35,6 +35,7 @@ import { useKnownStills, lookForStills } from '../plex/stills.js';
 import { applyTrackChoice, recordChoice, sameLang, isForced, isSDH, who } from '../player/tracks.js';
 import { openLines } from '../player/filelines.js';
 import { besideStreams, mkvStreams, tvStreams, firstSubtitle, codecName, soundStreams } from '../player/linktracks.js';
+import { fileChapters } from '../player/filechapters.js';
 import { PictureSubs, embeddedSource, sidecarSource } from '../player/picturesubs.js';
 import { skipMode } from '../player/showskip.js';
 
@@ -376,7 +377,10 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     onTime(ms) {
       if (!started) return;
       position = base + ms;
-      if (fromShare && !duration) duration = player.duration(); // some files' is known only once they play
+      if (fromShare && !duration && (duration = player.duration())) { // some files' is known only once they play
+        setChapters(chapters);
+        renderMarks();
+      }
       if (rewind && position >= rewind.until) endRewindSubs();
       if (sleep.at && Date.now() >= sleep.at && !sleepTimer) sleepCountdown();
       if (seekTarget == null) {
@@ -1352,6 +1356,18 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     if (convertible(audioStream)) await convertSound(audioStream);
     log('share tracks:', part.Stream.map(s => 'vas'[s.streamType - 1] + ':' + s.codec + (s.languageCode ? '/' + s.languageCode : '') + (s.key ? ' beside' : '')).join(' ') || 'none known');
   }
+  // Its chapters: a DVD's came with it, others are in the file.
+  function readShareChapters() {
+    const got = fromShare.chapters.length ? Promise.resolve(fromShare.chapters) : fileChapters(media.container, rangeReader(srv(), plainFile()));
+    got.then(list => {
+      if (!alive || list.length < 2) return;
+      log('share:', list.length, 'chapters');
+      setChapters(list);
+      markers = markersFor({ Chapter: list }); // named Intro or Credits, they can be skipped
+      renderMarks();
+      if (el.classList.contains('osd-on')) renderControls();
+    }).catch(e => warn('share: chapters can\'t be read', e.message));
+  }
   // A DTS track of a file share's MKV, had as AC-3 (js/shares.js converted): one at
   // a time, by another address for the file. → whether it can be.
   const convertible = s => !!(fromShare && fromShare.converted && s && s.codec === 'dca');
@@ -1424,6 +1440,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
         renderProgress(position);
         showOsd();
         await open(position);
+        if (fromShare) readShareChapters();
         return;
       }
       // A movie from the start: Plex's Cinema Trailers (and the server's
@@ -1661,6 +1678,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     chapters = list.length > 1 ? list : [];
     CONTROLS[CHAPTERS_CTL].hidden = !chapters.length;
     toggleClass(ctlEls[CHAPTERS_CTL], 'hidden', !chapters.length);
+    toggleClass(chapterStrip, 'plain', !chapters.some(c => c.thumb)); // names only
     ticks.innerHTML = '';
     if (!duration) return;
     chapters.slice(1).forEach(c => {

@@ -13,6 +13,8 @@ const ID = {
   CUE_POSITIONS: 0xB7, CUE_TRACK: 0xF7, CUE_CLUSTER: 0xF1, CUE_RELATIVE: 0xF0, CLUSTER: 0x1F43B675,
   NAME: 0x536E, LANGUAGE: 0x22B59C, LANGUAGE_TAG: 0x22B59D, DEFAULT: 0x88, FORCED: 0x55AA, HEARING: 0x55AB,
   VIDEO: 0xE0, WIDTH: 0xB0, HEIGHT: 0xBA, AUDIO: 0xE1, CHANNELS: 0x9F,
+  CHAPTERS: 0x1043A770, EDITION: 0x45B9, EDITION_DEFAULT: 0x45DB, ATOM: 0xB6, ATOM_START: 0x91, ATOM_HIDDEN: 0x98, ATOM_ENABLED: 0x4598,
+  DISPLAY: 0x80, CHAPTER_NAME: 0x85,
   SIMPLE_BLOCK: 0xA3, BLOCK_GROUP: 0xA0, BLOCK: 0xA1, BLOCK_DURATION: 0x9B,
 };
 
@@ -135,6 +137,23 @@ export async function listTracks(readRange) {
       width: num(ID.WIDTH, 0, inside(ID.VIDEO)), height: num(ID.HEIGHT, 0, inside(ID.VIDEO)), channels: num(ID.CHANNELS, 0, inside(ID.AUDIO)),
     };
   });
+}
+
+// Its chapters, [{ ms, name }] in order: of the edition to be shown, else the first.
+export async function listChapters(readRange) {
+  const { load } = await openFile(readRange);
+  const b = await load(ID.CHAPTERS);
+  if (!b) return [];
+  const utf8 = new TextDecoder('utf-8');
+  const flag = (list, id, fallback) => { const e = list.find(c => c.id === id); return e ? uint(b, e.at, e.size) : fallback; };
+  const editions = children(b, 0, b.length).filter(c => c.id === ID.EDITION).map(e => children(b, e.at, e.at + e.size));
+  const edition = editions.find(parts => flag(parts, ID.EDITION_DEFAULT, 0) === 1) || editions[0] || [];
+  return edition.filter(c => c.id === ID.ATOM).map(atom => {
+    const parts = children(b, atom.at, atom.at + atom.size);
+    if (flag(parts, ID.ATOM_HIDDEN, 0) || !flag(parts, ID.ATOM_ENABLED, 1)) return null;
+    const shown = parts.find(c => c.id === ID.DISPLAY), name = shown && child(b, shown, ID.CHAPTER_NAME);
+    return { ms: Math.round(flag(parts, ID.ATOM_START, 0) / 1e6), name: name ? utf8.decode(b.subarray(name.at, name.at + name.size)).replace(/\0+$/, '') : '' };
+  }).filter(Boolean).sort((x, y) => x.ms - y.ms);
 }
 
 // streamIndex: the track's place among the file's tracks (Plex's stream

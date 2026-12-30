@@ -38,7 +38,7 @@ import { showForm } from '../ui/form.js';
 import * as events from '../events.js';
 import * as trakt from '../trakt.js';
 import { showTraktCode } from '../ui/traktcode.js';
-import { shares, myShares, navIdOf, inHomeMenu, saveShare, removeShare, newId, whereIs, me, seenBy, showTo, checkShare, tidyHost, isForeign } from '../shares.js';
+import { shares, myShares, navIdOf, inHomeMenu, saveShare, removeShare, newId, whereIs, me, seenBy, showTo, checkShare, tidyHost, isForeign, findServers, sharesOn } from '../shares.js';
 import { topBar, setTopBar, arrangeNav, NAV_ICONS, UNHIDEABLE } from '../util/topbar.js';
 import * as seerr from '../plex/seerr.js';
 import { LANGUAGES, languageName } from '../player/tracks.js';
@@ -136,6 +136,7 @@ export function SettingsScreen() {
   let viaSearch = false; // ...and whether Back returns to them
   let seerrCheck = ''; // Library → Requests: who Seerr knows us as, or why not
   let sonarrCheck = '';
+  let looking = false; // for servers on the network
   const shareState = {}; // share id -> what checking it said
 
   // Playback, Home, Library, Title pages, Look, Screensaver,
@@ -1021,9 +1022,25 @@ export function SettingsScreen() {
       'Added by somebody signed in to Plex here before. Only they can open it. OK removes it from this TV.') : tip({ label: a.name, value: shareState[a.id] || whereIs(a), run: () => shareMenu(a) },
       'A file share: ' + whereIs(a) + '. ' + seers(a) + 'OK checks, changes or removes it.'))
       .concat([
-        tip({ label: 'Add a file share', value: 'NAS or computer', run: () => editShare({}) },
+        tip({ label: 'Add a file share', value: looking ? 'Looking on the network…' : 'NAS or computer', run: addShare },
           'A shared folder on your network (SMB), opened by the TV itself. Its videos play as they are, without Plex, so the TV has to know the format. The password is kept on this TV: a user who can only read the videos is best.'),
       ]);
+  }
+
+  // What answers on the network first, then who you are there.
+  async function addShare() {
+    if (looking) return;
+    looking = true;
+    build();
+    let found = [], why = '';
+    try { found = await findServers(); } catch (e) { why = e.message; }
+    looking = false;
+    if (!el.isConnected) return;
+    build();
+    showMenu({ title: 'Add a file share', subtitle: found.length ? 'These share files on your network' : why || 'Nothing on your network says it shares files', fit: true, items: found.map(s => (
+      { icon: icons.folder, label: s.name ? s.name + '  ·  ' + s.host : s.host, run: () => editShare({ host: s.host }) })).concat([
+      { icon: icons.gear, label: 'Type the address…', run: () => editShare({}) },
+    ]) });
   }
 
   function foreignMenu(a) {
@@ -1075,7 +1092,7 @@ export function SettingsScreen() {
       button: 'Connect',
       fields: [
         { key: 'host', label: 'Address of the NAS or computer', value: a.host, placeholder: '192.168.1.10' },
-        { key: 'share', label: 'Name of the share', value: a.share, placeholder: 'video' },
+        { key: 'share', label: 'Name of the share', value: a.share, placeholder: 'Empty: choose from a list' },
         { key: 'user', label: 'User name (empty for a guest)', value: a.user },
         { key: 'password', label: 'Password', secret: true, kept: !!a.password },
         { key: 'name', label: 'What to call it in Velox (if you like)', value: a.name === a.share ? '' : a.name, placeholder: 'The share\'s own name' },
@@ -1084,15 +1101,36 @@ export function SettingsScreen() {
         const at = tidyHost(v.host);
         const name = v.share.replace(/^[\\/]+|[\\/]+$/g, '') || at.share;
         if (!at.host) throw new Error('It needs the address of the NAS or computer');
-        if (!name) throw new Error('It needs the name of the share');
         // An empty password keeps the one there was, for the same user on the same server.
         const same = a.host === at.host && a.user === v.user;
         const next = { id: a.id || newId(), host: at.host, share: name, user: v.user, password: v.user ? v.password || (same && a.password) || '' : '', name: v.name || name };
+        if (!name) {
+          next.list = await sharesOn(next);
+          if (!next.list.length) throw new Error('That server doesn\'t say what it shares: type the name of the share');
+          return next;
+        }
         await checkShare(next);
         return next;
       },
     });
     if (!saved) return;
+    if (saved.list) pickShare(saved); else keepShare(saved);
+  }
+
+  // The server's own list, when no name was given.
+  function pickShare({ list, ...next }) {
+    showMenu({ title: 'Which share?', subtitle: 'On ' + next.host, fit: true, items: list.map(name => ({ icon: icons.folder, label: name, run: async () => {
+      const one = Object.assign({}, next, { share: name, name: next.name || name });
+      try { await checkShare(one); } catch (e) {
+        if (!el.isConnected) return;
+        showMenu({ title: name, subtitle: e.message, center: true, items: [{ label: 'OK', run: () => pickShare({ list, ...next }) }] });
+        return;
+      }
+      keepShare(one);
+    } })) });
+  }
+
+  function keepShare(saved) {
     const old = shares().find(x => x.id === saved.id);
     saved.users = old ? old.users || [] : me() ? [me()] : [];
     saveShare(saved);
