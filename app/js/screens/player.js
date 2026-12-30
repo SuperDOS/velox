@@ -384,7 +384,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
         updateSkip(position);
       }
     },
-    onBuffering(on) { toggleClass(spinner, 'on', on); },
+    onBuffering(on) { toggleClass(spinner, 'on', on && !paused); }, // paused, nobody waits for it
     onEnd() { partEnded(); },
     onError(msg) { failed(msg); },
     onSubtitle(text, ms) {
