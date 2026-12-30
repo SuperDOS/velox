@@ -220,7 +220,7 @@ runs the same app code as the TV.</sub>
 - **Trakt logging** mutes it, in the player's Options while you watch or in Settings, until you
   turn it on again.
 - **Each user connects their own.** The sign-in is kept on the TV only. Trailers and videos from
-  a file share aren't sent, and Velox takes nothing from Trakt.
+  a file share aren't sent, and all Velox reads from Trakt is your user name.
 - Velox uses Trakt but is not endorsed or certified by Trakt.
 
 ### Home automation
@@ -593,6 +593,10 @@ modules directly with `<link rel="modulepreload">`.
   [SamSUCKS README](https://github.com/rfaile313/samsucks#why-its-fast) for that story and
   the other performance work this app inherits.
 </details>
+
+## Privacy
+
+Velox has no servers, ads or tracking of its own. [What it keeps and who it talks to](PRIVACY.md).
 
 ## Support
 
