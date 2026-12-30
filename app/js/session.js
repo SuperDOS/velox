@@ -4,6 +4,7 @@ import * as store from './util/store.js';
 import { Server } from './plex/server.js';
 import { getServers, connect } from './plex/auth.js';
 import { log } from './util/log.js';
+import { clearPreview } from './platform/preview.js';
 
 export const session = {
   token: store.get('token'),
@@ -75,6 +76,7 @@ export function signOut() {
   forgetRows();
   store.set('homeToken', undefined);
   store.keys('trakt:').forEach(k => store.set(k, undefined));
+  clearPreview(); // the TV's home bar, and what its service keeps
 }
 
 // Rows kept to show at once (Home's and each library's): never another user's.

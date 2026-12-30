@@ -54,6 +54,17 @@ function load(name) {
   return null;
 }
 
+// Every copy; one that can't be deleted is emptied. True once nothing is left to read.
+function forget(name) {
+  if (!fs) return true;
+  DIRS.forEach(function (d) {
+    try { fs.unlinkSync(d + '/' + name); } catch (e) {
+      if (e.code !== 'ENOENT') { try { fs.writeFileSync(d + '/' + name, ''); } catch (e2) {} }
+    }
+  });
+  return !load(name);
+}
+
 function finish(req, status) {
   log(status);
   try {
@@ -142,13 +153,23 @@ module.exports.onRequest = function () {
   var req = null;
   var json = null;
   var recipe = null;
+  var clear = false;
   try {
     req = tizen.application.getCurrentApplication().getRequestedAppControl();
     (req && req.appControl.data || []).forEach(function (d) {
       if (d.key === 'preview') json = d.value[0];
       if (d.key === 'recipe') recipe = d.value[0];
+      if (d.key === 'clear') clear = true;
     });
   } catch (e) {}
+  // Signed out: what was kept goes first, whatever becomes of the tiles.
+  if (clear) {
+    try { devLog = JSON.parse(load('recipe.json')).devLog || ''; } catch (e) {}
+    var gone = ['recipe.json', 'tiles.json', 'refreshed'].map(forget).every(Boolean);
+    if (!gone) { finish(req, 'failed: something kept couldn\'t be deleted'); return; }
+    publish(req, JSON.stringify({ sections: [] }));
+    return;
+  }
   if (recipe) {
     try { devLog = JSON.parse(recipe).devLog || ''; } catch (e) {}
     if (!save('recipe.json', recipe)) log('couldn\'t keep the recipe');

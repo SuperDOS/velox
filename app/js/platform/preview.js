@@ -5,6 +5,7 @@ import { isTizen } from './tizen.js';
 import { log, warn } from '../util/log.js';
 import { pref } from '../util/prefs.js';
 import { DEV, DEV_HOST } from '../config.js';
+import { session } from '../session.js';
 
 const SERVICE = 'VeloxApp01.preview';
 const TILES = 12;
@@ -54,6 +55,7 @@ export function previewChoices() {
 
 // hubs: Home's rows, as Home shows them.
 export function publishPreview(server, hubs) {
+  if (!session.token) return; // signed out while Home was loading
   last = [server, hubs];
   if (!isTizen) return;
   const poster = pref('previewTiles') === 'poster';
@@ -72,6 +74,13 @@ export function publishPreview(server, hubs) {
   send(JSON.stringify({ sections }), sections, false, JSON.stringify(recipe));
 }
 
+// Signed out: no tiles, and the service forgets the server and its token.
+const NOTHING = JSON.stringify({ sections: [] });
+export function clearPreview() {
+  last = null;
+  if (isTizen) send(NOTHING, [], false, null);
+}
+
 // The service is a single instance: starting it while it is still handling the
 // previous tiles fails (two quick refreshes in a row did that). So one publish
 // at a time, the newest waits its turn, identical tiles aren't sent again, and
@@ -79,13 +88,16 @@ export function publishPreview(server, hubs) {
 let inFlight = false;
 let pending = null;   // newest tiles that arrived while one was in flight
 let published = '';   // what the service last accepted
+let wanted = '';      // what was asked for last: only that is tried again
 const REPLY_TIMEOUT = 20000;
 const RETRY_DELAY = 15000;
 
 function send(json, sections, retried, recipe) {
+  wanted = json;
   if (inFlight) { pending = [json, sections, recipe]; return; }
   if (json === published) return;
   inFlight = true;
+  published = ''; // not known until it answers: the service keeps the recipe even if the tiles fail
   let done = false;
   const finish = ok => {
     if (done) return;
@@ -96,11 +108,12 @@ function send(json, sections, retried, recipe) {
     const next = pending;
     pending = null;
     if (next) send(next[0], next[1], false, next[2]);
-    else if (!ok && !retried) setTimeout(() => send(json, sections, true, recipe), RETRY_DELAY);
+    else if (!ok && !retried) setTimeout(() => { if (wanted === json) send(json, sections, true, recipe); }, RETRY_DELAY);
   };
   const guard = setTimeout(() => { warn('preview service did not reply'); finish(false); }, REPLY_TIMEOUT);
   try {
-    const data = [new tizen.ApplicationControlData('preview', [json])].concat(recipe ? [new tizen.ApplicationControlData('recipe', [recipe])] : []);
+    const data = [new tizen.ApplicationControlData('preview', [json])].concat(recipe ? [new tizen.ApplicationControlData('recipe', [recipe])] : [])
+      .concat(json === NOTHING ? [new tizen.ApplicationControlData('clear', ['1'])] : []);
     const ctl = new tizen.ApplicationControl('http://tizen.org/appcontrol/operation/pick', null, null, null, data);
     tizen.application.launchAppControl(ctl, SERVICE,
       () => {},
