@@ -8,6 +8,9 @@
 //   GET <url>                     the file; Range works. A url may be relative to <address>/.
 // A share's AVI files with MP3 sound can be had louder: <url>&louder=N (1.5 dB each); sound?path=P says if so.
 // The DTS track N (its place among an MKV's tracks, or a TS's sounds: sounds?path=P) as AC-3: <url>&dts=N; dts?path=P&track=N says if it can be.
+// A DVD title's subtitles are pictures inside its video. They're picked out as the
+// video goes by to the TV, and had with subs?path=P&title=N&stream=S&after=SEQ ->
+//   {seq, list: [{seq, ms, spu (base64)}]}; browse says which there are (item.dvd).
 // And to open one:
 //   POST /connect  {host, port?, share, user, password} -> {address, dialect, signed, guest, maxRead, node}
 // Each share's address holds a random key of its own, so other apps on the TV
@@ -707,6 +710,17 @@ var SOUNDS = { 0: 'ac3', 2: 'mp2', 3: 'mp2', 4: 'pcm', 6: 'dca' };
 function lastsExactly(b, at) { return lasts(b, at) + bcd(b[at + 3] & 0x3f) * 1000 / ((b[at + 3] >> 6) === 1 ? 25 : 29.97); }
 function two(n) { return (n < 10 ? '0' : '') + n; }
 
+// A film's 16 subtitle colours (Y, Cr, Cb), as 'rrggbb'.
+function colours(b, at) {
+  var out = [];
+  for (var i = 0; i < 16; i++) {
+    var y = 1.164 * (b[at + i * 4 + 1] - 16), r = b[at + i * 4 + 2] - 128, u = b[at + i * 4 + 3] - 128;
+    out.push([y + 1.596 * r, y - 0.813 * r - 0.391 * u, y + 2.018 * u].map(function (v) { return two16(Math.max(0, Math.min(255, Math.round(v)))); }).join(''));
+  }
+  return out;
+}
+function two16(n) { return (n < 16 ? '0' : '') + n.toString(16); }
+
 // The titles of one set (VTS_nn): { ttn: { ms, cells: [{ from, to, last }], audio, chapters: [ms] } }, in the set's own sectors.
 function readSet(b) {
   if (b.toString('latin1', 0, 12) !== 'DVDVIDEO-VTS') throw new Error('not an IFO');
@@ -714,6 +728,11 @@ function readSet(b) {
   for (var a = 0; a < Math.min(8, b.readUInt16BE(0x202)); a++) {
     var at = 0x204 + a * 8;
     sounds.push({ codec: SOUNDS[b[at] >> 5] || '', lang: /^[a-z]{2}$/.test(b.toString('latin1', at + 2, at + 4)) ? b.toString('latin1', at + 2, at + 4) : '', channels: (b[at + 1] & 7) + 1 });
+  }
+  var wide = ((b[0x200] >> 2) & 3) === 3, words = [];
+  for (var w = 0; w < Math.min(32, b.readUInt16BE(0x254)); w++) {
+    var q = 0x256 + w * 6, code = b.toString('latin1', q + 2, q + 4);
+    words.push({ lang: /^[a-z]{2}$/.test(code) ? code : '', kind: b[q + 5] });
   }
   var count = b.readUInt16BE(chapters), end = b.readUInt32BE(chapters + 4) + 1;
   for (var t = 0; t < count; t++) {
@@ -727,6 +746,10 @@ function readSet(b) {
       if (seen[n]) { mark(seen[n], b.readUInt16BE(chapters + c + 2)); continue; }
       var pgc = programs + b.readUInt32BE(programs + 8 + (n - 1) * 8 + 4);
       if (!title.cells.length) sounds.forEach(function (x, i) { if (b[pgc + 12 + i * 2] & 0x80) title.audio.push(x); });
+      if (!title.cells.length) title.pictures = { wide: wide, height: ((b[0x200] >> 4) & 3) === 1 ? 576 : 480, palette: colours(b, pgc + 0xA4), list: words.map(function (x, i) {
+        var at = pgc + 0x1C + i * 4; // which stream it is, for a wide film and for a 4:3 one
+        return b[at] & 0x80 ? { stream: b[at + (wide ? 1 : 0)] & 31, lang: x.lang, kind: x.kind } : null;
+      }).filter(function (x, i, all) { return x && !all.slice(0, i).some(function (y) { return y && y.stream === x.stream; }); }) };
       title.ms += lasts(b, pgc + 4);
       var list = pgc + b.readUInt16BE(pgc + 0xE8), starts = [];
       seen[n] = { map: pgc + b.readUInt16BE(pgc + 0xE6), many: b[pgc + 2], starts: starts };
@@ -781,7 +804,7 @@ function readDisc(s, path) {
           if (t) {
             var cells = t.cells.filter(function (c) { return c.to > c.from && c.to <= max; });
             var same = set + ':' + cells.map(function (c) { return c.from; }).join();
-            if (cells.length && !have[same]) { have[same] = true; out.push({ n: i + 1, ms: t.ms, vobs: v, audio: t.audio, cells: cells, chapters: cells.length === t.cells.length ? t.chapters : [] }); }
+            if (cells.length && !have[same]) { have[same] = true; out.push({ n: i + 1, ms: t.ms, vobs: v, audio: t.audio, pictures: t.pictures, cells: cells, chapters: cells.length === t.cells.length ? t.chapters : [] }); }
           }
           return next(i + 1);
         });
@@ -840,7 +863,7 @@ function clocks(parts, title) {
       var c = title.cells[i];
       c.shift = 0;
       if (!x[0]) return;
-      if (t < 0) t = x[0].start < 900000 ? x[0].start : 45000;
+      if (t < 0) { t = x[0].start < 900000 ? x[0].start : 45000; title.began = t; }
       c.shift = t - x[0].start;
       t += x[1] && x[1].end > x[0].start ? x[1].end - x[0].start : c.ms * 90;
     });
@@ -876,7 +899,51 @@ function retime(b, i, shift) {
   }
 }
 
+// Subtitles going by in a title's sectors (their clock already moved) are kept with
+// it: the last KEPT bytes of them, for the page to ask for. One is often in pieces.
+var KEPT = 8 << 20;
+function Pictures(title) {
+  var open = {}, wanted = title.pictures && title.pictures.list.length && title.began != null;
+  if (wanted && !title.kept) title.kept = { seq: 0, bytes: 0, list: [], have: {} };
+  var keep = function (stream, p) {
+    var k = title.kept, name = stream + ':' + p.ms;
+    if (k.have[name]) return;
+    k.have[name] = true;
+    k.list.push({ seq: ++k.seq, stream: stream, ms: p.ms, spu: Buffer.concat(p.got).slice(0, p.size) });
+    k.bytes += p.size;
+    while (k.bytes > KEPT) { var old = k.list.shift(); k.bytes -= old.spu.length; delete k.have[old.stream + ':' + old.ms]; }
+  };
+  return function (b, i) {
+    if (!wanted || b.readUInt32BE(i) !== 0x1BA) return;
+    for (var p = i + 14 + (b[i + 13] & 7), end = i + SECTOR; p + 9 <= end && b[p] === 0 && b[p + 1] === 0 && b[p + 2] === 1; p += 6 + b.readUInt16BE(p + 4)) {
+      if (b[p + 3] !== 0xBD) continue;
+      var at = p + 9 + b[p + 8], stop = Math.min(end, p + 6 + b.readUInt16BE(p + 4)), id = b[at];
+      if (at >= stop || id < 0x20 || id > 0x3F) continue;
+      var data = Buffer.from(b.slice(at + 1, stop)), stream = id - 0x20;
+      if (b[p + 7] & 0x80 && data.length > 3) {
+        var t = p + 9, pts = ((b[t] >> 1) & 7) * 0x40000000 + b[t + 1] * 0x400000 + (b[t + 2] >> 1) * 0x8000 + b[t + 3] * 128 + (b[t + 4] >> 1);
+        open[stream] = { ms: Math.max(0, Math.round((pts - title.began) / 90)), size: data.readUInt16BE(0), have: 0, got: [] };
+      }
+      var o = open[stream];
+      if (!o) continue; // the end of one whose start didn't go by
+      o.got.push(data);
+      o.have += data.length;
+      if (o.have >= o.size) { delete open[stream]; if (o.size > 4) keep(stream, o); }
+    }
+  };
+}
+function picturesOf(key, path, n, stream, after) {
+  return within(key, function (s) { return disc(key, s, path); }).then(function (titles) {
+    var t = titles.filter(function (x) { return x.n === n; })[0], k = t && t.kept;
+    if (!k) return { seq: 0, list: [] };
+    // More than k.seq: from before the service was opened again.
+    var list = k.list.filter(function (x) { return x.stream === stream && (x.seq > after || after > k.seq); }).slice(0, 200);
+    return { seq: list.length === 200 ? list[199].seq : k.seq, list: list.map(function (x) { return { seq: x.seq, ms: x.ms, spu: x.spu.toString('base64') }; }) };
+  });
+}
+
 function streamTitle(s, parts, title, from, to, sink, stopped) {
+  var look = Pictures(title);
   var list = stretches(title, Math.floor(from / SECTOR) * SECTOR, Math.ceil(to / SECTOR) * SECTOR), at = Math.floor(from / SECTOR) * SECTOR;
   var next = function (i) {
     if (i === list.length || stopped()) return Promise.resolve();
@@ -886,7 +953,7 @@ function streamTitle(s, parts, title, from, to, sink, stopped) {
         if (rest) b = Buffer.concat([rest, b]);
         var whole = b.length - b.length % SECTOR;
         rest = whole < b.length ? Buffer.from(b.slice(whole)) : null;
-        if (x.cell.shift) for (var k = 0; k < whole; k += SECTOR) retime(b, k, x.cell.shift);
+        for (var k = 0; k < whole; k += SECTOR) { if (x.cell.shift) retime(b, k, x.cell.shift); look(b, k); }
         var a = Math.max(0, from - at), z = Math.min(whole, to - at);
         at += whole;
         return a < z ? sink(b.slice(a, z)) : null;
@@ -917,7 +984,7 @@ function discItems(key, s, path, name, modified) {
     if (film) list = [film].concat(list.filter(function (t) { return t !== film; }));
     return list.map(function (t, i) {
       return { type: 'video', id: path + '#' + t.n, title: t === film ? name : 'Title ' + t.n, order: i, url: 'dvd?path=' + encodeURIComponent(path) + '&title=' + t.n + '&as=.vob',
-        size: t.size, modified: modified, container: 'dvd', duration: t.ms || undefined, audio: t.audio, subtitles: [], chapters: t.chapters && t.chapters.length > 1 ? t.chapters : undefined };
+        size: t.size, modified: modified, container: 'dvd', duration: t.ms || undefined, audio: t.audio, subtitles: [], dvd: t.pictures && t.pictures.list.length ? t.pictures : undefined, chapters: t.chapters && t.chapters.length > 1 ? t.chapters : undefined };
     });
   });
 }
@@ -1030,6 +1097,37 @@ function aviSound(b) {
     i += 8 + size + (size & 1);
   }
   return null;
+}
+
+// The TV goes by the name an AVI gives its video, and doesn't know every name for
+// MPEG-4: 'DIVX' (DivX 4) is refused, 'XVID' plays. The same video, so it's given
+// that name as it goes by. Not DivX 3 (DIV3, MP43): that's another kind of video.
+var SAME = /^(DIVX|FMP4|MP4V|MP4S|3IV2|3IVX|RMP4|SEDG|WV1F|UMP4|BLZ0|M4S2)$/i;
+// Where the names are, or [].
+function aviNames(b) {
+  if (b.length < 64 || b.toString('latin1', 0, 4) !== 'RIFF' || b.toString('latin1', 8, 11) !== 'AVI') return [];
+  for (var i = 12; i + 12 < b.length;) {
+    var id = b.toString('latin1', i, i + 4), size = b.readUInt32LE(i + 4), next = i + 8 + size + (size & 1);
+    if (id === 'LIST') { if (b.toString('latin1', i + 8, i + 12) === 'movi') return []; i += 12; continue; }
+    if (id === 'strh' && b.toString('latin1', i + 8, i + 12) === 'vids') {
+      if (next + 28 > b.length || b.toString('latin1', next, next + 4) !== 'strf' || !SAME.test(b.toString('latin1', next + 24, next + 28))) return [];
+      return [i + 12, next + 24];
+    }
+    i = next;
+  }
+  return [];
+}
+// An open AVI's bytes, under the name the TV knows.
+function aviStream(s, f, names) {
+  if (!names.length) return function (from, to, sink, stopped) { return s.stream(f, from, to, sink, stopped); };
+  return function (from, to, sink, stopped) {
+    var at = from;
+    return s.stream(f, from, to, function (b) {
+      names.forEach(function (n) { for (var k = 0; k < 4; k++) if (n + k >= at && n + k < at + b.length) b[n + k - at] = 'XVID'.charCodeAt(k); });
+      at += b.length;
+      return sink(b);
+    }, stopped);
+  };
 }
 
 var RATES = [[0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320], [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160]];
@@ -1151,10 +1249,10 @@ function sendLouder(rq, rs, key, path, steps) {
   send(rq, rs, key, function (s) {
     return s.create(path).then(function (f) {
       return s.read(f, 0, Math.min(65536, f.size)).then(function (b) {
-        var a = aviSound(b), plainly = !a || a.tag !== 0x55;
+        var a = aviSound(b), plainly = !a || a.tag !== 0x55, stream = aviStream(s, f, aviNames(b));
         return { size: f.size, type: VIDEO[ext(path)] || 'text/plain', close: function () { s.close(f); },
           stream: function (from, to, sink, stopped) {
-            if (plainly) return s.stream(f, from, to, sink, stopped);
+            if (plainly) return stream(from, to, sink, stopped);
             // From a little before, to a little after (a frame's start may need what follows).
             var start = Math.max(0, from - LEAD), l = Louder(a.stream, steps), at = start;
             var pass = function (b) {
@@ -1162,7 +1260,7 @@ function sendLouder(rq, rs, key, path, steps) {
               at += b.length;
               return x < y ? sink(b.slice(x, y)) : null;
             };
-            return s.stream(f, start, Math.min(f.size, to + LEAD), function (b) { return at >= to ? null : pass(l.take(b)); }, function () { return stopped() || at >= to; })
+            return stream(start, Math.min(f.size, to + LEAD), function (b) { return at >= to ? null : pass(l.take(b)); }, function () { return stopped() || at >= to; })
               .then(function () { return stopped() || at >= to ? null : pass(l.end()); });
           } };
       });
@@ -1229,8 +1327,9 @@ function sendDts(rq, rs, key, path, track) {
 function sendFile(rq, rs, key, path) {
   send(rq, rs, key, function (s) {
     return s.create(path).then(function (f) {
-      return { size: f.size, type: VIDEO[ext(path)] || 'text/plain', close: function () { s.close(f); },
-        stream: function (from, to, sink, stopped) { return s.stream(f, from, to, sink, stopped); } };
+      return (ext(path) === 'avi' ? s.read(f, 0, Math.min(65536, f.size)) : Promise.resolve(Buffer.alloc(0))).then(function (b) {
+        return { size: f.size, type: VIDEO[ext(path)] || 'text/plain', close: function () { s.close(f); }, stream: aviStream(s, f, aviNames(b)) };
+      });
     });
   });
 }
@@ -1320,6 +1419,7 @@ function handle(rq, rs) {
   else if (what === 'dts') answer(dtsTold(key, file, Number(query(rq.url, 'track'))));
   else if (what === 'sound') answer(soundOf(key, file));
   else if (what === 'dvd') sendTitle(rq, rs, key, file, Number(query(rq.url, 'title')));
+  else if (what === 'subs') answer(picturesOf(key, file, Number(query(rq.url, 'title')), Number(query(rq.url, 'stream')), Number(query(rq.url, 'after')) || 0));
   else json(rs, 404, { error: 'not found' });
 }
 

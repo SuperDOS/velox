@@ -34,9 +34,9 @@ import { introDbMarkers } from '../plex/introdb.js';
 import { useKnownStills, lookForStills } from '../plex/stills.js';
 import { applyTrackChoice, recordChoice, sameLang, isForced, isSDH, who } from '../player/tracks.js';
 import { openLines } from '../player/filelines.js';
-import { besideStreams, mkvStreams, tvStreams, firstSubtitle, codecName, soundStreams } from '../player/linktracks.js';
+import { besideStreams, mkvStreams, tvStreams, firstSubtitle, codecName, soundStreams, dvdStreams } from '../player/linktracks.js';
 import { fileChapters } from '../player/filechapters.js';
-import { PictureSubs, embeddedSource, sidecarSource } from '../player/picturesubs.js';
+import { PictureSubs, embeddedSource, sidecarSource, dvdSource } from '../player/picturesubs.js';
 import { skipMode } from '../player/showskip.js';
 
 // What Samsung TVs (Tizen 6.0+) decode natively. No DTS on 2018+ models.
@@ -122,6 +122,7 @@ const unreadable = new Set();
 function isPicture(sub, media) {
   if (!sub || !media || unreadable.has(sub.id)) return false;
   if (sub.key) return sub.codec === 'idx';
+  if (sub.dvd) return true;
   return (sub.codec === 'pgs' || sub.codec === 'vobsub') && media.container === 'mkv';
 }
 
@@ -1290,14 +1291,14 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     }
     const server = srv();
     const sub = subStream;
-    const open = sub.key
+    const open = sub.dvd ? async () => dvdSource(fromShare.dvd, sub.index) : sub.key
       ? () => fetch(server.url(sub.key)).then(r => {
         if (!r.ok) throw new Error('idx HTTP ' + r.status);
         return r.text();
       }).then(text => sidecarSource(text, wholeFileReader(server, sub.key + '.sub'), sub.languageTag || (sub.languageCode || '').slice(0, 2)))
       : () => embeddedSource(rangeReader(server, plainFile()), sub.index);
     const v = streamsOf(part, 1)[0];
-    pictureSubs.load(sub, open, displayAspect() || (v && v.width && v.height ? v.width / v.height : 0));
+    pictureSubs.load(sub, open, sub.dvd ? (fromShare.dvd.wide ? 16 / 9 : 4 / 3) : displayAspect() || (v && v.width && v.height ? v.width / v.height : 0));
     if (!pictureTimer) {
       pictureTimer = setInterval(() => {
         if (started) pictureSubs.show(base + player.time() - partStart - subDelay);
@@ -1336,7 +1337,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
 
   // A file share's video: its tracks, as Plex would have told of them.
   async function readShareTracks() {
-    part.Stream = besideStreams(part.id, fromShare.subtitles);
+    part.Stream = besideStreams(part.id, fromShare.subtitles).concat(fromShare.dvd ? dvdStreams(part.id, fromShare.dvd.list) : []);
     if (/^(mkv|webm)$/.test(media.container)) {
       try {
         const slow = new Promise((_, no) => setTimeout(() => no(new Error('slow')), 5000));
@@ -1403,7 +1404,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     part.known = true;
     const had = subStream, list = player.described();
     if (list.length && !list.some(t => t.type === 'AUDIO')) note('The TV can\'t play this file\'s sound (most likely DTS)');
-    part.Stream = part.Stream.concat(tvStreams(part.id, list, fromShare.audio));
+    part.Stream = part.Stream.concat(tvStreams(part.id, fromShare.dvd ? list.filter(t => t.type !== 'TEXT') : list, fromShare.audio)); // a DVD's subtitles are known already
     pickShareTracks();
     if (had) subStream = had;
     log('share tracks, from the TV:', JSON.stringify(list));

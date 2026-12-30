@@ -212,7 +212,8 @@ runs the same app code as the TV.</sub>
   list, ▶ or CH ▲▼ jumps by letter. Hold OK on a folder to
   pin it to the top or to show it in Home's menu.
 - **Playing:** in the usual player, with resume, watched marks, subtitles beside and inside the
-  file, chapters (MKV, MP4 and DVD), and the next episode by its name. DVD folders and disc images too, unless copy-protected.
+  file, chapters (MKV, MP4 and DVD), and the next episode by its name. DVD folders and disc images too, with
+  their subtitles, unless copy-protected (no disc menus: the titles are listed instead).
 - **Sound:** Volume boost for quiet AVI files with MP3 sound. DTS in MKV, M2TS and TS files is
   converted as it plays, on TVs fast enough for it.
 - **Who sees it:** only the one who added it, until you choose others. Plex's age limits don't apply to these files.

@@ -133,6 +133,39 @@ export function sidecarSource(idxText, readSub, lang) {
   };
 }
 
+// A DVD title's own (a file share's: shares.js fromShare.dvd). There's no list of
+// them: they come as the video goes by to the TV, a little ahead of being shown.
+const DVD_ASK_MS = 1500;
+export function dvdSource(dvd, stream) {
+  const entries = [], spus = [];
+  let after = 0, timer = 0, over = false;
+  const source = {
+    kind: 'vobsub', entries, version: 0,
+    header: { w: 720, h: dvd.height, palette: dvd.palette.map(c => [0, 2, 4].map(i => parseInt(c.substr(i, 2), 16))) },
+    packet: async n => spus[n],
+    close() { over = true; clearTimeout(timer); },
+  };
+  async function more() {
+    try {
+      const got = await dvd.since(stream, after);
+      if (over) return;
+      after = got.seq;
+      (got.list || []).forEach(x => {
+        let i = entries.length;
+        while (i && entries[i - 1].ms > x.ms) i--;
+        if (i && entries[i - 1].ms === x.ms) return; // been here before
+        if (i < entries.length) source.version++; // the ones after it have moved
+        entries.splice(i, 0, { ms: x.ms });
+        spus.splice(i, 0, Uint8Array.from(atob(x.spu), c => c.charCodeAt(0)));
+      });
+      if (entries.length && !source.told) { source.told = true; log('DVD subtitles come,', entries.length, 'so far'); }
+    } catch (e) { if (!over && !source.failed) { source.failed = true; warn('DVD subtitles', e.message); } }
+    if (!over) timer = setTimeout(more, DVD_ASK_MS);
+  }
+  more();
+  return source;
+}
+
 // container: where the canvas goes (over the video). onFail(reason) when
 // the track can't be read this way (then Plex has to burn it in).
 export function PictureSubs(container, onFail) {
@@ -150,6 +183,7 @@ export function PictureSubs(container, onFail) {
   let shown = '';       // what's drawn now ('' nothing yet)
   let drawn = null;     // rect last drawn, to clear
   let lastAt = 0;
+  let version = 0;
 
   let brightness = 1;   // the look's: the pictures' colours turned down
   function dim(img) {
@@ -207,6 +241,7 @@ export function PictureSubs(container, onFail) {
     gen++;
     if (track && track.close) track.close();
     track = null;
+    version = 0;
     failures = new Map();
     forStream = null;
     sets = new Map();
@@ -372,6 +407,7 @@ export function PictureSubs(container, onFail) {
   function show(ms, force) {
     lastAt = ms;
     if (!track) return;
+    if (track.version && track.version !== version) { version = track.version; gen++; sets = new Map(); shown = ''; } // a DVD's: some came in between
     const idx = indexAt(ms);
     const key0 = String(idx);
     if (shown.split(':')[0] !== key0 || force) pump();

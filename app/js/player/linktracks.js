@@ -72,6 +72,16 @@ export function soundStreams(id, sounds) {
   });
 }
 
+// A DVD's, from its IFO files: { stream, lang, kind (what they're for) }.
+export function dvdStreams(id, list) {
+  return list.map((s, i) => {
+    const l = language(s.lang), forced = s.kind === 9, hearing = s.kind >= 5 && s.kind <= 7;
+    const name = (l.language || 'Subtitles ' + (i + 1)) + (forced ? ' (forced)' : hearing ? ' (SDH)' : s.kind >= 13 && s.kind <= 15 ? ' (commentary)' : '');
+    return Object.assign({ id: id + ':d' + s.stream, streamType: 3, codec: 'vobsub', dvd: true, index: s.stream, forced, hearingImpaired: hearing,
+      title: s.kind >= 13 && s.kind <= 15 ? 'Commentary' : '', displayTitle: name }, l);
+  });
+}
+
 // From AVPlay (platform/player.js described()): only tracks it can play are there.
 // said: what the share told of the sound tracks (a DVD's languages), used when it's as many.
 export function tvStreams(id, list, said = []) {

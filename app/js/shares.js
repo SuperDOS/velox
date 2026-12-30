@@ -301,6 +301,8 @@ export async function playable(a, it) {
         streamUrl = to(streamUrl);
         return to;
       },
+      // A DVD's subtitles: which there are, and the ones that have gone by since `after`.
+      dvd: it.dvd && it.dvd.list ? Object.assign({ since: (stream, after) => ask(streamUrl.replace('/dvd?', '/subs?') + '&stream=' + stream + '&after=' + after) }, it.dvd) : null,
       sounds: isTs ? () => get(a, '/sounds?path=' + encodeURIComponent(it.path)).then(r => r.sounds || []).catch(() => []) : null, // [{ codec, lang }]
       audio: Array.isArray(it.audio) ? it.audio : [],
       choice: () => store.get(pickKey, {}),
