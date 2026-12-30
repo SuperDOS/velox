@@ -913,7 +913,7 @@ html.btn-icons-only .detail-buttons .btn span { display: none; }
 }
 .osd-knob {
   position: absolute; left: -15px; top: calc(50% - 15px); width: 30px; height: 30px; border-radius: 15px;
-  background: var(--cream); box-shadow: 0 0 0 2px rgba(var(--bg-rgb), 0.35), 0 2px 12px rgba(0, 0, 0, 0.6); will-change: transform;
+  background: var(--cream); will-change: transform;
 }
 /* The dot is there while ◀ ▶ move it; not when a button or a face has the focus. */
 .off-bar:not(.seeking) .osd-knob { visibility: hidden; }

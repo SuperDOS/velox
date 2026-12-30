@@ -364,6 +364,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   let chapterTiles = [];
   let skipFor = null;
   let ctlIndex = -1;        // focused OSD control, -1 = the seek bar
+  let ctlAuto = false;      // on play/pause because the controls came up there, not moved to
   let quality = pref('quality'); // this video's; Options changes it without touching the setting
   let convertKbps;          // what Convert automatically settled on: a cap, or 0 for the original
   let subDelay = 0;         // ms, positive = subtitles later
@@ -417,6 +418,8 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   }
 
   function showOsd(sticky) {
+    // They come up on play/pause; scrubbing brings them up on the seek bar.
+    if (!el.classList.contains('osd-on') && ctlIndex < 0 && castIndex < 0 && seekTarget == null) { ctlIndex = PLAY_CTL; ctlAuto = true; }
     toggleClass(el, 'osd-on', true);
     renderControls();
     renderTags();
@@ -433,11 +436,15 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
 
   // The seek bar is where ◀ ▶ go unless a button or a face has the focus:
   // its dot shows then (app.css).
-  function markBar() { toggleClass(el, 'off-bar', ctlIndex >= 0 || castIndex >= 0); }
+  function markBar() {
+    if (el.classList.contains('osd-on')) toggleClass(el, 'off-bar', ctlIndex >= 0 || castIndex >= 0); // not while they fade away
+  }
+  // Skip Intro or the up-next card is there: OK is theirs until you move to a button yourself.
+  const okElsewhere = () => ctlAuto && (!!skipFor || upnextState === 'credits');
 
   function renderControls() {
     markBar();
-    ctlEls.forEach((c, i) => toggleClass(c, 'focus', i === ctlIndex));
+    ctlEls.forEach((c, i) => toggleClass(c, 'focus', i === ctlIndex && !okElsewhere()));
     const icon = paused ? icons.play : icons.pause;
     const pe = ctlEls[PLAY_CTL];
     if (pe._icon !== icon) { pe._icon = icon; pe.innerHTML = icon; }
@@ -1936,6 +1943,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     if (m === fc && inFinal) m = null;
     if (m === skipFor) return;
     skipFor = m;
+    renderControls();
     toggleClass(skipBtn, 'hidden', !m);
     if (m) setText(skipBtn, SKIP_LABELS[m.type]);
     if (m && markerMode(m.type) === 'auto') skip();
@@ -2562,11 +2570,13 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
 
   async function showUpnext(ending) {
     upnextState = ending ? 'end' : 'credits';
+    renderControls();
     nextItem = await loadNext();
     if (!alive || upnextState === 'none') return;
     if (!nextItem) {
       noNext = true;
       upnextState = 'none';
+      renderControls();
       if (ending) exit(); else updateSkip(position);
       return;
     }
@@ -2622,6 +2632,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     clearInterval(upnextTimer);
     upnextState = 'none';
     toggleClass(upnext, 'hidden', true);
+    renderControls();
   }
 
   async function finished() {
@@ -2776,7 +2787,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       // During the credits the card takes OK and Back; everything else still
       // works on the video.
       if (upnextState === 'credits' && !editor && !listening && !upnext.classList.contains('hidden') && panel.classList.contains('hidden')
-          && chapterStrip.classList.contains('hidden') && queueStrip.classList.contains('hidden') && ctlIndex < 0 && seekTarget == null) {
+          && chapterStrip.classList.contains('hidden') && queueStrip.classList.contains('hidden') && (ctlIndex < 0 || ctlAuto) && seekTarget == null) {
         if (action === 'enter') { playNext(); return true; }
         if (action === 'back') { upnextDismissed = true; hideUpnext(); return true; }
       }
@@ -2794,7 +2805,8 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
         showOsd(paused);
         return true;
       }
-      if (ctlIndex >= 0 && el.classList.contains('osd-on')) {
+      if (ctlIndex >= 0 && el.classList.contains('osd-on') && !(action === 'enter' && okElsewhere())) {
+        if (/^(left|right|up|down)$/.test(action)) ctlAuto = false;
         if (action === 'left' || action === 'right') {
           const dir = action === 'left' ? -1 : 1;
           let next = ctlIndex + dir;
@@ -2804,12 +2816,12 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
           return true;
         }
         if (action === 'enter') { CONTROLS[ctlIndex].run(); return true; }
-        if (action === 'back' || action === 'up') {
+        if (action === 'up') {
           ctlIndex = -1;
           showOsd(paused);
           return true;
         }
-        if (action === 'down') return true;
+        if (action === 'down') { showOsd(paused); return true; }
       }
       if (skipFor && seekTarget == null) {
         if (action === 'enter') { skip(); return true; }
@@ -2838,7 +2850,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
         case 'info': showOsd(); return true;
         case 'down':
           // ▼ goes to the control row (showing the OSD first if needed).
-          if (seekTarget == null) ctlIndex = PLAY_CTL;
+          if (seekTarget == null) { ctlIndex = PLAY_CTL; ctlAuto = false; }
           showOsd(paused);
           return true;
         case 'pageup': stepChapter(1); return true;
