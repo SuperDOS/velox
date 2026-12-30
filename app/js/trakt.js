@@ -14,6 +14,7 @@ const API = 'https://api.trakt.tv';
 const TIMEOUT_MS = 10000;
 const GAP_MS = 1100;         // Trakt takes one a second from each account
 const RENEW_MS = 24 * 3600000; // a sign-in is renewed this long before it runs out
+const LEAST = 1;             // Trakt refuses a pause or an end before this (%)
 const SEEN = 90;             // what's told of a video left in its end credits, at least (%)
 
 const me = () => (session.user && session.user.uuid) || '';
@@ -160,7 +161,7 @@ function tell(kind, about, seen) {
   if (!a || a.off || a.lost) return;
   const v = about(), what = described(v);
   if (!what || !v.duration) return;
-  const at = Math.max(0, Math.min(100, v.position / v.duration * 100));
+  const at = Math.max(kind === 'play' ? 0 : LEAST, Math.min(100, v.position / v.duration * 100));
   // Only the last of what's still waiting matters, except how a video ended.
   queue = queue.filter(x => x.kind === 'end');
   queue.push({ who, kind, tries: 0, body: Object.assign({ progress: Math.round((seen ? Math.max(SEEN, at) : at) * 100) / 100 }, what) });
