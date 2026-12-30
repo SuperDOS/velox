@@ -7,6 +7,7 @@ import * as trakt from '../trakt.js';
 import { DEV } from '../config.js';
 import { h, setText, setTransform, toggleClass, fitText } from '../util/dom.js';
 import { createPlayer } from '../platform/player.js';
+import { oldPlayer } from '../platform/oldplayer.js';
 import { roundStep } from '../input.js';
 import { setScreenSaver, supports4K } from '../platform/tizen.js';
 import { session, serverOf } from '../session.js';
@@ -34,6 +35,7 @@ import { introDbMarkers } from '../plex/introdb.js';
 import { useKnownStills, lookForStills } from '../plex/stills.js';
 import { applyTrackChoice, recordChoice, sameLang, isForced, isSDH, who } from '../player/tracks.js';
 import { openLines } from '../player/filelines.js';
+import { videoKind } from '../player/videokind.js';
 import { besideStreams, mkvStreams, tvStreams, firstSubtitle, codecName, soundStreams, dvdStreams } from '../player/linktracks.js';
 import { fileChapters } from '../player/filechapters.js';
 import { PictureSubs, embeddedSource, sidecarSource, dvdSource } from '../player/picturesubs.js';
@@ -401,7 +403,25 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       if (ms > 0) subTimer = setTimeout(clearSubs, ms);
     },
   };
-  let player = createPlayer(stage, listener);
+  // A player that has been replaced isn't listened to: the TV's can fail twice.
+  const heardBy = () => {
+    const l = {};
+    Object.keys(listener).forEach(k => { l[k] = (...a) => { if (l === heard) listener[k](...a); }; });
+    heard = l;
+    return l;
+  };
+  let heard = null;
+  let player = createPlayer(stage, heardBy());
+  // An old kind of video in a file share's file, which the TV's player doesn't
+  // have: Velox's own takes over (platform/oldplayer.js).
+  let ownPlayer = false;
+  function useOwnPlayer(why) {
+    warn('share: the TV refused it (' + why + '), trying Velox\'s own player');
+    ownPlayer = true;
+    player.destroy();
+    player = oldPlayer(stage, heardBy());
+    open(position).catch(e => failed(e.message));
+  }
 
   // --- OSD --------------------------------------------------------------
 
@@ -1527,10 +1547,26 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       open(position).catch(e => failed(e.message));
       return;
     }
+    if (fromShare && !ownPlayer && media && /^(avi|mov|wmv|asf)$/.test(media.container) && !/CONNECTION|NETWORK/i.test(msg)) { useOwnPlayer(msg); return; }
     error('playback failed', msg);
     toggleClass(spinner, 'on', false);
     errorEl.classList.remove('hidden');
-    setText(errorEl, msg === MISSING_FILE ? msg : initial.fromShare ? 'The TV couldn\'t play this ' + String(initial.container || '').toUpperCase() + ' file' : 'Playback failed: ' + msg);
+    if (msg !== MISSING_FILE && initial.fromShare) { sayWhy(msg); return; }
+    setText(errorEl, msg === MISSING_FILE ? msg : 'Playback failed: ' + msg);
+  }
+  // A file share's video that won't play: names the kind of video it is, when
+  // that may be why. It can fail more than once; it's looked up once.
+  let whyKnown = null;
+  function sayWhy(msg) {
+    const file = 'The TV couldn\'t play this ' + String(initial.container || '').toUpperCase() + ' file';
+    if (!whyKnown) setText(errorEl, file);
+    const slow = /too slow/.test(msg);
+    if (whyKnown || /CONNECTION|NETWORK/i.test(msg)) return;
+    whyKnown = videoKind(rangeReader(srv(), plainFile())).then(kind => {
+      if (!alive || !kind) return;
+      log('share: the video is', kind.name);
+      setText(errorEl, slow ? 'This TV is too slow for this kind of video (' + kind.name + ')' : kind.old ? 'The TV can\'t play this kind of video (' + kind.name + ')' : file + ' (' + kind.name + ')');
+    }).catch(e => warn('share: can\'t tell the kind of video', e.message));
   }
 
   // --- Controls ---------------------------------------------------------

@@ -214,6 +214,8 @@ runs the same app code as the TV.</sub>
 - **Playing:** in the usual player, with resume, watched marks, subtitles beside and inside the
   file, chapters (MKV, MP4 and DVD), and the next episode by its name. DVD folders and disc images too, with
   their subtitles, unless copy-protected (no disc menus: the titles are listed instead).
+- **Old clips:** small AVI, MOV and WMV files the TV refuses (Cinepak, Indeo, Sorenson, DivX 3, WMV…) are
+  played by Velox itself, on TVs fast enough for it.
 - **Sound:** Volume boost for quiet AVI files with MP3 sound. DTS in MKV, M2TS and TS files is
   converted as it plays, on TVs fast enough for it.
 - **Who sees it:** only the one who added it, until you choose others. Plex's age limits don't apply to these files.
@@ -623,7 +625,8 @@ results come from the [Kometa](https://kometa.wiki) project's
 [IMDb-Awards](https://github.com/Kometa-Team/IMDb-Awards) lists (MIT). DTS sound on file shares is converted
 with the DTS decoder and AC-3 encoder of [FFmpeg](https://ffmpeg.org) 8.1.4, unchanged and built to WebAssembly
 ([LGPL 2.1 or later](app/service/dtsconv.LICENSE.txt); [its source](https://ffmpeg.org/releases/ffmpeg-8.1.4.tar.xz)
-and [how it's built](tools/dts)) with [Emscripten](https://emscripten.org) (MIT). Rating logos belong to Rotten Tomatoes, IMDb and TMDB; the DVD Video logo to
+and [how it's built](tools/dts)), and old kinds of video are played
+with its decoders ([how they're built](tools/oldvideo)), both with [Emscripten](https://emscripten.org) (MIT). Rating logos belong to Rotten Tomatoes, IMDb and TMDB; the DVD Video logo to
 DVD Format/Logo Licensing Corporation; Plex and the Plex logo belong to Plex, Inc.
 
 Velox is an independent project, not affiliated with Plex or Samsung.
