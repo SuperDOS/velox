@@ -250,7 +250,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   const osdCast = h('div', 'osd-cast', osdText);
   const osdBottom = h('div', 'osd-bottom', osd);
   const bar = h('div', 'osd-bar', osdBottom);
-  const barFill = h('div', 'osd-fill', bar);
+  const barFill = h('div', 'osd-fill', h('div', 'osd-track', bar));
   const knob = h('div', 'osd-knob', bar);
   const seekLabel = h('div', 'osd-seek', knob);
   const seekThumb = h('img', 'osd-thumb', knob);
@@ -402,7 +402,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
 
   function renderProgress(ms) {
     const p = duration ? Math.max(0, Math.min(1, ms / duration)) : 0;
-    setTransform(barFill, 'scaleX(' + p.toFixed(4) + ')');
+    setTransform(barFill, 'translateX(' + ((p - 1) * 100).toFixed(2) + '%)'); // slid, not stretched: its end stays round
     setTransform(knob, 'translateX(' + Math.round(p * (W - 192)) + 'px)');
     // The seek label slides from left-aligned at the start to right-aligned at
     // the end, so a long one (time · chapter) never runs off the screen.
@@ -431,7 +431,12 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     renderControls();
   }
 
+  // The seek bar is where ◀ ▶ go unless a button or a face has the focus:
+  // its dot shows then (app.css).
+  function markBar() { toggleClass(el, 'off-bar', ctlIndex >= 0 || castIndex >= 0); }
+
   function renderControls() {
+    markBar();
     ctlEls.forEach((c, i) => toggleClass(c, 'focus', i === ctlIndex));
     const icon = paused ? icons.play : icons.pause;
     const pe = ctlEls[PLAY_CTL];
@@ -629,6 +634,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     castIndex = cast.length ? Math.max(-1, Math.min(cast.length - 1, i)) : -1;
     cast.forEach((r, j) => toggleClass(r._el, 'focus', j === castIndex));
     toggleClass(osdCast, 'picking', castIndex >= 0);
+    markBar();
   }
   function pickCast() {
     const r = cast[castIndex];
