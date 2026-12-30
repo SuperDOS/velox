@@ -2,6 +2,8 @@
 // server load); otherwise ask Plex for HLS with the video passed through and
 // only the audio/container converted. Seeking previews locally and only
 // commits once the user stops pressing, because AVPlay seeks are slow.
+import * as events from '../events.js';
+import * as trakt from '../trakt.js';
 import { DEV } from '../config.js';
 import { h, setText, setTransform, toggleClass, fitText } from '../util/dom.js';
 import { createPlayer } from '../platform/player.js';
@@ -656,8 +658,25 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
 
   // --- Timeline ---------------------------------------------------------
 
+  // Playback events (js/events.js): in the end credits only by a mark, never a guess.
+  const playing = {};
+  function tellEvent() {
+    if (!started || !alive) return;
+    const end = markers.find(x => x.type === 'credits' && x.endTimeOffset >= duration - 60000);
+    events.playback(playing, paused ? 'paused' : end && position >= end.startTimeOffset ? 'credits' : 'playing', aboutThis);
+  }
+  function aboutThis() {
+    const ep = item.type === 'episode';
+    return {
+      type: preroll ? 'trailer' : fromShare ? 'file' : item.type, title: item.title, year: item.year,
+      show: ep ? item.grandparentTitle : undefined, season: ep ? item.parentIndex : undefined, episode: ep ? item.index : undefined,
+      ids: (item.Guid || []).map(g => g.id), position: Math.round(position / 1000), duration: Math.round(duration / 1000),
+    };
+  }
+
   let markedFor = null;
   function report(state) {
+    if (state === 'playing' || state === 'paused') tellEvent();
     if (fromShare) { fromShare.progress(position, duration, state === 'ended'); return; }
     if (!item.ratingKey || preroll) return; // trailers before a movie aren't reported
     if (window.__ss && window.__ss.muteTimeline) return; // dev builds and desktop browsers only
@@ -1895,6 +1914,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   }
 
   function updateSkip(ms) {
+    tellEvent();
     fillRepeat();
     // The final credits bring up the up-next card instead of Skip Credits
     // (unless credits are auto-skipped, or there's nothing next). Without a
@@ -2021,6 +2041,8 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       { label: 'Display', value: pref('displayMode') === 'stretch' ? 'Stretch' : 'Fit',
         step: () => { setPref('displayMode', pref('displayMode') === 'stretch' ? 'fit' : 'stretch'); player.setDisplay(pref('displayMode')); applySubStyle(); } },
       ...(fromShare && fromShare.louder ? [{ label: 'Volume boost', value: boostText(), step: stepBoost }] : []),
+      ...(trakt.connected() && !fromShare && !preroll && (item.type === 'movie' || item.type === 'episode')
+        ? [{ label: 'Trakt logging', value: trakt.muted() ? 'Muted' : 'On', step: () => trakt.setMuted(!trakt.muted()) }] : []),
       { heading: 'Subtitles' },
       { label: 'Subtitle look', value: lookSummary(), pick: openLook },
     ].concat(!subStream ? [] : [
@@ -2598,6 +2620,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
 
   async function finished() {
     position = duration;
+    events.finished(playing, aboutThis);
     report(fromShare ? 'ended' : 'stopped');
     clearInterval(timelineTimer);
     clearInterval(cueTimer);
@@ -2688,6 +2711,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   function teardown() {
     if (!alive) return;
     alive = false;
+    events.left();
     if (started && position < duration) report('stopped');
     [seekTimer, osdTimer, subTimer, thumbTimer, noteTimer, boostTimer].forEach(clearTimeout);
     clearInterval(infoTimer);
@@ -2708,6 +2732,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
 
   function onVisibility() {
     if (document.hidden) {
+      events.away();
       if (started && !paused) togglePause();
       player.suspend();
     } else {
@@ -2719,6 +2744,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     el,
     name: 'player',
     onShow() {
+      events.entered();
       stopTheme(true);
       document.documentElement.classList.add('playing');
       setScreenSaver(false);

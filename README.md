@@ -213,6 +213,27 @@ runs the same app code as the TV.</sub>
   converted as it plays, on TVs fast enough for it.
 - **Who sees it:** only the one who added it, until you choose others. Plex's age limits don't apply to these files.
 
+### Trakt
+- **What you watch, on Trakt:** films and episodes go to your Trakt account as they start, pause
+  and end, from your own server and from shared ones. No Plex Pass or Trakt VIP needed.
+  Settings → Account → Connect Trakt, then type the code on your phone.
+- **Trakt logging** mutes it, in the player's Options while you watch or in Settings, until you
+  turn it on again.
+- **Each user connects their own.** The sign-in is kept on the TV only. Trailers and videos from
+  a file share aren't sent, and Velox takes nothing from Trakt.
+- Velox uses Trakt but is not endorsed or certified by Trakt.
+
+### Home automation
+- **Playback events:** Velox can tell an address of your choice when a video starts, is paused,
+  resumes, reaches its end credits or finishes, and when you leave the player, so lights can
+  follow. Off until you give it an address. Settings → Home automation.
+- **What it sends:** a POST with JSON, `{"event": "paused"}`, as a Home Assistant webhook takes.
+  The events are `started`, `paused`, `resumed`, `credits`, `finished` and `stopped` (`stopped`
+  when the player is left, Home is pressed or the TV is turned off, never between episodes; `finished` also when a video is left
+  during its end credits), and `test` from Settings.
+- **What's playing** is left out unless you turn on *Tell what's playing*: then `type`, `title`,
+  `year`, `show`, `season`, `episode`, `ids`, `position` and `duration` (in seconds) come along.
+
 ### Season recaps (YouTube)
 
 - **Recap…** in a show's menu (hold OK, or ⋯ on its page): pick any aired season, even

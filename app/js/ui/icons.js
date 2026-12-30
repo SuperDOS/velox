@@ -88,6 +88,7 @@ export const picture = line('<rect x="3" y="4.5" width="18" height="15" rx="1.8"
 export const grid3 = line('<rect x="3.5" y="3.5" width="4.6" height="4.6" rx=".8"/><rect x="9.7" y="3.5" width="4.6" height="4.6" rx=".8"/><rect x="15.9" y="3.5" width="4.6" height="4.6" rx=".8"/><rect x="3.5" y="9.7" width="4.6" height="4.6" rx=".8"/><rect x="9.7" y="9.7" width="4.6" height="4.6" rx=".8"/><rect x="15.9" y="9.7" width="4.6" height="4.6" rx=".8"/><rect x="3.5" y="15.9" width="4.6" height="4.6" rx=".8"/><rect x="9.7" y="15.9" width="4.6" height="4.6" rx=".8"/><rect x="15.9" y="15.9" width="4.6" height="4.6" rx=".8"/>');
 export const code = line('<path d="M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5"/>');
 export const folder = line('<path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2.3 2.5h8.2A1.5 1.5 0 0 1 21 9v8.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/>');
+export const bulb = line('<path d="M9 17.5v-1.7a6.2 6.2 0 1 1 6 0v1.7zM9.6 20.5h4.8"/>');
 export const pin = line('<path d="M12 16v5M8.5 3.5h7M9.5 3.5v6L6.5 13v3h11v-3l-3-3.5v-6"/>');
 export const chevronRight = line('<path d="M9 5.5l6.5 6.5L9 18.5"/>');
 export const chevronLeft = line('<path d="M15 5.5L8.5 12l6.5 6.5"/>');

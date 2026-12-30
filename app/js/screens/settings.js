@@ -35,6 +35,9 @@ import { fresh } from '../input.js';
 import { SubEditorScreen } from './subeditor.js';
 import { TvCheckScreen } from './tvcheck.js';
 import { showForm } from '../ui/form.js';
+import * as events from '../events.js';
+import * as trakt from '../trakt.js';
+import { showTraktCode } from '../ui/traktcode.js';
 import { shares, myShares, navIdOf, inHomeMenu, saveShare, removeShare, newId, whereIs, me, seenBy, showTo, checkShare, tidyHost } from '../shares.js';
 import { topBar, setTopBar, arrangeNav, NAV_ICONS, UNHIDEABLE } from '../util/topbar.js';
 import * as seerr from '../plex/seerr.js';
@@ -292,6 +295,7 @@ export function SettingsScreen() {
     ] },
     // The one whose server it is adds them, as with the server itself.
     ...(isAdmin() ? [{ name: 'File shares', icon: icons.folder, blurb: 'Folders on a NAS or computer, for videos that aren\'t in Plex.', single: true, rows: shareRows }] : []),
+    ...(isAdmin() ? [{ name: 'Home automation', icon: icons.bulb, blurb: 'Lights and more that follow what plays.', single: true, rows: eventRows }] : []),
     { name: 'Look', icon: icons.palette, blurb: 'Colours, size and text, focus, posters and badges, sounds.', rows: () => themeRows().concat([
       { heading: 'Size and text' },
       // Takes a restart to lay everything out again; OK applies the choice.
@@ -364,6 +368,7 @@ export function SettingsScreen() {
         '“Delete…” in the item menu of movies and episodes. It deletes their files from the server too.'),
       ] : []),
       ...sharedRows(),
+      ...traktRows(),
       { heading: 'Reset' },
       tip({ label: 'Reset all settings', value: 'Back to the defaults', run: confirmResetSettings }, 'Everything in Settings as it came. You stay signed in.'),
       tip({ label: 'Reset menu and Home rows', value: 'For ' + (session.user ? session.user.title : 'this user'), run: confirmResetLayout },
@@ -380,6 +385,8 @@ export function SettingsScreen() {
         'Velox is free and open source. Releases, changes and bug reports are on GitHub.'),
       tip({ label: 'FFmpeg', value: 'LGPL 2.1 or later', run: () => {}, qr: 'https://github.com/SuperDOS/velox/tree/main/tools/dts' },
         'DTS sound in files on a file share is converted with parts of FFmpeg (ffmpeg.org). Its licence comes with Velox; the source and how it was built are at this address.'),
+      tip({ label: 'Trakt', value: 'trakt.tv', run: () => {}, qr: 'https://trakt.tv' },
+        'Velox uses Trakt but is not endorsed or certified by Trakt.'),
       tip({ label: 'Support Velox', value: 'ko-fi.com/superdos', run: () => {}, qr: 'https://ko-fi.com/superdos' },
         'If Velox is useful to you, you can buy me a coffee on Ko-fi. Thank you!'),
       tip({ label: 'Performance overlay', value: hudEnabled() ? 'On' : 'Off', run: () => { setHud(!hudEnabled()); build(); } },
@@ -970,6 +977,42 @@ export function SettingsScreen() {
     };
     const s = pref('autoplay');
     return { label: 'Autoplay next episode', value: s ? 'After ' + s + ' seconds' : 'Off', run: () => move(1), adjust: move };
+  }
+
+  // Trakt (js/trakt.js): this user's own.
+  let traktCheck = '';
+  function traktRows() {
+    const a = trakt.account(), who = home.length > 1 && session.user ? ' For ' + session.user.title + ' only.' : '';
+    const connect = async () => {
+      traktCheck = 'Asking Trakt…'; build();
+      try { await showTraktCode(); traktCheck = ''; } catch (e) { traktCheck = e.message; }
+      if (el.isConnected) build();
+    };
+    if (!a || a.lost) return [{ heading: 'Trakt' }, tip({ label: 'Connect Trakt', value: traktCheck || (a ? 'Signed out: connect again' : 'Not connected'), run: connect },
+      'The films and episodes you watch in Velox go to your Trakt account as you watch them. You type a code on your phone; no Plex Pass or Trakt VIP needed.' + who)];
+    return [{ heading: 'Trakt' },
+      tip({ label: 'Connected as', value: a.name || 'Trakt', action: 'Disconnect', run: () => showMenu({ title: 'Disconnect Trakt?', subtitle: 'What Trakt already has stays there.', start: 0, items: [
+        { icon: icons.restart, label: 'Stay connected', run: () => {} },
+        { icon: icons.close, label: 'Disconnect', run: () => { trakt.disconnect(); build(); } },
+      ] }) }, 'The Trakt account your watching goes to.' + who),
+      tip({ label: 'Trakt logging', value: a.off ? 'Muted' : 'On', run: () => { trakt.setMuted(!a.off); build(); } },
+        'Films and episodes, as they start, pause and end. Muted: nothing is sent until you turn it on again, here or in the player\'s Options. Trakt counts them as watched from 80%. Trailers and files from a share aren\'t sent.'),
+    ];
+  }
+
+  // Home automation (js/events.js).
+  let eventsCheck = '';
+  function eventRows() {
+    const rows = [tip(textRow('Address', 'eventsUrl', 'http://homeassistant.home:8123/api/webhook/…', () => { eventsCheck = ''; }),
+      'Velox tells this address when a video starts, is paused, resumes, reaches its end credits or finishes, and when you leave the player. A Home Assistant webhook, for example. Empty: nothing is sent.')];
+    if (!events.address()) return rows;
+    const say = t => { eventsCheck = t; if (el.isConnected) build(); };
+    return rows.concat([
+      tip({ label: 'Send a test', value: eventsCheck || 'OK to send', run: () => { say('Sending…'); events.test().then(() => say('It answered'), e => say(e.message)); } },
+        'Sends the event “test” to the address.'),
+      tip(toggleRow('Tell what\'s playing', 'eventsTitles'),
+        'Off: only what happens is sent, which is enough for lights. On: the title, show, episode and how far in it is, too, for everyone who uses this TV.'),
+    ]);
   }
 
   // File shares (js/shares.js): the ones added, then adding one.
