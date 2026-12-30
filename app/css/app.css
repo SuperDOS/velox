@@ -791,8 +791,9 @@ html.btn-icons-only .detail-buttons .btn span { display: none; }
 .folder-sum { position: absolute; left: 120px; top: 176px; font: 500 23px/32px var(--body); color: var(--dim); }
 /* The toolbar, level with the count (.btn-sm as a library's). */
 .folder-tools { position: absolute; right: 96px; top: 162px; white-space: nowrap; }
-.folder.in-tools .folder-row.focus { background: rgba(var(--cream-rgb), 0.12); color: var(--cream); }
-.folder.in-tools .folder-row.focus .folder-bar { background: var(--accent); opacity: 1; }
+/* The list isn't in use: its row only marked, while the toolbar or the letters are. */
+.folder.in-letters .folder-row.focus, .folder.in-tools .folder-row.focus { background: rgba(var(--cream-rgb), 0.12); color: var(--cream); }
+.folder.in-letters .folder-row.focus .folder-bar, .folder.in-tools .folder-row.focus .folder-bar { background: var(--accent); opacity: 1; }
 .folder-clip { position: absolute; left: 96px; right: 96px; overflow: hidden; }
 .folder-track { position: absolute; left: 0; top: 0; right: 0; transition: transform 140ms var(--ease); will-change: transform; }
 .folder-track.jump { transition: none; }

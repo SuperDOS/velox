@@ -208,7 +208,8 @@ runs the same app code as the TV.</sub>
   lists what they share.
 - **Continue watching:** what you've started is on top where the share opens, and the next
   episode after one you've finished. ⋯ takes one out of it.
-- **Folders:** search through them all, sort, filter, unwatched only and shuffle. Hold OK on a folder to
+- **Folders:** search through them all, sort, filter, unwatched only and shuffle. In a long
+  list, ▶ or CH ▲▼ jumps by letter. Hold OK on a folder to
   pin it to the top or to show it in Home's menu.
 - **Playing:** in the usual player, with resume, watched marks, subtitles beside and inside the
   file, chapters (MKV, MP4 and DVD), and the next episode by its name. DVD folders and disc images too, unless copy-protected.

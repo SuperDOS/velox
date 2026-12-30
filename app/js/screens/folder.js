@@ -5,7 +5,8 @@
 // and subtitles are along the bottom. ▲ from the first row reaches the toolbar,
 // as in a library: Search (this folder and those in it), Unwatched, Sort, Filter.
 // Where the share opens, what you've started comes first (OK goes on with it),
-// then the folders pinned from ⋯ (hold OK).
+// then the folders pinned from ⋯ (hold OK). A long list by name has its letters
+// down the right side, as a library: ▶ reaches them, CH▲▼ jump from one to the next.
 import { h, setText, setTransform, toggleClass } from '../util/dom.js';
 import { addClock } from '../ui/clock.js';
 import { showMenu, showPrompt, relabel } from '../ui/menu.js';
@@ -53,6 +54,12 @@ function dateOf(ms) {
   const d = new Date(ms);
   return d.getDate() + ' ' + MONTHS[d.getMonth()] + ' ' + d.getFullYear();
 }
+// What a name is under: Å stays Å where it's sorted as a letter of its own, or it's an A.
+function letterOf(title) {
+  const c = String(title).trim().charAt(0).toUpperCase(), plain = c.normalize('NFD').charAt(0);
+  if (c.toLowerCase() === c) return '#'; // a figure or a sign
+  return names.compare(c, plain) === 0 ? plain : c;
+}
 const count = (n, one, many) => (n ? n + ' ' + (n === 1 ? one : many) : '');
 
 function sorted(items) {
@@ -69,7 +76,7 @@ export function FolderScreen(share, start) {
   const sum = h('div', 'folder-sum', el);
   const toolsEl = h('div', 'folder-tools', el);
   const clip = h('div', 'folder-clip', el);
-  const room = H - TOP - FOOT;
+  const room = Math.floor((H - TOP - FOOT) / STEP) * STEP; // whole rows
   clip.style.top = TOP + 'px';
   clip.style.height = room + 'px';
   const track = h('div', 'folder-track', clip);
@@ -149,6 +156,7 @@ export function FolderScreen(share, start) {
       }
       toggleClass(p.row, 'focus', i === f.index);
     }
+    lightRail();
     const it = items[f.index];
     toggleClass(foot, 'none', !it);
     if (!it) return;
@@ -156,6 +164,57 @@ export function FolderScreen(share, start) {
     const subs = besideStreams('', (it.subtitles || []).map(s => ({ lang: String(s.lang || '') }))).map(s => s.displayTitle).filter(t => t !== 'Subtitles');
     setText(footLine, it.count ? 'All the videos you\'ve started' : it.type === 'folder' ? [it.pinned ? 'Pinned' : it.disc ? 'Disc image' : 'Folder', dateOf(it.modified), it.inside ? 'In ' + it.inside : ''].filter(Boolean).join('  ·  ')
       : [it.next ? 'The next one' : !seen[it.id] ? '' : seen[it.id][0] < 0 ? 'Watched' : 'At ' + clock(seen[it.id][0]) + (seen[it.id][1] ? ' of ' + clock(seen[it.id][1]) : ''), it.duration ? clock(it.duration) + ' long' : '', String(it.container || '').toUpperCase(), sizeOf(it.size), dateOf(it.modified), (it.subtitles || []).length ? 'Subtitles beside it' + (subs.length ? ': ' + subs.join(', ') : '') : '', it.inside ? 'In ' + it.inside : ''].filter(Boolean).join('  ·  '));
+  }
+
+  // --- The letters --------------------------------------------------------------
+  // Folders come before videos, each from A to Z: the rail shows the letters of
+  // the ones you're among, and goes on from the folders' last to the videos' first.
+  const rail = h('div', 'lib-rail', el);
+  let letters = []; // [{ title, start, type }]; none when the list is short, or not by name
+  let railType = '';
+  let lit = null;
+  function findLetters() {
+    const f = here(), items = f.items || [];
+    letters = [];
+    if (sortNow().key === 'name' && !f.going && items.length > Math.floor(room / STEP) && !items.some(it => it.order)) {
+      items.forEach((it, i) => {
+        if (it.row || it.pinned) return;
+        const title = letterOf(it.title), last = letters[letters.length - 1];
+        if (!last || last.title !== title || last.type !== it.type) letters.push({ title, start: i, type: it.type });
+      });
+      if (letters.length < 2) letters = [];
+    }
+    railType = '';
+    lit = null;
+    rail.innerHTML = '';
+    toggleClass(rail, 'on', letters.length > 0);
+    if (!letters.length && zone === 'letters') zone = 'list';
+  }
+  // The one the focused row is under; -1 on what's on top of the list.
+  const letterNow = () => { let n = -1; letters.forEach((l, i) => { if (here().index >= l.start) n = i; }); return n; };
+  function lightRail() {
+    if (!letters.length) return;
+    const now = letters[Math.max(0, letterNow())];
+    if (now.type !== railType) {
+      railType = now.type;
+      const mine = letters.filter(l => l.type === railType), step = Math.min(32, Math.floor(820 / mine.length));
+      rail.innerHTML = '';
+      rail.style.height = (step * mine.length + 20) + 'px';
+      mine.forEach(l => {
+        l.el = h('div', 'lib-letter', rail);
+        l.el.style.height = l.el.style.lineHeight = step + 'px';
+        l.el.textContent = l.title;
+      });
+    }
+    if (lit === now.el) return;
+    if (lit) lit.classList.remove('lit');
+    lit = now.el;
+    lit.classList.add('lit');
+  }
+  function toLetter(dir) {
+    const now = letterNow();
+    here().index = letters[now < 0 ? (dir > 0 ? 0 : letters.length - 1) : roundStep(now, letters.length, dir)].start;
+    render();
   }
 
   // The whole folder drawn afresh (another one, or another order).
@@ -170,6 +229,7 @@ export function FolderScreen(share, start) {
     setText(sum, (f.items ? [count(folders, 'folder', 'folders'), count(shown.length - folders, 'video', 'videos'), shown.length < all ? 'of ' + all : ''].filter(Boolean).join('  ·  ') : '')
       + (f.busy ? (f.items && f.items.length ? '  ·  ' : '') + 'Searching…' : ''));
     track.classList.add('jump'); // to its place at once, not scrolling there
+    findLetters();
     renderTools();
     render();
     track.offsetHeight; // eslint-disable-line no-unused-expressions
@@ -177,7 +237,7 @@ export function FolderScreen(share, start) {
   }
 
   // --- The toolbar ------------------------------------------------------------
-  let zone = 'list'; // or 'tools'
+  let zone = 'list'; // or 'tools', 'letters'
   let toolIndex = 0;
   let tools = [];
   // Kept while this share is open, whichever folder.
@@ -235,6 +295,7 @@ export function FolderScreen(share, start) {
   }
   function renderZone() {
     toggleClass(el, 'in-tools', zone === 'tools');
+    toggleClass(el, 'in-letters', zone === 'letters');
     tools.forEach((t, i) => toggleClass(t.el, 'focus', zone === 'tools' && i === toolIndex));
   }
 
@@ -491,14 +552,27 @@ export function FolderScreen(share, start) {
         }
         return true;
       }
+      if (zone === 'letters') {
+        switch (action) {
+          case 'up': case 'pageup': toLetter(-1); return true;
+          case 'down': case 'pagedown': toLetter(1); return true;
+          case 'left': case 'enter': case 'back': zone = 'list'; renderZone(); return true;
+        }
+        return true;
+      }
       const page = Math.floor(room / STEP) - 1;
       switch (action) {
         case 'up':
           if (!here().items || here().index === 0) { if (fresh()) { zone = 'tools'; renderZone(); } return true; }
           move(-1, holdJump(4)); return true;
         case 'down': move(1, holdJump(4)); return true;
-        case 'pageup': case 'left': move(-1, page); return true;
-        case 'pagedown': case 'right': move(1, page); return true;
+        case 'pageup': if (letters.length) toLetter(-1); else move(-1, page); return true;
+        case 'pagedown': if (letters.length) toLetter(1); else move(1, page); return true;
+        case 'left': if (!letters.length) move(-1, page); return true; // back from the letters: not a page up with one press too many
+        case 'right':
+          if (!letters.length) { move(1, page); return true; }
+          if (letterNow() < 0) here().index = letters[0].start;
+          zone = 'letters'; renderZone(); render(); return true;
         case 'enter': {
           const f = here();
           if (problem) load(); else if (f.items && f.items[f.index]) open(f.items[f.index]);
