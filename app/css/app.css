@@ -836,6 +836,7 @@ html.btn-icons-only .detail-buttons .btn span { display: none; }
 .prompt-qr-url { margin-top: 10px; font: 600 28px var(--body); color: var(--accent); word-break: break-all; }
 .prompt-qr:not(.ready) .prompt-qr-url { font-weight: 500; font-size: 22px; color: var(--dim); }
 .prompt-qr-note { margin-top: 10px; font: 500 21px/1.35 var(--body); color: var(--dim); }
+.trakt-code { margin-top: 14px; font: 700 52px var(--body); letter-spacing: 0.14em; color: var(--cream); }
 .prompt-pin { letter-spacing: 0.4em; }
 .prompt-pin::-webkit-inner-spin-button, .prompt-pin::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 
@@ -987,7 +988,7 @@ html.btn-icons-only .detail-buttons .btn span { display: none; }
 .player-note { position: absolute; top: 64px; right: 96px; z-index: 6; padding: 14px 28px; border-radius: 30px; background: rgba(var(--bg-rgb), 0.85); font: 600 24px var(--body); color: var(--cream); }
 
 .pause-big {
-  position: absolute; left: 880px; top: 380px; width: 160px; height: 160px; padding: 36px;
+  position: absolute; left: calc(var(--W) / 2 - 80px); top: calc(var(--H) / 2 - 80px); width: 160px; height: 160px; padding: 36px;
   border-radius: 80px; background: rgba(var(--bg-rgb), 0.6); color: var(--cream);
   opacity: 0; transition: opacity 200ms ease; will-change: opacity;
 }
