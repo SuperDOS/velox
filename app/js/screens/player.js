@@ -90,6 +90,7 @@ const MISSING_FILE = 'The file is missing on the server. Plex still lists it, bu
 const MARKER_PREFS = { intro: 'introSkip', credits: 'credits', recap: 'recapSkip', commercial: 'adSkip' };
 // No credits mark: the up-next card this long before the end.
 const UPNEXT_LEAD = 30000;
+const END_LATE_S = 5; // how long after its stated length a video may still go on
 const SKIP_LABELS = { intro: 'Skip Intro', credits: 'Skip Credits', recap: 'Skip Recap', commercial: 'Skip Ad' };
 
 function setSleep(step) {
@@ -277,10 +278,10 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     { group: 'mid', icon: icons.skip(-1, back), run: () => jumpBy(-back * 1000) },
     { group: 'mid', pause: true, run: () => togglePause() },
     { group: 'mid', icon: icons.skip(1, forward), run: () => jumpBy(forward * 1000) },
-    { group: 'right', icon: icons.repeat, name: 'Repeat', run: () => stepRepeat(), hidden: !!preroll },
-    { group: 'right', icon: icons.chapters, name: 'Chapters', run: () => openChapters(), hidden: true },
+    { group: 'right', icon: icons.subtitles, name: 'Audio & Subtitles', run: () => openPanel(1) },
     { group: 'right', icon: icons.list, name: 'Play queue', run: () => openQueue(), hidden: true },
-    { group: 'right', icon: icons.subtitles, name: 'Audio & Subtitles', run: () => openPanel() },
+    { group: 'right', icon: icons.chapters, name: 'Chapters', run: () => openChapters(), hidden: true },
+    { group: 'right', icon: icons.repeat, name: 'Repeat', run: () => stepRepeat(), hidden: !!preroll },
     { group: 'right', icon: icons.gear, name: 'Options', run: () => openOptions() },
   ];
   const PLAY_CTL = 2;
@@ -290,13 +291,15 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   const ctlEls = CONTROLS.map(c => {
     const b = h('div', 'osd-ctl', groups[c.group]);
     if (c.icon) b.innerHTML = c.icon;
-    if (c.label) h('span', '', b).textContent = c.label;
+    if (c.group === 'right') h('span', 'osd-ctl-name', b).textContent = c.name;
     toggleClass(b, 'hidden', !!c.hidden);
     return b;
   });
   const REPEAT_CTL = CONTROLS.findIndex(c => c.name === 'Repeat');
   const CHAPTERS_CTL = CONTROLS.findIndex(c => c.name === 'Chapters');
   const QUEUE_CTL = CONTROLS.findIndex(c => c.name === 'Play queue');
+  const SUBS_CTL = CONTROLS.findIndex(c => c.name === 'Audio & Subtitles');
+  const OPTIONS_CTL = CONTROLS.findIndex(c => c.name === 'Options');
   // Chapter marks on the seek bar, and the chapter strip.
   const ticks = h('div', 'osd-ticks', bar);
   // Intro, recap, credits and ads as shaded stretches of the bar (under the knob).
@@ -439,6 +442,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       lastText = now;
       setText(tNow, clock(ms, long()));
       setText(tLeft, duration ? '−' + clock(duration - ms, long()) : '');
+      if (countsToEnd) drawCountdown();
       setText(tInfo, duration ? 'Ends at ' + timeOfDay(new Date(now + (duration - ms))) : '');
     }
   }
@@ -465,18 +469,26 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   function markBar() {
     if (el.classList.contains('osd-on')) toggleClass(el, 'off-bar', ctlIndex >= 0 || castIndex >= 0); // not while they fade away
   }
-  // Skip Intro or the up-next card is there: OK is theirs until you move to a button yourself.
-  const okElsewhere = () => ctlAuto && (!!skipFor || upnextState === 'credits');
+  // Skip Intro or the up-next card is there: OK is theirs until you move to a button
+  // yourself. The card's not while paused: OK plays on.
+  const okElsewhere = () => ctlAuto && (!!skipFor || upnextState === 'credits' && !paused);
+  // Back from a panel or strip: the controls, on the button that opens it.
+  function backToButton(i) {
+    ctlIndex = i;
+    ctlAuto = false;
+    showOsd(paused);
+  }
 
   function renderControls() {
     markBar();
     ctlEls.forEach((c, i) => toggleClass(c, 'focus', i === ctlIndex && !okElsewhere()));
+    toggleClass(upnext, 'has-ok', upnextState === 'end' || !paused && (ctlIndex < 0 || ctlAuto));
     const icon = paused ? icons.play : icons.pause;
     const pe = ctlEls[PLAY_CTL];
     if (pe._icon !== icon) { pe._icon = icon; pe.innerHTML = icon; }
     const again = rep.mode === 'once' ? icons.repeatOne : icons.repeat;
     const re = ctlEls[REPEAT_CTL];
-    if (re._icon !== again) { re._icon = again; re.innerHTML = again; }
+    if (re._icon !== again) { re._icon = again; re.innerHTML = again; h('span', 'osd-ctl-name', re).textContent = 'Repeat'; }
     toggleClass(re, 'on', rep.mode !== 'off');
   }
 
@@ -1580,8 +1592,9 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       && Math.abs(position - pausedAt.position) < 1500 ? Math.min(back, position) : 0;
   }
 
+  let afterOpen = ''; // a paused video opening at a new place: 'stay', or 'play' once OK or Play is pressed
   function togglePause() {
-    if (!started) return;
+    if (!started) { if (afterOpen) afterOpen = 'play'; return; }
     if (paused) {
       const back = pauseRewind();
       paused = false;
@@ -1600,6 +1613,8 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       showOsd(true);
     }
     toggleClass(el, 'paused', paused);
+    renderControls();
+    drawCountdown();
     report(paused ? 'paused' : 'playing');
   }
 
@@ -1681,13 +1696,15 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     if (mode === 'direct' || fromShare) applyTracks();
   }
 
-  // quiet: Velox's own little rewind, so no subtitles for it.
-  async function commitSeek(quiet) {
+  // quiet: Velox's own little rewind, so no subtitles for it. A paused video stays
+  // paused at the new place unless play: OK or Play went there.
+  async function commitSeek(quiet, play = quiet) {
     clearTimeout(seekTimer);
     if (seekTarget == null) return;
     const target = seekTarget;
     seekTarget = null;
     const from = position;
+    const wasPaused = paused;
     if (!quiet && target < position - 1000) rewindSubs(position);
     toggleClass(el, 'seeking', false);
     showOsd();
@@ -1697,14 +1714,27 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
         toggleClass(spinner, 'on', true);
         await player.seek(target - partStart);
         toggleClass(spinner, 'on', false);
-        if (paused) togglePause();
+        if (paused && wasPaused && play) togglePause();
+        else if (paused) stayed(target);
       } else {
+        afterOpen = wasPaused && !play ? 'stay' : '';
         await open(target);
+        if (afterOpen === 'stay' && alive && started && !paused) { togglePause(); stayed(target); } // it opens playing
+        if (started) afterOpen = '';
       }
     } catch (e) {
+      afterOpen = '';
       warn('seek failed, reopening', e.message);
       open(fromShare && !duration ? from : target).catch(err => failed(err.message));
     }
+  }
+
+  // Paused there: no little rewind to before it when it plays on.
+  function stayed(at) {
+    pausedAt = { when: Date.now(), position: at };
+    renderProgress(at);
+    showOsd(true);
+    report('paused');
   }
 
   // --- Chapters ----------------------------------------------------------
@@ -1813,14 +1843,14 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
         return true;
       case 'enter':
         closeChapters();
-        goToChapter(chapterIndex);
+        goToChapter(chapterIndex, true);
         return true;
-      case 'back': case 'up': closeChapters(); showOsd(); return true;
+      case 'back': case 'up': closeChapters(); backToButton(CHAPTERS_CTL); return true;
     }
     return true;
   }
 
-  function goToChapter(i) {
+  function goToChapter(i, play) {
     if (!started || !chapters[i]) return;
     seekTarget = inside(chapters[i].startTimeOffset);
     toggleClass(el, 'seeking', true);
@@ -1828,7 +1858,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     renderProgress(seekTarget);
     showOsd(true);
     clearTimeout(seekTimer);
-    seekTimer = setTimeout(commitSeek, SEEK_COMMIT_MS);
+    seekTimer = setTimeout(() => commitSeek(false, play), SEEK_COMMIT_MS);
   }
 
   // --- Play queue --------------------------------------------------------
@@ -1929,7 +1959,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
         goTo(pick, { offset: pick.viewOffset || 0, queue: rest, repeat: rep });
         return true;
       }
-      case 'back': case 'up': closeQueue(); showOsd(); return true;
+      case 'back': case 'up': closeQueue(); backToButton(QUEUE_CTL); return true;
     }
     return true;
   }
@@ -2004,7 +2034,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     const from = fc ? (markerMode('credits') === 'auto' ? Infinity : fc.startTimeOffset)
       : duration > 2 * UPNEXT_LEAD ? duration - UPNEXT_LEAD : Infinity;
     const inFinal = ms >= from && (item.type === 'episode' || queue.length > 0) && !noNext && !repeatsThis();
-    if (inFinal && upnextState === 'none' && !upnextDismissed) showUpnext(false);
+    if (inFinal && upnextState === 'none' && !upnextDismissed) showUpnext(false, !fc);
     else if (!inFinal && upnextState === 'credits') hideUpnext();
     let m = markers.find(x => !x.dismissed && ms >= x.startTimeOffset && ms < x.endTimeOffset - 1000) || null;
     if (m === fc && inFinal) m = null;
@@ -2037,7 +2067,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       return;
     }
     seekTarget = inside(m.endTimeOffset);
-    commitSeek();
+    commitSeek(false, true);
   }
 
   // --- Audio / subtitle picker and options ------------------------------
@@ -2516,8 +2546,8 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
 
   function panelKey(action) {
     if (action === 'back') {
-      if (panelMode === 'search') openPanel();
-      else closePanel();
+      if (panelMode === 'search') openPanel(1);
+      else { closePanel(); backToButton(panelMode === 'options' ? OPTIONS_CTL : SUBS_CTL); }
       return true;
     }
     if (panelMode === 'options') return optionsKey(action);
@@ -2635,7 +2665,12 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     noteTimer = setTimeout(() => toggleClass(noteEl, 'hidden', true), 3000);
   }
 
-  async function showUpnext(ending) {
+  // toEnd: no credits mark says the story is over, so it counts down to the end
+  // of the video, and the next one starts there (finished()).
+  let drawCountdown = () => {};
+  let countsToEnd = false;
+  const cardWaits = () => paused || !!editor || listening || [panel, chapterStrip, queueStrip].some(x => !x.classList.contains('hidden'));
+  async function showUpnext(ending, toEnd = false) {
     upnextState = ending ? 'end' : 'credits';
     renderControls();
     nextItem = await loadNext();
@@ -2662,17 +2697,34 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     const label = h('div', 'upnext-label', text);
     h('div', 'upnext-title', text).textContent = ep ? nextItem.grandparentTitle || nextItem.title : nextItem.title;
     h('div', 'upnext-sub', text).textContent = ep ? episodeLabel(nextItem) + '  ' + episodeTitle(nextItem) : String(nextItem.year || '');
-    h('div', 'upnext-hint', text).textContent = asleep ? 'Still watching? OK to keep going · Back to stop'
-      : 'OK to play now · Back to ' + (ending ? 'stop' : 'keep watching');
+    const hint = h('div', 'upnext-hint', text);
+    h('b', '', hint).textContent = asleep ? 'Keep going' : 'Play now';
+    h('span', '', hint).textContent = 'Back to ' + (ending ? 'stop' : 'keep watching');
+    countsToEnd = toEnd && !!seconds;
+    const span = countsToEnd ? UPNEXT_LEAD / 1000 : seconds;
+    const toGo = () => Math.max(0, Math.floor((duration - position) / 1000)); // as the seek bar's own
+    let over = 0;
     const fill = h('i', '', h('div', 'upnext-bar', upnext));
     const render = () => {
-      setText(label, asleep ? 'Still watching?' : seconds ? 'Up next in ' + left : 'Up next');
-      setTransform(fill, 'scaleX(' + (seconds ? (seconds - left) / seconds : 0).toFixed(3) + ')');
+      if (countsToEnd) left = toGo();
+      setText(label, asleep ? 'Still watching?' : seconds ? (paused && !ending ? 'Up next · paused' : 'Up next in ' + left) : 'Up next');
+      setTransform(fill, 'scaleX(' + (seconds ? Math.min(1, Math.max(0, (span - left) / span)) : 0).toFixed(3) + ')');
     };
+    drawCountdown = render;
     render();
     toggleClass(upnext, 'hidden', false);
+    toggleClass(el, 'next-on', true);
+    renderControls();
     if (!seconds) return;
     upnextTimer = setInterval(() => {
+      if (countsToEnd) {
+        render();
+        // Past its stated length and no end in sight: on to the next all the same.
+        over = left > 0 || cardWaits() ? 0 : over + 1;
+        if (over > END_LATE_S) { countAutoplay(); playNext(); }
+        return;
+      }
+      if (!ending && cardWaits()) return;
       left--;
       render();
       if (left <= 0) {
@@ -2698,7 +2750,10 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   function hideUpnext() {
     clearInterval(upnextTimer);
     upnextState = 'none';
+    drawCountdown = () => {};
+    countsToEnd = false;
     toggleClass(upnext, 'hidden', true);
+    toggleClass(el, 'next-on', false);
     renderControls();
   }
 
@@ -2714,6 +2769,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     clearTimeout(subTimer);
     clearSubs();
     player.close();
+    const counted = countsToEnd && !!nextItem && !cardWaits(); // the card has said so all along
     hideUpnext();
     if (preroll) { nextPreroll(false); return; }
     if (sleepEnd()) { exit(); return; } // Sleep timer: at the end of this video
@@ -2728,6 +2784,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     }
     fillRepeat();
     if (!queue.length && item.type !== 'episode') { exit(); return; }
+    if (counted) { countAutoplay(); playNext(); return; }
     showUpnext(true);
   }
 
@@ -2891,7 +2948,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       // works on the video.
       if (upnextState === 'credits' && !editor && !listening && !upnext.classList.contains('hidden') && panel.classList.contains('hidden')
           && chapterStrip.classList.contains('hidden') && queueStrip.classList.contains('hidden') && (ctlIndex < 0 || ctlAuto) && seekTarget == null) {
-        if (action === 'enter') { playNext(); return true; }
+        if (action === 'enter' && !paused) { playNext(); return true; }
         if (action === 'back') { upnextDismissed = true; hideUpnext(); return true; }
       }
       if (editor) return editor.panel.key(action);
@@ -2938,12 +2995,12 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       }
       switch (action) {
         case 'enter':
-          if (seekTarget != null) commitSeek();
+          if (seekTarget != null) commitSeek(false, true);
           else if (el.classList.contains('osd-on') || paused) togglePause();
           else showOsd();
           return true;
-        case 'playpause': if (seekTarget != null) commitSeek(); else togglePause(); return true;
-        case 'play': if (paused) togglePause(); return true;
+        case 'playpause': if (seekTarget != null) commitSeek(false, true); else togglePause(); return true;
+        case 'play': if (seekTarget != null) commitSeek(false, true); else if (paused) togglePause(); return true;
         case 'pause': if (!paused) togglePause(); return true;
         case 'left': case 'rw': seekBy(-1); return true;
         case 'right': case 'ff': seekBy(1); return true;
@@ -2963,7 +3020,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
         case 'stop': exit(); return true;
         case 'back':
           if (seekTarget != null) { seekTarget = null; toggleClass(el, 'seeking', false); renderProgress(position); showOsd(); return true; }
-          if (el.classList.contains('osd-on') && !paused) { hideOsd(); return true; }
+          if (el.classList.contains('osd-on')) { hideOsd(); return true; }
           if (preroll) { nextPreroll(true); return true; } // a trailer: Back goes on to the movie
           exit();
           return true;

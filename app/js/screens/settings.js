@@ -64,7 +64,7 @@ const MATRIX_TRAILS = { short: 'Short', normal: 'Normal', long: 'Long' };
 // A setting with more values than this: OK opens a list of them to pick from.
 const MENU_NAMES = { open: 'When opened', always: 'Always', never: 'Icons with tooltip', none: 'Icons only' }; // a left menu's
 const LIST_FROM = 5;
-const EXPANDS = { off: 'Off', rest: 'After a moment', move: 'As you move' };
+const EXPANDS = { off: 'Off', rest: 'After a moment', move: 'At once' };
 const OPENINGS = { classic: 'Classic', fly: 'Through the V', facade: 'Falling front', dominoes: 'Dominoes', lever: 'Lever', tumbleweed: 'Tumbleweed', random: 'Random', off: 'Off' };
 // Night sky: Auto names the band the time zone gives.
 const nightSkies = () => Object.assign({ auto: 'Auto (' + SKY_BANDS[zoneBand()].name + ')' },
@@ -311,7 +311,7 @@ export function SettingsScreen() {
       tip(cycleRow('Row focus', 'rowFocus', { left: 'Fixed on the left', middle: 'Follows to the middle' }),
         'Where the focused tile sits in a row: fixed on the left while the row slides (as Plex), or moving to the middle.'),
       tip({ label: 'Expand cards', value: EXPANDS[expandNow()], run: () => moveExpand(1), adjust: moveExpand },
-        'A poster on Home or in a library\'s Recommended widens into its artwork: when you rest on it, or at once as you move.'),
+        'A poster on Home or in a library\'s Recommended widens into its artwork: after a moment on it, or as soon as you land on it.'),
       tip(cycleRow('Focus style', 'focusStyle', FOCUS_STYLES), 'How the focused tile stands out.'),
       tip(toggleRow('Focus animation', 'focusAnimation'), 'The focus glides from tile to tile instead of jumping.'),
       tip(toggleRow('Scroll long titles', 'scrollTitles'), 'A title too long to fit, on the focused poster or at the top of a menu, scrolls round so you can read it all. Off: it ends in “…”.'),

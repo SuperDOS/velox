@@ -157,6 +157,8 @@ export function applyLook(l, subs, placed, picture) {
   const from = top ? at : H - at;
   st.setProperty('--sub-at', from + 'px');
   st.setProperty('--sub-osd', Math.max(from, top ? 300 : 340) + 'px');
+  st.setProperty('--sub-next', Math.max(from, top ? from : 370) + 'px'); // clear of the up-next card, and of it above the controls
+  st.setProperty('--sub-next-osd', Math.max(from, top ? 300 : 550) + 'px');
   st.setProperty('--sub-strip', Math.max(from, top ? 300 : 450) + 'px');
   // Sideways: the block narrows as it moves, so long lines wrap on the screen.
   const shift = W * l.x / 100;

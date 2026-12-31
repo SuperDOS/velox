@@ -258,6 +258,8 @@ runs the same app code as the TV.</sub>
 ### Detail pages
 
 - **Ratings** from Rotten Tomatoes, IMDb and TMDB, in colour or grey.
+- **Episode ratings:** a show's Ratings button opens all of its episodes on one page, a
+  column per season with each episode's IMDb or TMDB score in colour.
 - **Ratings & Reviews:** a row of review cards like Plex Web's: Plex users' reviews in
   Plex's order (the most commented and liked first) with their stars and counts, then
   Rotten Tomatoes critics' quotes (users, critics, both or neither); OK reads one in
@@ -339,7 +341,8 @@ runs the same app code as the TV.</sub>
 - **Sleep timer:** 15–90 minutes or the end of the video.
 - **Play queue:** see what plays next (the rest of the season, a shuffle or a
   playlist) and jump to any of it.
-- **Up next** with autoplay, and **Still watching?** after hours or a number of episodes
+- **Up next** with autoplay (it waits while you're paused, and lets a video without marked
+  credits play to its end), and **Still watching?** after hours or a number of episodes
   without the remote.
 - **Movies in several files** play through, part after part.
 - **Resume**, with progress synced back to Plex.
@@ -356,7 +359,7 @@ runs the same app code as the TV.</sub>
 - **Row focus:** the focus follows along a row to the middle and the row slides under
   it there, or stays in the first place as in Plex's own apps (Settings → Look).
 - **Expand cards** (off by default): a poster on Home or in a library's Recommended widens
-  into its artwork, an episode into its own picture; when you rest on it, or as you move.
+  into its artwork, an episode into its own picture; after a moment, or as soon as you land on it.
 - **Focus style:**
   - Border: a border that glides between posters
   - Spotlight: the rest of the row dims
@@ -491,10 +494,10 @@ go.
 | Play/Pause | Play whatever is focused, or pause and resume |
 | Hold OK on a tile | Item menu: resume or restart, mark watched or unwatched (also whole seasons and shows), rate, fix match, file info, add to Watchlist, remove from Continue Watching, Request… (Seerr), Recap… (YouTube) |
 | Hold an arrow | After a second, rows move five tiles at a time and library grids three rows |
-| Back | Go back (while watching, the first press hides the controls). At the top of Home, back to the TV with Velox kept open, as the Home key does |
+| Back | Go back (while watching or paused, the first press hides the controls). At the top of Home, back to the TV with Velox kept open, as the Home key does |
 | ▲ at the top of a page two or more pages in | Home and Settings buttons (◄► between them): Home jumps straight there from however deep you are, Settings opens over the page; ▼ or Back dismisses them |
 | ◄ ► while watching | Seek; hold to go faster |
-| ▼ while watching | The control row: Stop, jump back, play/pause, jump forward, Chapters, Audio & Subtitles (including search), and Options (quality, playback info, subtitle look and sync) |
+| ▼ while watching | The control row: Stop, jump back, play/pause, jump forward, Audio & Subtitles (including search), Play queue, Chapters, Repeat, and Options (quality, playback info, subtitle look and sync) |
 | CH ▲ / CH ▼ while watching | Next chapter / start of this chapter (press again for the one before) |
 | OK during an intro | Skip intro |
 | CH ▲ / CH ▼ | Jump by letter in a library |

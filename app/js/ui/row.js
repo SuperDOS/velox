@@ -13,12 +13,12 @@ import { W } from '../util/screen.js';
 import { magnify, magnifySpread } from './focusfx.js';
 import { pref } from '../util/prefs.js';
 import { holdJump } from '../input.js';
-import { OpenCard, expands, opensOnMove, canOpen, REST_MS } from './opencard.js';
+import { OpenCard, expands, opensAtOnce, canOpen, REST_MS } from './opencard.js';
 
 const GAP = 28;
 const LEFT = 96;
 const RIGHT = 96;   // the last tile stops this far from the right edge
-const HELD_MS = 160; // expand cards on the move: an arrow held down opens only where it stops
+const LAND_MS = 120; // expand cards at once: the poster is seen selected, then it's open
 
 export class Row {
   constructor({ title, kind = 'poster', size = KINDS[kind], items = [], caption = false, onFocus, onSelect, more = null, left = LEFT, width = W, expand = false }) {
@@ -51,8 +51,9 @@ export class Row {
     this.expand = expand && expands(kind);
     this.resting = '';  // the title the focus is on, while the row is in use
     this.opened = '';   // the one that has widened
-    this.onMove = this.expand && opensOnMove();
-    if (this.onMove) { this.el.classList.add('xmove'); this.pictures = new Map(); this.was = { index: 0, extra: 0 }; }
+    this.atOnce = this.expand && opensAtOnce();
+    if (this.atOnce) this.el.classList.add('xquick');
+    this.pictures = new Map();
     this.captionH = caption ? 70 : 0;
     clip.style.height = (this.size.h + this.captionH + 24) + 'px';
     // Pop and Magnify grow the focused poster 10%: room under it, or it
@@ -123,7 +124,6 @@ export class Row {
     this.active = on;
     toggleClass(this.el, 'active', on);
     if (this.expand) this.rest();
-    if (this.onMove) this.render();
   }
 
   focusIndex(i) {
@@ -141,85 +141,33 @@ export class Row {
     if (key === this.resting) return;
     this.resting = key;
     clearTimeout(this.restTimer);
-    if (this.onMove) {
-      const open = !!key && canOpen(item);
-      const held = document.documentElement.classList.contains('fast');
-      this.opened = open && !held ? key : '';
-      this.turn = true; // render() goes on with it, once the tiles are placed
-      if (open && held) this.restTimer = setTimeout(() => { if (this.resting === key) { this.opened = key; this.turn = true; this.render(); } }, HELD_MS);
-      return;
-    }
     if (this.opened) this.openTo('');
-    if (key) this.restTimer = setTimeout(() => this.openCard(item, key), REST_MS);
+    if (!key) return;
+    this.restTimer = setTimeout(() => this.openCard(item, key), this.atOnce ? LAND_MS : REST_MS);
+    // At once: its picture is on its way before the focus has landed (not for each one a held arrow passes).
+    if (this.atOnce && !document.documentElement.classList.contains('fast')) this.picture(item);
   }
 
   // The picture and logo of a title, fetched once and kept for the few around the focus.
   picture(item) {
+    if (!this.card) this.card = new OpenCard(this.track, this.size);
     const key = (item.$srv || '') + ':' + item.ratingKey;
-    let p = this.pictures.get(key);
-    if (!p) {
-      p = { got: undefined };
-      p.done = this.card.fetch(item).catch(() => null).then(got => { p.got = got; return got; });
-    }
+    const p = this.pictures.get(key) || this.card.fetch(item).catch(() => null);
     this.pictures.delete(key);
     this.pictures.set(key, p); // the last used last
     if (this.pictures.size > 9) this.pictures.delete(this.pictures.keys().next().value);
     return p;
   }
 
-  // Expand cards on the move, from render(): the last card folds where its poster
-  // now goes, the other one opens over the focused poster, from where that was.
-  turnCard(extra) {
-    const was = this.was;
-    this.was = { index: this.index, extra };
-    this.turn = false;
-    if (!this.card) {
-      if (!this.opened) return;
-      this.card = new OpenCard(this.track, this.size);
-      this.other = new OpenCard(this.track, this.size);
-    }
-    if (was.extra) {
-      this.card.place(was.index * this.step + (was.index > this.index ? extra : 0));
-      this.card.cover(false);
-      [this.card, this.other] = [this.other, this.card];
-    }
-    toggleClass(this.el, 'xopen', !!this.opened);
-    if (!this.opened) return;
-    const card = this.card, key = this.opened, item = this.current(), tile = this.pool[this.index % this.poolSize];
-    const p = this.picture(item);
-    if (p.got === null) { this.shutCard(key); return; }
-    card.cover(false);
-    card.fill(item, tile, p.got || { art: null, name: null });
-    card.place(this.index * this.step + (this.index > was.index ? was.extra : 0), true);
-    card.place(this.index * this.step);
-    card.cover(true);
-    if (!p.got) p.done.then(got => {
-      if (this.opened !== key || this.card !== card) return;
-      if (got) card.fill(item, tile, got); else this.shutCard(key);
-    });
-    clearTimeout(this.aheadTimer);
-    this.aheadTimer = setTimeout(() => {
-      if (this.opened !== key) return;
-      [1, -1, 2].forEach(d => { const it = this.items[this.index + d]; if (it && canOpen(it)) this.picture(it); });
-    }, 60);
-  }
-
-  // It turned out to have no picture: back to the poster.
-  shutCard(key) {
-    if (this.opened !== key) return;
-    this.opened = '';
-    this.turn = true;
-    this.render();
-  }
-
   async openCard(item, key) {
-    if (!this.card) this.card = new OpenCard(this.track, this.size);
-    const got = await this.card.fetch(item).catch(() => null);
+    const got = await this.picture(item);
+    if (this.atOnce && this.resting === key) [1, -1, 2].forEach(d => { const it = this.items[this.index + d]; if (it && canOpen(it)) this.picture(it); });
     if (!got || this.resting !== key || !this.el.isConnected) return;
     const tile = this.pool[this.index % this.poolSize];
     if (tile.index !== this.index) return;
     this.card.fill(this.current(), tile, got);
     setTransform(this.card.el, 'translateX(' + this.index * this.step + 'px)');
+    if (this.atOnce) { this.openTo(key); return; }
     // Drawn covered for a frame first, so it's uncovered from there.
     requestAnimationFrame(() => requestAnimationFrame(() => { if (this.resting === key) this.openTo(key); }));
   }
@@ -265,10 +213,9 @@ export class Row {
     const centre = Math.round((this.viewW - this.size.w) / 2);
     this.scroll = pref('rowFocus') === 'left' ? x : Math.max(0, Math.min(maxScroll, x - centre));
     // An open card: those after it move along, and the row slides only as far as it takes to fit.
-    const wide = Math.round(this.size.h * 16 / 9);
-    const extra = this.opened ? wide - this.size.w + 12 : 0; // 12: it's a little bigger too (Pop, Magnify)
-    if (extra) this.scroll = Math.max(this.scroll, x + wide - this.viewW);
-    const moving = this.onMove || this.expand && /\bx(open|shut)\b/.test(this.el.className);
+    const extra = this.opened ? this.card.w - this.size.w + 12 : 0; // 12: it's a little bigger too (Pop, Magnify)
+    if (extra) this.scroll = Math.max(this.scroll, x + this.card.w - this.viewW);
+    const moving = this.expand && /\bx(open|shut)\b/.test(this.el.className);
     // Tiles from the screen's left edge to its right edge.
     const first = Math.max(0, Math.floor((this.scroll - this.left) / this.step));
     const last = Math.min(this.items.length, first + this.poolSize);
@@ -300,7 +247,6 @@ export class Row {
       const d = Math.abs(at - this.index);
       magnify(this.moreFx, d <= this.spread ? d : -1);
     }
-    if (this.turn) this.turnCard(extra);
     setTransform(this.track, 'translateX(' + (-this.scroll) + 'px)');
     setTransform(this.ring, 'translateX(' + (x - this.scroll) + 'px)');
   }

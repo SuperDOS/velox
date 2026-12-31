@@ -15,6 +15,7 @@ import * as router from '../router.js';
 import { playItem, playEpisodes, openPerson, openTitle, notInLibrary, itemMenu, selectEpisode, addToPlaylistMenu, addToCollectionMenu, collectionTarget } from '../nav.js';
 import { isAdmin } from '../homeUsers.js';
 import { SeasonScreen } from './season.js';
+import { openRatings } from './ratingsgrid.js';
 import { enabled as seerrEnabled } from '../plex/seerr.js';
 import { openRequest, requestLabel } from '../ui/request.js';
 import { CommonSenseScreen } from './commonsense.js';
@@ -26,7 +27,7 @@ import { blurSummary } from '../ui/spoilertext.js';
 import { showMenu } from '../ui/menu.js';
 import { pref, hidesWatched, isWatched, originalTitleMode } from '../util/prefs.js';
 import { latinTitle, cachedLatin } from '../plex/latin.js';
-import { H } from '../util/screen.js';
+import { W, H } from '../util/screen.js';
 import { recordChoice, showTracks, setShowTracks, showLanguages, languageName } from '../player/tracks.js';
 import { trackSettings, cachedTrackSettings, tagName } from '../plex/tracklangs.js';
 import { onTitleChange } from '../plex/events.js';
@@ -346,6 +347,7 @@ export function DetailScreen(initial, { autoplay = false } = {}) {
       add(icons.play, 'Play all', () => playEpisodes(item));
       add(icons.shuffle, 'Shuffle', () => playEpisodes(item, { random: true }));
     }
+    if (item.type === 'show' && !item.missing && item.leafCount > 1) add(icons.star, 'Ratings', () => openRatings(item));
     if (!hidden() && summary.scrollHeight > summary.clientHeight + 2) add(icons.info, 'Synopsis', openMore);
     // More than one file for this title: pick which to play.
     const versions = isShowLike() ? [] : allVersions();
@@ -517,6 +519,14 @@ export function DetailScreen(initial, { autoplay = false } = {}) {
     toggleClass(advisoryEl, 'focus', zone === 'advisory');
     toggleClass(activityEl, 'focus', zone === 'activity');
     buttons.forEach((b, i) => toggleClass(b.el, 'focus', zone === 'buttons' && i === buttonIndex));
+    // More buttons than fit: the row slides to keep the one with the focus (and a bit of the next) on the screen.
+    const b = zone === 'buttons' && buttons[buttonIndex] && buttons[buttonIndex].el;
+    if (b) {
+      const last = buttons[buttons.length - 1].el;
+      const end = last.offsetLeft + last.offsetWidth - buttons[0].el.offsetLeft - (W - 192);
+      const need = b.offsetLeft + b.offsetWidth - buttons[0].el.offsetLeft - (W - 192) + (b === last ? 0 : 120);
+      setTransform(buttonsEl, 'translateX(' + -Math.round(Math.max(0, Math.min(end, need))) + 'px)');
+    }
     if (seasonRow) seasonRow.setActive(zone === 'seasons');
     if (episodes && episodes.row) episodes.row.setActive(zone === 'episodes');
     if (cast) cast.setActive(zone === 'cast');
