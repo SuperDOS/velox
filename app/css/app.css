@@ -1650,7 +1650,16 @@ html.no-anim .row.active .tile.mag0.xon .tile-frame { transition: none; }
 .xshut .tile, .xshut .row-track { transition: transform 500ms var(--ease); }
 html.fast .xshut .tile, html.fast .xshut .row-track, html.fast .xcard-clip, html.fast .xcard-inner { transition-duration: 110ms; }
 html.fast .xcard:not(.in) { transition: opacity 80ms ease 60ms, visibility 0s 140ms; }
-html.no-anim .xcard, html.no-anim .xcard-body, html.no-anim .xcard-clip, html.no-anim .xcard-inner, html.no-anim .xcard-ring,
+/* Open as you move: everything goes with the row, in its time. */
+.xmove .tile, .xmove .row-track { transition: transform 260ms var(--ease); }
+.xmove .xcard { transition: transform 260ms var(--ease), opacity 60ms ease 200ms, visibility 0s 260ms; }
+.xmove .xcard.in { transition: transform 260ms var(--ease); }
+.xmove .xcard-clip, .xmove .xcard-inner, .xmove .xcard.in .xcard-clip, .xmove .xcard.in .xcard-inner { transition-duration: 260ms; }
+.xmove .xcard-inner { background: var(--raised); }
+.xmove .xcard.in .xcard-ring { transition: opacity 100ms ease 160ms; }
+html .row.xmove.active .tile.mag0.xon .tile-frame { transition: none; }
+html.fast .xmove .tile, html.fast .xmove .row-track, html.fast .xmove .xcard, html.fast .xmove .xcard-clip, html.fast .xmove .xcard-inner { transition-duration: 110ms; }
+html.no-anim .xmove .tile, html.no-anim .xmove .row-track, html.no-anim .xcard, html.no-anim .xcard-body, html.no-anim .xcard-clip, html.no-anim .xcard-inner, html.no-anim .xcard-ring,
 html.no-anim .xopen .tile, html.no-anim .xopen .row-track, html.no-anim .xshut .tile, html.no-anim .xshut .row-track { transition: none !important; }
 
 /* Settings → Appearance → Focus animation off: every style jumps (after the rules above, to win). */

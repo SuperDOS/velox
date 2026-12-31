@@ -128,7 +128,7 @@ runs the same app code as the TV.</sub>
 - **Home's menu** along the top, or down the left side with an icon each: names when it's
   opened, always, or never.
 - **Startup animations:** the classic one, or one that opens straight onto Home: through
-  the V, a falling front, dominoes, a lever or a tumbleweed; or a different one each time
+  the V, a falling front, dominoes, a lever or a tumbleweed; or a random one each time
   (Settings → Home → Starting up).
 - **Your own top bar:** each user can reorder the libraries, pinned items and icons (and the
   pinned ones among themselves), and hide the ones they don't use (Settings stays).
@@ -355,8 +355,8 @@ runs the same app code as the TV.</sub>
 - **Interface size:** from Large (across the room) down to Smallest (up close).
 - **Row focus:** the focus follows along a row to the middle and the row slides under
   it there, or stays in the first place as in Plex's own apps (Settings → Look).
-- **Expand cards** (off by default): rest on a poster on Home or in a library's Recommended
-  and it widens into its artwork, an episode into its own picture.
+- **Expand cards** (off by default): a poster on Home or in a library's Recommended widens
+  into its artwork, an episode into its own picture; when you rest on it, or as you move.
 - **Focus style:**
   - Border: a border that glides between posters
   - Spotlight: the rest of the row dims

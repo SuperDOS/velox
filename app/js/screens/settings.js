@@ -64,7 +64,8 @@ const MATRIX_TRAILS = { short: 'Short', normal: 'Normal', long: 'Long' };
 // A setting with more values than this: OK opens a list of them to pick from.
 const MENU_NAMES = { open: 'When opened', always: 'Always', never: 'Icons with tooltip', none: 'Icons only' }; // a left menu's
 const LIST_FROM = 5;
-const OPENINGS = { classic: 'Classic', fly: 'Through the V', facade: 'Falling front', dominoes: 'Dominoes', lever: 'Lever', tumbleweed: 'Tumbleweed', random: 'A different one each time', off: 'Off' };
+const EXPANDS = { off: 'Off', rest: 'After a moment', move: 'As you move' };
+const OPENINGS = { classic: 'Classic', fly: 'Through the V', facade: 'Falling front', dominoes: 'Dominoes', lever: 'Lever', tumbleweed: 'Tumbleweed', random: 'Random', off: 'Off' };
 // Night sky: Auto names the band the time zone gives.
 const nightSkies = () => Object.assign({ auto: 'Auto (' + SKY_BANDS[zoneBand()].name + ')' },
   ...Object.keys(SKY_BANDS).map(k => ({ [k]: SKY_BANDS[k].name })));
@@ -309,7 +310,8 @@ export function SettingsScreen() {
       { heading: 'Focus' },
       tip(cycleRow('Row focus', 'rowFocus', { left: 'Fixed on the left', middle: 'Follows to the middle' }),
         'Where the focused tile sits in a row: fixed on the left while the row slides (as Plex), or moving to the middle.'),
-      tip(toggleRow('Expand cards', 'expandCards'), 'Rest on a poster on Home or in a library\'s Recommended and it widens into its artwork.'),
+      tip({ label: 'Expand cards', value: EXPANDS[expandNow()], run: () => moveExpand(1), adjust: moveExpand },
+        'A poster on Home or in a library\'s Recommended widens into its artwork: when you rest on it, or at once as you move.'),
       tip(cycleRow('Focus style', 'focusStyle', FOCUS_STYLES), 'How the focused tile stands out.'),
       tip(toggleRow('Focus animation', 'focusAnimation'), 'The focus glides from tile to tile instead of jumping.'),
       tip(toggleRow('Scroll long titles', 'scrollTitles'), 'A title too long to fit, on the focused poster or at the top of a menu, scrolls round so you can read it all. Off: it ends in “…”.'),
@@ -677,6 +679,14 @@ export function SettingsScreen() {
     const run = keys.length > LIST_FROM ? () => pickFrom(label, key, map) : () => cycle(key, map, 1);
     return { label, value: map[pref(key)] || map[keys[0]], run, adjust: dir => cycle(key, map, dir) };
   }
+  // Expand cards: on (true) is how it was before there were two ways.
+  const expandNow = () => pref('expandCards') === 'move' ? 'move' : pref('expandCards') ? 'rest' : 'off';
+  function moveExpand(dir) {
+    const keys = Object.keys(EXPANDS);
+    setPref('expandCards', { off: false, rest: true, move: 'move' }[keys[(keys.indexOf(expandNow()) + dir + keys.length) % keys.length]]);
+    build();
+  }
+
   // Startup animation: which one, or off (a setting of its own from before there were more).
   function openingRow() {
     const keys = Object.keys(OPENINGS);

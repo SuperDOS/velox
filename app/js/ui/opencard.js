@@ -6,6 +6,10 @@
 // for an old TV): the wide card is laid out whole, once, over the poster, and
 // uncovered by two transforms, the clip coming from the left as its content
 // goes the other way. The picture and logo are fetched and decoded before.
+//
+// Two ways (pref expandCards): 'rest' (kept as true) waits for the focus to rest;
+// 'move' opens the next as you go, the last one folding meanwhile (two cards by
+// turns), its neighbours' pictures fetched ahead.
 import { h, setTransform, toggleClass } from '../util/dom.js';
 import { serverOf } from '../session.js';
 import { pref } from '../util/prefs.js';
@@ -43,6 +47,13 @@ export class OpenCard {
     this.cover(false);
   }
 
+  // Along the row; at once: put there, not slid.
+  place(x, atOnce) {
+    if (atOnce) this.el.style.transition = 'none';
+    setTransform(this.el, 'translateX(' + x + 'px)');
+    if (atOnce) { void this.el.offsetWidth; this.el.style.transition = ''; }
+  }
+
   cover(open) {
     const away = this.w - this.size.w;
     setTransform(this.clip, 'translateX(' + (open ? 0 : -away) + 'px)');
@@ -53,7 +64,7 @@ export class OpenCard {
   // What the card needs for item; null when it has no artwork of its own shape.
   async fetch(item) {
     const server = serverOf(item);
-    if (!server || item.type === 'playlist' || item.type === 'collection') return null;
+    if (!server || !canOpen(item)) return null;
     const episode = item.type === 'episode';
     if (episode && !item.missing) {
       // A season whose episodes all share one picture: the right one instead.
@@ -61,7 +72,6 @@ export class OpenCard {
       useKnownStills([item]);
     }
     const path = episode ? item.thumb || item.grandparentArt : item.art;
-    if (!path) return null;
     const logo = (item.Image || []).find(i => i.type === 'clearLogo');
     const blurred = path === item.thumb && spoilerPicture(item);
     const [art, name] = await Promise.all([
@@ -72,10 +82,10 @@ export class OpenCard {
   }
 
   // tile: the poster's, whose marks (progress, badge, episode…) it keeps.
+  // art: null while it's still on its way.
   fill(item, tile, { art, name }) {
     this.inner.innerHTML = '';
-    art.className = 'xcard-art';
-    this.inner.appendChild(art);
+    if (art) { art.className = 'xcard-art'; this.inner.appendChild(art); }
     h('div', 'xcard-fade', this.inner);
     const shown = n => n && n.style.display !== 'none';
     const title = name || h('div', 'xcard-name', this.inner);
@@ -88,4 +98,8 @@ export class OpenCard {
   }
 }
 
-export const expands = kind => kind === 'poster' && pref('expandCards');
+export const expands = kind => kind === 'poster' && !!pref('expandCards');
+export const opensOnMove = () => pref('expandCards') === 'move';
+// Whether a title has a picture to widen into, as far as can be told at once.
+export const canOpen = item => item.type !== 'playlist' && item.type !== 'collection'
+  && !!(item.type === 'episode' ? item.thumb || item.grandparentArt : item.art);
