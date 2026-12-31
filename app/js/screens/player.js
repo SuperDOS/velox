@@ -1132,7 +1132,8 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   const inFile = s => isEmbeddedText(s) && isMkv();
   // A file share's as it is, not with its sound converted on the way: that
   // would have to read far more for each line.
-  const plainFile = () => part.file || part.key;
+  // (A Plex file's `file` is its path on the server, which can't be fetched.)
+  const plainFile = () => fromShare && part.file || part.key;
   const lineReaders = new Map(); // part:stream → Promise of its lines (filelines.js)
   function linesOf(s) {
     const key = part.id + ':' + s.id;
