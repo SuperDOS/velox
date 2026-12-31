@@ -1947,6 +1947,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
 
   // --- Skip intro / credits ---------------------------------------------
 
+  const INTRO_MAX = 300000; // a chapter longer than this isn't just an intro or recap
   // The server's intro and credits markers, plus (Settings → Playback →
   // Chapter markers) chapters whose names match the intro / recap / credits patterns:
   // when the server has none of that kind, or always.
@@ -1965,6 +1966,8 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
         if (used.has(i) || !re.test((c.tag || '').trim())) return;
         used.add(i);
         const end = c.endTimeOffset || (chs[i + 1] && chs[i + 1].startTimeOffset) || duration;
+        // With no chapter for what comes after it, an "Intro" lasts until the credits: where it ends isn't known.
+        if (type !== 'credits' && end - c.startTimeOffset > Math.min(INTRO_MAX, duration / 2 || INTRO_MAX)) return;
         if (end > c.startTimeOffset) list.push({ type, startTimeOffset: c.startTimeOffset, endTimeOffset: end, fromChapter: true });
       });
     });
