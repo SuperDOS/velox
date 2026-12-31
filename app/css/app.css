@@ -772,7 +772,7 @@ html.btn-icons-only .detail-buttons .btn span { display: none; }
 .update-clip { height: 520px; overflow: hidden; margin: 22px 14px 0; }
 .update-notes { transition: transform 200ms var(--ease); font: 500 25px/1.45 var(--body); color: var(--cream); }
 .update-h { margin: 22px 0 6px; font: 700 27px var(--display); }
-.update-h:first-child { margin-top: 0; }
+.update-notes > :first-child { margin-top: 0; }
 .update-li { position: relative; padding-left: 30px; margin-top: 6px; color: rgba(var(--cream-rgb), 0.85); }
 .update-li::before { content: '•'; position: absolute; left: 8px; }
 .update-p { margin-top: 10px; color: rgba(var(--cream-rgb), 0.85); }
