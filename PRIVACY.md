@@ -8,7 +8,7 @@ Velox does talk to other services to do its job. This page says which ones, what
 are sent and how to turn it off. Any service you connect to also sees your IP address,
 as with any website, and handles what it gets under its own privacy policy.
 
-*Last updated: 30 December 2026*
+*Last updated: 31 December 2026*
 
 ## What is kept on the TV
 
@@ -17,7 +17,7 @@ Everything Velox remembers is stored on the TV, in the app's own storage:
 - your Plex sign-in, and the servers and users it gives access to
 - your settings, and copies of some lists so that screens open faster
 - if you use them: your Trakt sign-in, the address and API key of Seerr, a YouTube API
-  key, the address for home automation, and the address, user name and password of your
+  key, and the address, user name and password of your
   file shares, with what you've watched there
 
 It isn't encrypted by Velox, so for a file share it's best to use an account that can only read
@@ -61,8 +61,6 @@ Velox under Authorized Devices in your Plex account.
   read from Wikipedia.
 - **File shares:** Velox connects straight to the NAS or computer you added. When you add one,
   it asks the addresses on your home network which of them share files.
-- **Home automation:** the address you enter is told when a video starts, pauses, ends
-  and so on. What you're watching is only included if you turn that on.
 - **Typing on your phone:** the page is served by the TV itself, on your own network.
 - **Check this TV:** the result is only sent if you scan the code and post it on GitHub
   yourself.

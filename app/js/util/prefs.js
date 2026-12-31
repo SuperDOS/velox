@@ -105,8 +105,6 @@ const DEFAULTS = {
   seerrApiKey: '',      // Seerr's API key: the TV can't keep Seerr's sign-in cookie, so calls carry the key and the person's Seerr id
   seerrHomeRow: true,   // Home: a Requests row of what's asked for and not here yet
   sonarrUrl: '',        // Sonarr for single episodes, when the address Seerr has for it doesn't work here; empty: found
-  eventsUrl: '',        // Settings → Home automation: told when a video starts, pauses, ends (js/events.js); empty: nothing is
-  eventsTitles: false,  // ...and what's playing, too
   showExplore: true,     // Explore (Plex Discover suggestions) in the Home top bar
   audioChannels: 'original', // most audio channels sent to the TV: 'original', '6' (5.1) or '2' (stereo); more is converted
   osdSummary: 'off',     // the player's controls: the summary under the title: 'off', 'paused' (only while paused) or 'always'

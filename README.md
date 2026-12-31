@@ -230,17 +230,6 @@ runs the same app code as the TV.</sub>
   a file share aren't sent, and all Velox reads from Trakt is your user name.
 - Velox uses Trakt but is not endorsed or certified by Trakt.
 
-### Home automation
-- **Playback events:** Velox can tell an address of your choice when a video starts, is paused,
-  resumes, reaches its end credits or finishes, and when you leave the player, so lights can
-  follow. Off until you give it an address. Settings → Home automation.
-- **What it sends:** a POST with JSON, `{"event": "paused"}`, as a Home Assistant webhook takes.
-  The events are `started`, `paused`, `resumed`, `credits`, `finished` and `stopped` (`stopped`
-  when the player is left, Home is pressed or the TV is turned off, never between episodes; `finished` also when a video is left
-  during its end credits), and `test` from Settings.
-- **What's playing** is left out unless you turn on *Tell what's playing*: then `type`, `title`,
-  `year`, `show`, `season`, `episode`, `ids`, `position` and `duration` (in seconds) come along.
-
 ### Season recaps (YouTube)
 
 - **Recap…** in a show's menu (hold OK, or ⋯ on its page): pick any aired season, even

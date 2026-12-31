@@ -35,7 +35,6 @@ import { fresh } from '../input.js';
 import { SubEditorScreen } from './subeditor.js';
 import { TvCheckScreen } from './tvcheck.js';
 import { showForm } from '../ui/form.js';
-import * as events from '../events.js';
 import * as trakt from '../trakt.js';
 import { showTraktCode } from '../ui/traktcode.js';
 import { shares, myShares, navIdOf, inHomeMenu, saveShare, removeShare, newId, whereIs, me, seenBy, showTo, checkShare, tidyHost, isForeign, findServers, sharesOn } from '../shares.js';
@@ -296,7 +295,6 @@ export function SettingsScreen() {
     ] },
     // The one whose server it is adds them, as with the server itself.
     ...(isAdmin() ? [{ name: 'File shares', icon: icons.folder, blurb: 'Folders on a NAS or computer, for videos that aren\'t in Plex.', single: true, rows: shareRows }] : []),
-    ...(isAdmin() ? [{ name: 'Home automation', icon: icons.bulb, blurb: 'Lights and more that follow what plays.', single: true, rows: eventRows }] : []),
     { name: 'Look', icon: icons.palette, blurb: 'Colours, size and text, focus, posters and badges, sounds.', rows: () => themeRows().concat([
       { heading: 'Size and text' },
       // Takes a restart to lay everything out again; OK applies the choice.
@@ -999,21 +997,6 @@ export function SettingsScreen() {
       tip({ label: 'Trakt logging', value: a.off ? 'Muted' : 'On', run: () => { trakt.setMuted(!a.off); build(); } },
         'Films and episodes, as they start, pause and end. Muted: nothing is sent until you turn it on again, here or in the player\'s Options. Trakt counts them as watched from 80%. Trailers and files from a share aren\'t sent.'),
     ];
-  }
-
-  // Home automation (js/events.js).
-  let eventsCheck = '';
-  function eventRows() {
-    const rows = [tip(textRow('Address', 'eventsUrl', 'http://homeassistant.home:8123/api/webhook/…', () => { eventsCheck = ''; }),
-      'Velox tells this address when a video starts, is paused, resumes, reaches its end credits or finishes, and when you leave the player. A Home Assistant webhook, for example. Empty: nothing is sent.')];
-    if (!events.address()) return rows;
-    const say = t => { eventsCheck = t; if (el.isConnected) build(); };
-    return rows.concat([
-      tip({ label: 'Send a test', value: eventsCheck || 'OK to send', run: () => { say('Sending…'); events.test().then(() => say('It answered'), e => say(e.message)); } },
-        'Sends the event “test” to the address.'),
-      tip(toggleRow('Tell what\'s playing', 'eventsTitles'),
-        'Off: only what happens is sent, which is enough for lights. On: the title, show, episode and how far in it is, too, for everyone who uses this TV.'),
-    ]);
   }
 
   // File shares (js/shares.js): the ones added, then adding one.
