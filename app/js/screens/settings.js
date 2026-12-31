@@ -2,7 +2,7 @@
 import { TABS } from '../ui/libtabs.js';
 import { DEV, VERSION } from '../config.js';
 import qrcode from '../vendor/qrcode.js';
-import { isNewer, newerRelease, knownRelease, showUpdate } from '../ui/update.js';
+import { isNewer, newerRelease, knownRelease, thisRelease, showUpdate } from '../ui/update.js';
 import { h, toggleClass, setTransform, setText } from '../util/dom.js';
 import { pref, setPref, ORIGINAL_TITLES, originalTitleMode, DENSITY_STEPS, AUDIO_CHANNELS, TEXT_SIZES, SKIP_STEPS, AUTOPLAY_STEPS, HOME_REFRESH_STEPS, SCREENSAVER_STEPS, STILL_WATCHING_STEPS, STILL_WATCHING_EPISODES } from '../util/prefs.js';
 import { session, signOut, useServer, signIn } from '../session.js';
@@ -380,6 +380,8 @@ export function SettingsScreen() {
     { name: 'About', icon: icons.info, blurb: 'The version, the source code and supporting Velox.', single: true, rows: () => [
       tip({ label: 'Version', value: VERSION + (DEV ? ' (dev)' : ''), run: () => {} }, 'Velox for Samsung TV.'),
       tip({ label: 'Updates', value: updateLabel(), run: checkUpdate }, 'OK looks on GitHub for a newer Velox and shows what\'s new in it.'),
+      tip({ label: 'What\'s new', value: newsState || 'In ' + VERSION, run: showNews }, 'What came with the version on this TV.'),
+      tip(toggleRow('What\'s new after an update', 'updateNews'), 'Shows it once, the first time Velox opens after an update.'),
       tip(toggleRow('Check for updates', 'updateCheck'), 'Look for a newer Velox when it starts, at most twice a day, and say once when there is one.'),
       tip({ label: 'Check this TV', value: 'About 2 minutes', run: () => router.push(TvCheckScreen()) },
         'Tries what Velox needs from the TV, plays a few short clips and asks how they looked. At the end, a code to send the result with. Nothing is marked as watched.'),
@@ -1191,6 +1193,16 @@ export function SettingsScreen() {
     const known = knownRelease();
     if (!known) return 'Check now';
     return isNewer(known.version, VERSION) ? known.version + ' is out' : 'Up to date';
+  }
+  let newsState = '';
+  async function showNews() {
+    newsState = 'One moment…';
+    build();
+    let info = null;
+    try { info = await thisRelease(); newsState = info && info.notes ? '' : 'No notes for ' + VERSION; } catch (e) { newsState = 'Couldn\'t reach GitHub'; }
+    if (!el.isConnected) return;
+    build();
+    if (info && info.notes) showUpdate(info, { installed: true });
   }
   async function checkUpdate() {
     updateState = 'Checking…';

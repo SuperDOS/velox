@@ -2,7 +2,7 @@
 // new in it (its notes' "What's new"). Updating is Apps2Samsung's: an app
 // can't install packages, but TV-Store (Apps2Samsung on the TV) can, and opens
 // on an app's page when another app asks it to (data "app": its catalog name).
-import { VERSION } from '../config.js';
+import { DEV, VERSION } from '../config.js';
 import { h, setTransform, toggleClass } from '../util/dom.js';
 import * as store from '../util/store.js';
 import * as router from '../router.js';
@@ -11,7 +11,9 @@ import { log, warn } from '../util/log.js';
 
 const LATEST = 'https://api.github.com/repos/SuperDOS/velox/releases/latest';
 const TV_STORE = 'A2STVStore.Store';
+const THIS = 'https://api.github.com/repos/SuperDOS/velox/releases/tags/v' + VERSION;
 const EVERY = 12 * 3600 * 1000; // between automatic looks
+const signedInBefore = !!store.get('token', null); // as this launch began: a new install has nothing to tell
 
 // 'v1.6.1' newer than '1.6.0'?
 export function isNewer(a, b) {
@@ -21,15 +23,26 @@ export function isNewer(a, b) {
   return false;
 }
 
+async function release(url) {
+  const res = await fetch(url, { headers: { Accept: 'application/vnd.github+json' } });
+  if (!res.ok) throw Object.assign(new Error('GitHub ' + res.status), { status: res.status });
+  const r = await res.json();
+  return { version: String(r.tag_name || '').replace(/^v/i, ''), notes: whatsNew(r.body || ''), url: r.html_url || '', at: Date.now() };
+}
+
+// The notes of the Velox that's running; null when it has no release (a build of one's own).
+export async function thisRelease() {
+  const saved = store.get('update', null);
+  if (saved && saved.version === VERSION && saved.notes) return saved;
+  return release(THIS).catch(e => { if (e.status === 404) return null; throw e; });
+}
+
 // The latest release, { version, notes, url, at }; from the last look when
 // that's recent, unless force. Throws when GitHub can't be reached.
 export async function latestRelease(force = false) {
   const saved = store.get('update', null);
   if (!force && saved && Date.now() - saved.at < EVERY) return saved;
-  const res = await fetch(LATEST, { headers: { Accept: 'application/vnd.github+json' } });
-  if (!res.ok) throw new Error('GitHub ' + res.status);
-  const r = await res.json();
-  const info = { version: String(r.tag_name || '').replace(/^v/i, ''), notes: whatsNew(r.body || ''), url: r.html_url || '', at: Date.now() };
+  const info = await release(LATEST);
   store.set('update', info);
   return info;
 }
@@ -81,17 +94,18 @@ function openTvStore() {
   });
 }
 
-// The release's notes, with Update in TV-Store (when it's on the TV) and Later.
-export function showUpdate(info) {
-  const store_ = hasTvStore();
+// The release's notes, with Update in TV-Store (when it's on the TV) and Later;
+// installed: what came with the one that's running, and OK.
+export function showUpdate(info, { installed = false } = {}) {
+  const store_ = !installed && hasTvStore();
   const el = h('div', 'menu-overlay', document.body);
   const box = h('div', 'update-box', el);
-  h('div', 'menu-title', box).textContent = 'Velox ' + info.version + ' is out';
-  h('div', 'menu-sub', box).textContent = 'You have ' + VERSION + '. What\'s new:';
+  h('div', 'menu-title', box).textContent = installed ? 'What\'s new in Velox ' + info.version : 'Velox ' + info.version + ' is out';
+  h('div', 'menu-sub', box).textContent = installed ? 'This is the version on your TV now.' : 'You have ' + VERSION + '. What\'s new:';
   const clip = h('div', 'update-clip', box);
   const notes = h('div', 'update-notes', clip);
   noteBlocks(info.notes || 'See the release on GitHub.', notes);
-  h('div', 'update-how', box).textContent = store_
+  h('div', 'update-how', box).textContent = installed ? '▲▼ to read on. It\'s also under Settings → About.' : store_
     ? 'TV-Store installs it over this copy; your sign-in and settings stay. It can take TV-Store a few hours to get a new version.'
     : 'To update, install Velox again with Apps2Samsung on a phone or computer; your sign-in and settings stay. With TV-Store from Apps2Samsung on this TV, you can update right here.';
   const bar = h('div', 'update-buttons', box);
@@ -123,19 +137,41 @@ export function showUpdate(info) {
 // Once per launch, a while after Home is up: a newer version not shown yet
 // gets its notice, when Home is on screen with nothing over it.
 export function notifyUpdate() {
+  notifyInstalled();
   if (!pref('updateCheck')) return;
   setTimeout(async () => {
     let info;
     try { info = await newerRelease(); } catch (e) { warn('update check failed', e.message); return; }
     if (!info || store.get('updateShown') === info.version) return;
-    let tries = 0;
-    const tryShow = () => {
-      const top = router.top();
-      if (top && top.name === 'home' && !router.hasModal() && !document.querySelector('.saver:not(.hidden)')) {
-        store.set('updateShown', info.version);
-        showUpdate(info);
-      } else if (++tries < 20) setTimeout(tryShow, 30000);
-    };
-    tryShow();
+    whenHome(() => {
+      store.set('updateShown', info.version);
+      showUpdate(info);
+    });
   }, 8000);
+}
+
+// Runs when Home is on screen with nothing over it.
+function whenHome(run, every = 30000) {
+  let tries = 0;
+  const look = () => {
+    const top = router.top();
+    if (top && top.name === 'home' && !router.hasModal() && !document.querySelector('.saver:not(.hidden)')) run();
+    else if (++tries < 20) setTimeout(look, every);
+  };
+  look();
+}
+
+// The first launch of another version than the last (TV-Store may have put it
+// in on its own): what's new in it, once. No answer from GitHub: at the next launch.
+function notifyInstalled() {
+  const ran = store.get('ranVersion', null);
+  const done = () => store.set('ranVersion', VERSION);
+  if (ran === VERSION) return;
+  if (DEV || !pref('updateNews') || (ran ? !isNewer(VERSION, ran) : !signedInBefore)) { done(); return; }
+  setTimeout(async () => {
+    let info;
+    try { info = await thisRelease(); } catch (e) { warn('what\'s new: no answer', e.message); return; }
+    if (!info || !info.notes) { done(); return; }
+    whenHome(() => { done(); showUpdate(info, { installed: true }); }, 5000);
+  }, 2500);
 }

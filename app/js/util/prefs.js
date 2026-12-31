@@ -3,6 +3,7 @@ import * as store from './store.js';
 import { useOwnSaver } from '../platform/tizen.js';
 
 const DEFAULTS = {
+  updateNews: true,      // after an update: what's new in it, once
   updateCheck: true,
   serverDot: true,       // a shared server's colour dot on its titles' posters (ui/tile.js)     // Settings → About: look on GitHub for a newer Velox (ui/update.js)
   skipBack: 10,          // seconds, the control left of play/pause

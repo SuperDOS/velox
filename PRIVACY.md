@@ -38,8 +38,9 @@ Velox under Authorized Devices in your Plex account.
 
 ## What is on from the start
 
-- **GitHub:** Velox looks there for a new version, at most twice a day. Nothing about you
-  is sent. Turn it off with Check for updates, in Settings → About.
+- **GitHub:** Velox looks there for a new version, at most twice a day, and gets
+  a version's release notes after an update. Nothing about you is sent. Each has its own
+  switch in Settings → About.
 - **Award lists (GitHub, the Kometa project):** whole lists are downloaded when Velox shows or
   filters by awards. Which titles you have or look at isn't sent.
 - **The TV's home screen:** the rows Velox shows there, such as Continue Watching, are
