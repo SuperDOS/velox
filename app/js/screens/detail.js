@@ -397,7 +397,13 @@ export function DetailScreen(initial, { autoplay = false } = {}) {
     return (m && (m.Part || [])[0]) || null;
   }
   const streamsOf = (part, type) => ((part && part.Stream) || []).filter(s => s.streamType === type);
-  const streamName = s => s.extendedDisplayTitle || s.displayTitle || s.language || 'Track ' + s.index;
+  // A commentary can be named after everyone in it: only the first, so that the
+  // language and format after it still fit on the row.
+  const shortTitle = t => (t.length <= 48 ? t : (/^.{12,46}?(?=[,;])/.exec(t) || /^.{12,46}(?=\s)/.exec(t) || [t.slice(0, 46)])[0] + '…');
+  function streamName(s) {
+    const name = s.extendedDisplayTitle || s.displayTitle || s.language || 'Track ' + s.index;
+    return s.title && name.indexOf(s.title) === 0 ? shortTitle(s.title) + name.slice(s.title.length) : name;
+  }
   // "English (EAC3 5.1)" rather than "English (EAC3 5.1) — Default".
   const chipName = s => (s.displayTitle || s.language || '').replace(/\s*\([^)]*\)\s*$/, '') + chipCodec(s);
   function chipCodec(s) {
@@ -434,7 +440,7 @@ export function DetailScreen(initial, { autoplay = false } = {}) {
     const items = list.map(s => ({ label: streamName(s), on: s === cur, run: choose(s) }));
     if (type === 3) items.unshift({ label: 'Off', on: !cur, run: choose(null) });
     const row = type === 2 || streamsOf(part, 2).length < 2 ? 0 : 1;
-    showMenu({ title: type === 2 ? 'Audio' : 'Subtitles', subtitle: item.title, items, onClose: () => backToMore(row) });
+    showMenu({ title: type === 2 ? 'Audio' : 'Subtitles', subtitle: item.title, items, fit: true, onClose: () => backToMore(row) });
   }
   // After a list closes (and its pick has run): ⋯ again, on the row it came from.
   const backToMore = row => setTimeout(() => { if (el.isConnected) moreMenu(row); }, 0);

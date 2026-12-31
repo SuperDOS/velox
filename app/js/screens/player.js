@@ -2271,6 +2271,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   };
   let tagSession = null;
   let tagAt = 0;
+  let tagTimer = null;
 
   async function renderTags() {
     const on = pref('streamTags') && media && part;
@@ -2281,13 +2282,16 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     const fileVideo = vName(v.codec || media.videoCodec, v.height || media.height, hdr);
     let video = { text: fileVideo };
     let audio = { text: aName(mode === 'direct' ? playedAudio() : audioStream) };
-    if (mode === 'hls') {
     if (onTv && isOnTv(audioStream)) audio = { text: aName({ codec: 'ac3', channels: onTv.channels }), conv: aName(audioStream) };
+    if (mode === 'hls') {
       if (Date.now() - tagAt > 5000) {
         tagAt = Date.now();
         const mc = await srv().get('/transcode/sessions').catch(() => ({}));
         tagSession = (mc.TranscodeSession || []).find(s => s.key && s.key.indexOf(playSession) !== -1) || null;
         if (!alive) return;
+        // Just started, Plex may not list it yet: again soon, or the tags go on naming the file's own.
+        clearTimeout(tagTimer);
+        if (!tagSession) tagTimer = setTimeout(() => { tagAt = 0; if (alive && mode === 'hls' && el.classList.contains('osd-on')) renderTags(); }, 1500);
       }
       const t = tagSession;
       // The session may not say the new size: the quality it was asked for, no bigger than the file.
