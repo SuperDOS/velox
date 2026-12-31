@@ -8,7 +8,7 @@ import * as events from './events.js';
 import { log, warn } from './util/log.js';
 
 // Velox's id with Trakt: public, and there's no secret.
-const CLIENT_ID = 'sqBlKVmHZz7cKVN8y1aDg1_CnYye7UjvjYLqxlB-DSg';
+const CLIENT_ID = 'dIrqY62tjcZLUn_LQJ4P79LHkfqzfRLqUgCvCtb6wpc';
 const AUTH = 'https://auth.trakt.tv';
 const API = 'https://api.trakt.tv';
 const TIMEOUT_MS = 10000;
