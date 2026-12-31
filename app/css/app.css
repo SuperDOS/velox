@@ -1687,7 +1687,7 @@ html.focus-pop .season:not(.in-grid) .grid .tile.mag0 .tile-frame.pic-in, html.f
 .xcard.in { opacity: 1; visibility: visible; transition: opacity 160ms ease; }
 .xcard-body, .xcard-clip, .xcard-inner { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 html.focus-magnify .xcard-body { transition: transform 500ms var(--ease); }
-html.focus-magnify .xcard.in .xcard-body { transform: scale(1.05); transition: none; }
+html.focus-magnify .xcard.at .xcard-body { transform: scale(1.05); transition: none; }
 .xcard-clip, .xcard-inner { border-radius: 20px; overflow: hidden; transition: transform 500ms var(--ease); will-change: transform; }
 .xcard.in .xcard-clip, .xcard.in .xcard-inner { transition: transform 750ms var(--ease); }
 .square-tiles .xcard-clip, .square-tiles .xcard-inner { border-radius: 4px; }
@@ -1702,7 +1702,7 @@ html.focus-magnify .xcard.in .xcard-body { transform: scale(1.05); transition: n
 .xcard-ring { position: absolute; left: -8px; top: -8px; right: -8px; bottom: -8px; border: 6px solid var(--accent); border-radius: 28px; box-shadow: 0 0 36px var(--accent-glow); opacity: 0; }
 .square-tiles .xcard-ring { border-radius: 12px; }
 html.no-glow .xcard-ring { box-shadow: none; }
-.xcard.in .xcard-ring { opacity: 1; transition: opacity 200ms ease 400ms; }
+.xcard.at .xcard-ring { opacity: 1; transition: opacity 200ms ease 400ms; }
 html.focus-magnify .xcard-ring { display: none; }
 html.focus-pop .xcard-ring { display: block; left: -3px; top: -3px; right: -3px; bottom: -3px; border-width: 3px; border-radius: 23px; box-shadow: none; }
 html.focus-pop.square-tiles .xcard-ring, html.focus-pop .square-tiles .xcard-ring { border-radius: 7px; }
@@ -1716,14 +1716,14 @@ html.no-anim .row.active .tile.mag0.xon .tile-frame { transition: none; }
 .xshut .tile, .xshut .row-track { transition: transform 500ms var(--ease); }
 html.fast .xshut .tile, html.fast .xshut .row-track, html.fast .xcard-clip, html.fast .xcard-inner { transition-duration: 110ms; }
 html.fast .xcard:not(.in) { transition: opacity 80ms ease 60ms, visibility 0s 140ms; }
-/* At once: folds back while the row moves on, all in one time, and opens straight after (ui/row.js LAND_MS). */
-.xquick.xshut .tile, .xquick.xshut .row-track, .xquick .xcard-clip, .xquick .xcard-inner { transition: transform 180ms var(--ease); }
-.xquick .xcard { transition: opacity 60ms linear 110ms, visibility 0s 170ms; }
-.xquick .xcard.in { transition: opacity 60ms linear; }
-.xquick.xopen .tile, .xquick.xopen .row-track, .xquick .xcard.in .xcard-clip, .xquick .xcard.in .xcard-inner { transition: transform 300ms var(--ease); }
-.xquick .xcard.in .xcard-ring { transition: opacity 100ms ease 160ms; }
+/* At once: the row, its tiles and the cards all move in one time, or they'd drift apart on the way. */
+.xquick .tile, .xquick .row-track, .xquick .xcard-clip, .xquick .xcard-inner, .xquick .xcard.in .xcard-clip, .xquick .xcard.in .xcard-inner { transition: transform 320ms var(--ease); }
+.xquick .xcard { transition: transform 320ms var(--ease), opacity 80ms linear 240ms, visibility 0s 320ms; }
+.xquick .xcard.in { transition: transform 320ms var(--ease), opacity 60ms linear; }
+.xquick .xcard .xcard-ring { transition: opacity 120ms ease; }
+.xquick .xcard.at .xcard-ring { transition: opacity 120ms ease 120ms; }
 html.no-anim .xcard, html.no-anim .xcard-body, html.no-anim .xcard-clip, html.no-anim .xcard-inner, html.no-anim .xcard-ring,
-html.no-anim .xopen .tile, html.no-anim .xopen .row-track, html.no-anim .xshut .tile, html.no-anim .xshut .row-track { transition: none !important; }
+html.no-anim .xopen .tile, html.no-anim .xopen .row-track, html.no-anim .xshut .tile, html.no-anim .xshut .row-track, html.no-anim .xquick .tile, html.no-anim .xquick .row-track { transition: none !important; }
 
 /* Settings → Appearance → Focus animation off: every style jumps (after the rules above, to win). */
 html.no-anim .tile-list,

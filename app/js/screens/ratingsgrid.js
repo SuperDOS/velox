@@ -14,7 +14,8 @@ import { missing as missingIn, listed } from '../plex/discover.js';
 import { enabled as seerrEnabled } from '../plex/seerr.js';
 import { requestLabel } from '../ui/request.js';
 import * as router from '../router.js';
-import { error } from '../util/log.js';
+import { error, log } from '../util/log.js';
+import * as store from '../util/store.js';
 
 const LABELS = 96;                    // the season names' left edge
 const LEFT = LABELS + 116;            // the squares'
@@ -25,6 +26,7 @@ const VIEW_H = H - TOP - 48;
 const GAP = 4;
 const RING = 4;                       // room around the squares for the focus
 const FEW = 8;                        // up to this many seasons: the line of scores under them
+const KEPT = 20;                      // shows whose page is kept, about 10 KB for the longest
 const LOOK_MS = 8000;                 // plex.tv gets this long for what the library hasn't
 const BANDS = [[9, 'r9', '9+'], [8, 'r8', '8'], [7, 'r7', '7'], [6, 'r6', '6'], [5, 'r5', '5'], [0, 'r0', '<5']];
 const NAMES = { imdb: 'IMDb', themoviedb: 'TMDB' };
@@ -95,32 +97,38 @@ export function RatingsScreen(show) {
   let cellH = 0;
   let wide = 0;
   let viewH = VIEW_H;
+  let drawn = '';      // what the squares show
+  let moved = false;   // the focus isn't where the page put it any more
   let stillTimer = 0;
+  let focused = null;
+  let lit = null;
 
-  // The library's episodes with every score they have: the list has one each, asked by id they have all.
-  async function own() {
-    const eps = (await srv.allLeaves(show.ratingKey)).filter(e => e.type === 'episode' && e.parentIndex > 0);
-    const scores = new Map(eps.map(e => [String(e.ratingKey), scoresOf(e)]));
+  // The scores the server has besides the one in its list, asked by id.
+  async function ask(list) {
+    const by = new Map(list.map(x => [String(x.ep.ratingKey), x]));
     const parts = [];
-    for (let i = 0; i < eps.length; i += 50) parts.push(eps.slice(i, i + 50).map(e => e.ratingKey));
+    for (let i = 0; i < list.length; i += 50) parts.push(list.slice(i, i + 50).map(x => x.ep.ratingKey));
     const next = async () => {
       for (let ids = parts.shift(); ids && alive; ids = parts.shift()) {
         const mc = await srv.get('/library/metadata/' + ids.join(','), { excludeElements: 'Media,Genre,Director,Writer,Role,Producer,Country,Guid,Collection,Image' }).catch(() => ({}));
-        (mc.Metadata || []).forEach(m => Object.assign(scores.get(String(m.ratingKey)) || {}, scoresOf(m)));
+        (mc.Metadata || []).forEach(m => { const x = by.get(String(m.ratingKey)); if (x) Object.assign(x.scores, scoresOf(m)); });
       }
     };
     await Promise.all([next(), next(), next()]);
-    return { eps, scores };
   }
 
   // Every season: { index, item, eps: [{ ep, scores }] }, the library's and what plex.tv has besides.
   async function load() {
-    const [{ eps, scores }, kids] = await Promise.all([own(), srv.children(show.ratingKey)]);
+    const t0 = Date.now();
+    const saved = restore();
+    if (saved) draw(saved);
+    const [leaves, kids] = await Promise.all([srv.allLeaves(show.ratingKey), srv.children(show.ratingKey)]);
+    const eps = leaves.filter(e => e.type === 'episode' && e.parentIndex > 0).map(ep => ({ ep, scores: scoresOf(ep) }));
     const mine = kids.filter(s => s.type === 'season' && s.index > 0);
     const seasons = {};
     const season = (index, item) => (seasons[index] = seasons[index] || { index, item, eps: [] });
     mine.forEach(s => season(s.index, s));
-    eps.forEach(ep => season(ep.parentIndex, null).eps.push({ ep, scores: scores.get(String(ep.ratingKey)) }));
+    eps.forEach(x => season(x.ep.parentIndex, null).eps.push(x));
     let late = false;
     const besides = missingIn(show, mine).then(gone => Promise.all(mine.concat(gone).map(async s => {
       const has = seasons[s.index] ? seasons[s.index].eps.slice() : [];
@@ -133,7 +141,35 @@ export function RatingsScreen(show) {
     }))).catch(e => error('ratings: plex.tv', e));
     await Promise.race([besides, new Promise(r => setTimeout(r, LOOK_MS))]);
     late = true;
-    if (alive) draw(Object.keys(seasons).map(Number).sort((a, b) => a - b).map(i => seasons[i]).filter(s => s.eps.length));
+    if (!alive) return;
+    // plex.tv knows nearly every score; a show it doesn't know: the server, episode by episode.
+    const bare = eps.filter(x => !x.scores.imdb);
+    if (bare.length > eps.length * 0.2) await ask(bare);
+    if (!alive) return;
+    const list = Object.keys(seasons).map(Number).sort((a, b) => a - b).map(i => seasons[i]).filter(s => s.eps.length);
+    draw(list);
+    log('ratings of', show.title + ':', eps.length, 'episodes in', Date.now() - t0, 'ms' + (saved ? ' (shown at once, as saved)' : ''));
+  }
+
+  // The last page of this show, kept (store 'ratings:<id>'), so it's there at once the
+  // next time: { t, from, s: [[season, [[number, score × 10, 1 watched + 2 missing]…]]…] }.
+  const savedAs = 'ratings:' + (/[0-9a-f]{24}$/.exec(show.guid || '') || [srv.id + ':' + show.ratingKey])[0];
+  function restore() {
+    const kept = store.get(savedAs, null);
+    if (!kept || !kept.s || !kept.s.length) return null;
+    return kept.s.map(([index, eps]) => ({ index, item: null, eps: eps.map(([n, score, bits]) => ({
+      ep: { type: 'episode', index: n, parentIndex: index, viewCount: bits & 1, missing: !!(bits & 2), kept: true },
+      scores: { [kept.from]: score / 10 },
+    })) }));
+  }
+  function keep(from) {
+    store.set(savedAs, { t: Date.now(), from, s: rows.map(r => [r.index, r.cols.map(c => {
+      const { ep, score } = r.cells[c];
+      return [ep.index, Math.round(score * 10), (ep.viewCount ? 1 : 0) + (ep.missing ? 2 : 0)];
+    })]) });
+    // The last ones looked at only.
+    store.keys('ratings:').map(k => [k, (store.get(k, null) || {}).t || 0]).sort((a, b) => b[1] - a[1]).slice(KEPT)
+      .forEach(([k]) => store.set(k, undefined));
   }
 
   function draw(seasons) {
@@ -141,7 +177,8 @@ export function RatingsScreen(show) {
     const all = [].concat(...seasons.map(s => s.eps));
     const count = from => all.filter(x => x.scores[from]).length;
     const from = count('imdb') && count('imdb') >= count('themoviedb') * 0.9 ? 'imdb' : 'themoviedb';
-    rows = seasons.map(s => {
+    const fresh = !seasons[0].eps[0].ep.kept;
+    const next = seasons.map(s => {
       s.eps.sort((a, b) => (a.ep.index || 0) - (b.ep.index || 0));
       // By their numbers, unless those go on from the season before (or are dates);
       // one numbered far past the others comes right after them.
@@ -154,6 +191,20 @@ export function RatingsScreen(show) {
       });
       return r;
     });
+    // As it was kept: only what's known of each episode comes in.
+    const looks = from + next.map(r => r.index + ':' + r.cols.map(c => c + ',' + text(r.cells[c].score) + (r.cells[c].ep.missing ? 'm' : ''))).join();
+    if (looks === drawn) {
+      rows.forEach((r, i) => { r.item = next[i].item; r.cols.forEach(c => { r.cells[c].ep = next[i].cells[c].ep; }); });
+      if (!moved) begin();
+      render();
+      keep(from);
+      return;
+    }
+    const was = moved && rows[row] ? { index: rows[row].index, col } : null;
+    [cells, sides, numbers, chart].forEach(t => { t.innerHTML = ''; });
+    focused = lit = null;
+    drawn = looks;
+    rows = next;
     wide = Math.max(...rows.map(r => r.cols[r.cols.length - 1])) + 1;
     const few = rows.length <= FEW;
     cellW = clamp(45, Math.floor(VIEW_W / wide), 132);
@@ -200,14 +251,23 @@ export function RatingsScreen(show) {
     toggleClass(legendMissing, 'on', gone > 0);
     if (few && rated.length >= 4) drawChart(TOP + rows.length * cellH + 28);
 
-    // From the one after the last watched.
+    const same = was ? rows.findIndex(r => r.index === was.index) : -1;
+    if (same >= 0) {
+      row = same;
+      col = was.col < 0 ? -1 : nearest(rows[row]);
+    } else begin();
+    render();
+    if (fresh) keep(from);
+  }
+
+  // From the one after the last watched.
+  function begin() {
     const spots = [].concat(...rows.map((r, i) => r.cols.map(c => ({ i, c, ep: r.cells[c].ep }))));
     const have = spots.filter(s => !s.ep.missing);
     const seen = have.map(s => !!s.ep.viewCount).lastIndexOf(true);
     const start = have[Math.min(seen + 1, have.length - 1)] || spots[0];
     row = start.i;
     col = want = start.c;
-    render();
   }
 
   // The scores as one line, season after season, each season's average across it.
@@ -258,8 +318,6 @@ export function RatingsScreen(show) {
   // Scrolled no further than keeps the focus in view, with its neighbours showing.
   const shift = (i, size, view, total) => clamp(0, i * size - Math.floor(view / size / 2) * size, Math.max(0, total * size - view));
 
-  let focused = null;
-  let lit = null;
   function render() {
     const r = rows[row];
     if (!r) return;
@@ -303,6 +361,7 @@ export function RatingsScreen(show) {
 
   const asks = () => (seerrEnabled() ? 'OK to request or open it' : 'OK to open it');
   function showEpisode({ ep, score }) {
+    if (ep.kept) { describe(score, episodeLabel(ep), '', [], '', '', '', false); return; } // the rest is on its way
     describe(score, episodeLabel(ep), episodeTitle(ep), [day(ep.originallyAvailableAt), ep.missing ? 'Not in your library' : ep.viewCount ? 'Watched' : ''],
       spoiler(ep) ? '' : ep.summary, ep.missing ? asks() : 'OK to open it', ep.thumb || show.art, spoilerPicture(ep));
   }
@@ -323,6 +382,7 @@ export function RatingsScreen(show) {
 
   function turn(d) {
     if (!rows[row + d]) return false;
+    moved = true;
     row += d;
     if (col >= 0) col = nearest(rows[row]);
     render();
@@ -333,6 +393,7 @@ export function RatingsScreen(show) {
     const { cols } = rows[row];
     const i = cols.indexOf(col) + d; // the season's name is before the first
     if (i < -1 || i >= cols.length) return;
+    moved = true;
     col = i < 0 ? -1 : cols[i];
     want = Math.max(0, col);
     render();
@@ -347,7 +408,8 @@ export function RatingsScreen(show) {
     onKey(action) {
       const r = rows[row];
       if (!r) return action !== 'back';
-      const item = r.cells[col] ? r.cells[col].ep : r.item;
+      const known = r.cells[col] ? r.cells[col].ep : r.item;
+      const item = known && !known.kept ? known : null;
       switch (action) {
         case 'left': step(-1); return true;
         case 'right': step(1); return true;

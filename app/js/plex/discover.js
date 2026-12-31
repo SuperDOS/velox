@@ -296,7 +296,8 @@ function childrenOf(guid) {
   if (!id) return Promise.resolve(null);
   if (!childCache.has(id)) {
     childCache.set(id, request(DISCOVER + '/library/metadata/' + id + '/children', {
-      token: session.token, params: { 'X-Plex-Container-Start': 0, 'X-Plex-Container-Size': 300 },
+      token: session.token, params: { 'X-Plex-Container-Start': 0, 'X-Plex-Container-Size': 300,
+        excludeElements: 'Role,Producer,Director,Writer,Image,Guid,Summary' }, // a quarter of the size
     }).then(json => (json.MediaContainer || {}).Metadata || [], () => { childCache.delete(id); return null; }));
   }
   return childCache.get(id);

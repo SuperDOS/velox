@@ -7,8 +7,9 @@
 // uncovered by two transforms, the clip coming from the left as its content
 // goes the other way. The picture and logo are fetched and decoded before.
 //
-// Two ways (pref expandCards): true waits for the focus to rest; 'move' opens as
-// soon as it's selected, quickly, the pictures around it fetched ahead.
+// Two ways (pref expandCards): true waits for the focus to rest; 'move' opens it
+// as the focus gets there, and the one it was on stays open until the next one does:
+// so the row only ever goes one way. The pictures around it are fetched ahead.
 import { h, setTransform, toggleClass } from '../util/dom.js';
 import { serverOf } from '../session.js';
 import { pref } from '../util/prefs.js';
@@ -27,6 +28,26 @@ function fetchPicture(url) {
   img.src = url;
   if (img.decode) return img.decode().then(() => img, () => null);
   return new Promise(r => { img.onload = () => r(img); img.onerror = () => r(null); });
+}
+
+// What the card needs for item; null when it has no artwork of its own shape.
+export async function fetchCard(item) {
+  const server = serverOf(item);
+  if (!server || !canOpen(item)) return null;
+  const episode = item.type === 'episode';
+  if (episode && !item.missing) {
+    // A season whose episodes all share one picture: the right one instead.
+    await Promise.race([lookForStills([item]), wait(STILL_MS)]);
+    useKnownStills([item]);
+  }
+  const path = episode ? item.thumb || item.grandparentArt : item.art;
+  const logo = (item.Image || []).find(i => i.type === 'clearLogo');
+  const blurred = path === item.thumb && spoilerPicture(item);
+  const [art, name] = await Promise.all([
+    fetchPicture(server.image(path, 640, 360, blurred ? spoilerBlur(640) : undefined)),
+    fetchPicture(logo ? server.image(logo.url, 560, 168, { format: 'png' }) : ''),
+  ]);
+  return art && { art, name };
 }
 
 export class OpenCard {
@@ -53,25 +74,11 @@ export class OpenCard {
     toggleClass(this.el, 'in', open);
   }
 
-  // What the card needs for item; null when it has no artwork of its own shape.
-  async fetch(item) {
-    const server = serverOf(item);
-    if (!server || !canOpen(item)) return null;
-    const episode = item.type === 'episode';
-    if (episode && !item.missing) {
-      // A season whose episodes all share one picture: the right one instead.
-      await Promise.race([lookForStills([item]), wait(STILL_MS)]);
-      useKnownStills([item]);
-    }
-    const path = episode ? item.thumb || item.grandparentArt : item.art;
-    const logo = (item.Image || []).find(i => i.type === 'clearLogo');
-    const blurred = path === item.thumb && spoilerPicture(item);
-    const [art, name] = await Promise.all([
-      fetchPicture(server.image(path, 640, 360, blurred ? spoilerBlur(640) : undefined)),
-      fetchPicture(logo ? server.image(logo.url, 560, 168, { format: 'png' }) : ''),
-    ]);
-    return art && { art, name };
-  }
+  // Along the row with the tiles; put: there at once, for another title.
+  place(x) { this.el.style.transition = ''; setTransform(this.el, 'translateX(' + x + 'px)'); }
+  put(x) { this.place(x); this.el.style.transition = 'none'; }
+  // The focus is on it, or it's only still open.
+  at(on) { toggleClass(this.el, 'at', on); }
 
   // tile: the poster's, whose marks (progress, badge, episode…) it keeps.
   fill(item, tile, { art, name }) {
