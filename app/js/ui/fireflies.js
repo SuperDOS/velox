@@ -66,18 +66,23 @@ const SKY_FS = NOISE + MOON_AT + 'uniform vec4 uView, uMoon; varying vec2 vUv;'
   + '  float dust = smoothstep(0.45, 0.75, noise(q * vec2(1.1, 2.6) + 90.0)) * exp(-off * off * 160.0);'
   + '  float band = exp(-off * off * 26.0) * (0.35 + 0.95 * puff) * (0.825 + 0.375 * along) * (1.0 - 0.6 * dust);'
   + '  col += vec3(0.034, 0.038, 0.05) * band * (1.0 - 0.8 * lit) * smoothstep(0.2, 0.6, u.y);'
-  // The moon: the line between day and night is half an ellipse across the
-  // disc; the halo follows how much is lit. Near new it isn't in the night sky
-  // at all (it sets with the sun); a thin crescent's dark side is only a breath
-  // of earthshine, never a disc of its own.
+  // The moon: a ball with the sun on it from one side. The light comes in lower
+  // and lower towards the line between day and night, so it fades into it, and
+  // the ground's unevenness makes that line ragged. Shaded as lunar photos are
+  // (Lunar-Lambert): near full, flat all over; at half, brightest at the edge.
+  // The halo follows how much is lit. Near new it isn't in the night sky at all
+  // (it sets with the sun); a thin crescent's dark side is only a breath of
+  // earthshine, never a disc of its own.
   + '  const float R = 0.034; vec2 m = vec2(x, u.y) - moonAt; float r = length(m), c = cos(6.2832 * uMoon.y);'
   + '  col += (vec3(0.25, 0.3, 0.38) * exp(-r * 9.0) * 0.6 + vec3(0.02, 0.028, 0.036)) * lit;'
   + '  float whole = 1.0 - smoothstep(R - 0.0008, R + 0.0008, r), disc = whole * uMoon.x;'
-  + '  float lc = cos(uMoon.z), ls = sin(uMoon.z); vec2 d = vec2(m.x * lc + m.y * ls, m.y * lc - m.x * ls) / R; float w = sqrt(max(1.0 - d.y * d.y, 0.0));'
-  + '  float day = smoothstep(-0.05, 0.05, uMoon.y < 0.5 ? d.x - w * c : -w * c - d.x);'
+  + '  float lc = cos(uMoon.z), ls = sin(uMoon.z); vec2 d = vec2(m.x * lc + m.y * ls, m.y * lc - m.x * ls) / R;'
+  + '  float z = sqrt(max(1.0 - dot(d, d), 0.0)), rough = noise(d * 9.0 + 31.0) * 0.5 + noise(d * 19.0 + 3.0) * 0.5 - 0.5;'
+  + '  float sun = d.x * sin(6.2832 * uMoon.y) - z * c; sun += 0.13 * rough * (1.0 - smoothstep(0.1, 0.6, sun)); float low = max(sun, 0.0);'
+  + '  float even = mix(0.45, 1.0, lit * lit), day = pow(clamp(even * 2.0 * low / (low + z + 0.05) + (1.0 - even) * low, 0.0, 1.0), 0.6) * smoothstep(-0.06, mix(0.1, 0.3, smoothstep(0.03, 0.4, lit)), sun);'
   // Its seas, and a rougher shore between them.
   + '  float seas = smoothstep(0.42, 0.62, noise(d * 1.7 + 5.0) * 0.7 + 0.3 * noise(d * 4.5 + 9.0));'
-  + '  vec3 face = vec3(0.9, 0.91, 0.84) * (1.0 - 0.2 * seas) * (0.94 + 0.08 * noise(d * 11.0)) * (0.8 + 0.2 * w);'
+  + '  vec3 face = vec3(0.9, 0.91, 0.84) * (1.0 - 0.2 * seas) * (0.94 + 0.08 * noise(d * 11.0)) * (0.88 + 0.12 * z);'
   + '  col = mix(col, mix(col + vec3(0.012, 0.015, 0.02) * (1.0 - lit), face, day), disc);'
   + '  col += vec3(0.55, 0.6, 0.65) * 0.22 * uMoon.x * (1.0 - lit) * exp(-max(r - R, 0.0) * 60.0)'
   + '    * smoothstep(-0.2, 0.9, dot(normalize(d + 1e-4), vec2(uMoon.y < 0.5 ? 1.0 : -1.0, 0.0))) * (1.0 - whole * (1.0 - day));'
