@@ -660,18 +660,22 @@ html.mono-ratings .rating-oscar svg { -webkit-filter: grayscale(1) brightness(1.
 .btn .stars + span:empty { display: none; }
 .menu-end .stars svg { width: 24px; height: 24px; margin: 0 0 0 2px; color: var(--accent); }
 .menu-row.focus .menu-end .stars svg { color: inherit; }
-/* Settings → Title pages → Button labels: round icons, the focused one showing
-   its words (at once: sliding open looked busy), or icons only. */
-/* A row too long for the page (a request page with every button): the same, by itself. */
-.detail-buttons.btn-tight .btn:not(.focus) { padding: 0 22px; }
-.detail-buttons.btn-tight .btn:not(.focus) svg { margin-right: 0; }
-.detail-buttons.btn-tight .btn:not(.focus) span { display: none; }
-html.btn-icons .detail-buttons .btn:not(.btn-icon):not(.focus),
+/* Settings → Title pages → Button labels: icons only, or icons with the focused
+   one's words after the last of them, so that nothing moves (as in the player).
+   btn-tight: a row too long for the page (a request page with every button) does the same by itself. */
+.detail-buttons.btn-tight .btn:not(.btn-icon),
+html.btn-icons .detail-buttons .btn:not(.btn-icon),
 html.btn-icons-only .detail-buttons .btn:not(.btn-icon) { padding: 0 22px; }
-html.btn-icons .detail-buttons .btn:not(.btn-icon):not(.focus) svg,
+.detail-buttons.btn-tight .btn:not(.btn-icon) svg,
+html.btn-icons .detail-buttons .btn:not(.btn-icon) svg,
 html.btn-icons-only .detail-buttons .btn:not(.btn-icon) svg { margin-right: 0; }
-html.btn-icons .detail-buttons .btn:not(.focus) span,
-html.btn-icons-only .detail-buttons .btn span { display: none; }
+.detail-buttons.btn-tight .btn > span:not(.stars),
+html.btn-icons .detail-buttons .btn > span:not(.stars),
+html.btn-icons-only .detail-buttons .btn > span:not(.stars) { display: none; }
+.detail-buttons.btn-tight,
+html.btn-icons .detail-buttons { position: relative; width: max-content; }
+html:not(.btn-icons-only) .detail-buttons.btn-tight .btn.focus > span:not(.stars),
+html.btn-icons .detail-buttons .btn.focus > span:not(.stars) { display: block; position: absolute; left: 100%; top: 0; margin-left: 6px; line-height: 72px; color: var(--cream); }
 /* ▲ from the top of a page: the way back to Home (ui/homeButton.js). */
 .home-jump { position: absolute; left: 0; top: 0; width: var(--W); height: var(--H); overflow: hidden; text-align: center; z-index: 50; background: rgba(var(--bg-rgb), 0.45); }
 .home-jump .btn { margin: 36px 0 0; }

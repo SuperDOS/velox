@@ -99,7 +99,7 @@ const DEFAULTS = {
   showAdvisory: true,    // Common Sense Media's age and one line on detail pages (from plex.tv)
   clockOnDetails: true,  // the clock on detail and season pages too (off: Home only)
   pickUserAtStart: false, // Plex Home: "Who's watching?" when the app starts (off: the last user)
-  buttonLabels: 'always', // title pages' buttons: 'always' icon and words, 'focused' (icons, words on the focused one) or 'never' (icons only)
+  buttonLabels: 'always', // title pages' buttons: 'always' icon and words, 'focused' (icons, the focused one's words after the last) or 'never' (icons only)
   castShape: 'round',    // cast & crew photos: 'round' or 'rounded' (rounded square)
   requests: true,       // Settings → Library → Requests: Seerr requests at all (the address is kept when off)
   seerrUrl: '',         // Seerr (Overseerr / Jellyseerr), e.g. http://seerr.home:5055; empty: no requests

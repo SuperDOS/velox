@@ -382,7 +382,7 @@ export function DetailScreen(initial, { autoplay = false } = {}) {
     // ⋯: everything else (the same menu as holding OK), with audio and
     // subtitles first.
     if (!item.missing) {
-      add(icons.dots, '', () => moreMenu());
+      add(icons.dots, 'More', () => moreMenu()); // its name only shows beside the row (.btn-icon)
       buttons[buttons.length - 1].el.classList.add('btn-icon');
     }
     buttonIndex = Math.max(0, Math.min(buttonIndex, buttons.length - 1));
