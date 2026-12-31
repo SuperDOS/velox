@@ -39,6 +39,7 @@ import { videoKind } from '../player/videokind.js';
 import { besideStreams, mkvStreams, tvStreams, firstSubtitle, codecName, soundStreams, dvdStreams } from '../player/linktracks.js';
 import { fileChapters } from '../player/filechapters.js';
 import { PictureSubs, embeddedSource, sidecarSource, dvdSource } from '../player/picturesubs.js';
+import { canConvert, dtsOnTv } from '../plexsound.js';
 import { skipMode } from '../player/showskip.js';
 
 // What Samsung TVs (Tizen 6.0+) decode natively. No DTS on 2018+ models.
@@ -122,6 +123,8 @@ function isSidecarText(sub) {
 // Ones that turn out unreadable (an MKV track not in the file's index) are
 // burned in by Plex as before; `unreadable` remembers them for this session.
 const unreadable = new Set();
+// DTS tracks the TV couldn't convert itself (plexsound.js): Plex does, for this session.
+const notOnTv = new Set();
 function isPicture(sub, media) {
   if (!sub || !media || unreadable.has(sub.id)) return false;
   if (sub.key) return sub.codec === 'idx';
@@ -341,6 +344,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   let partStart = 0;        // stacked movies: where this part starts in the whole title
   let mode = 'direct';
   let triedFallback = false;
+  let onTv = null;          // the open file's DTS track, had as AC-3 from the TV's own service (plexsound.js): { stream, url, channels, again }
   let retriedHls = false;   // one retry for a converted stream that didn't load
   let openGen = 0;          // bumped per open(); a superseded one stops quietly
   let burned;               // while Plex transcodes: the subtitle burned in, or null; undefined otherwise
@@ -848,13 +852,14 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     finished();
   }
 
-  function decideMode() {
+  // soundOk: as if the sound were no reason to convert.
+  function decideMode(soundOk = false) {
     if (initial.streamUrl) return 'link'; // nobody to convert it
     // Trailers and other extras live on Plex's CDN behind a redirect AVPlay
     // can't play; let the server stream them.
     if (part.key.indexOf('/services/') === 0) return 'hls';
     const directOk = DIRECT.container[media.container] && DIRECT.video[media.videoCodec] &&
-      (!audioStream || (!!playedAudio() && !overChannelLimit(playedAudio().channels, pref('audioChannels'))));
+      (soundOk || !audioStream || (!!playedAudio() && !overChannelLimit(channelsOf(playedAudio()), pref('audioChannels'))));
     const subsOk = !subStream || isEmbeddedText(subStream) || isSidecarText(subStream) || isPicture(subStream, media);
     // Over the quality cap: Plex converts it down.
     const limit = limitNow();
@@ -866,10 +871,19 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   // decode that (TrueHD, DTS) another track of the same language it can, as
   // remuxes usually carry an AC3/EAC3 one. Converting the file instead means
   // Plex remuxing the whole video, which a 4K file at 30+ Mbps can't keep up with.
+  const isOnTv = s => !!onTv && onTv.stream === s;
+  const channelsOf = s => (isOnTv(s) ? onTv.channels : s.channels);
   function playedAudio() {
-    if (!audioStream || DIRECT.audio[audioStream.codec]) return audioStream;
+    if (!audioStream || DIRECT.audio[audioStream.codec] || isOnTv(audioStream)) return audioStream;
     return streamsOf(part, 2).find(s => DIRECT.audio[s.codec] && s.languageCode === audioStream.languageCode &&
       !/commentary/i.test((s.title || '') + ' ' + (s.displayTitle || ''))) || null;
+  }
+
+  // Plex would convert this file for its DTS and nothing else, and the TV may do that itself.
+  const dtsKey = s => srv().id + ':' + s.id;
+  function onlyDts() {
+    return pref('dtsOnTv') && !initial.streamUrl && !!audioStream && audioStream.codec === 'dca' && !playedAudio() && canConvert(media.container) &&
+      !notOnTv.has(dtsKey(audioStream)) && !overChannelLimit(Math.min(6, audioStream.channels || 0), pref('audioChannels')) && decideMode(true) === 'direct';
   }
 
   // A seek, track or quality change can start a new open while one is still
@@ -906,6 +920,16 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     const p = partAt(atMs);
     if (p !== part) switchPart(p);
     const local = atMs - partStart; // within this part's file
+    if (onTv && (mode !== 'direct' || !isOnTv(audioStream))) {
+      onTv = null;
+      if (mode === 'direct') mode = decideMode(); // the next part's has to be asked for
+    }
+    if (mode === 'hls' && onlyDts()) {
+      const stream = audioStream, can = await dtsOnTv(server, part, stream, media.container);
+      if (!alive || gen !== openGen) return;
+      step('sound on the TV');
+      if (can) { onTv = Object.assign(can, { stream }); mode = 'direct'; triedFallback = false; } else notOnTv.add(dtsKey(stream));
+    }
     let url;
     let textSub = false;    // the transcode sends the subtitle as text beside the video (streamSubs)
     let seekTo = local;     // where AVPlay seeks once prepared (0: already there)
@@ -915,7 +939,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       url = part.key;
     } else if (mode === 'direct') {
       base = partStart;
-      url = server.url(part.key);
+      url = onTv ? onTv.url : server.url(part.key);
       if (burned !== undefined) server.stopTranscode(playSession);
       burned = undefined;
     } else {
@@ -1032,7 +1056,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     const t = player.tracks();
     const audio = playedAudio();
     if (started && audio && t.audio.length > 1) {
-      const pos = streamsOf(part, 2).filter(s => DIRECT.audio[s.codec]).indexOf(audio);
+      const pos = streamsOf(part, 2).filter(s => DIRECT.audio[s.codec] || isOnTv(s)).indexOf(audio);
       const idx = t.audio[pos];
       if (pos >= 0 && idx != null && player.current('AUDIO') !== idx) {
         player.selectAudio(idx);
@@ -1558,6 +1582,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       // The file looked direct-playable but the TV choked: let Plex convert it.
       warn('direct play failed (' + msg + '), falling back to HLS');
       triedFallback = true;
+      if (onTv) notOnTv.add(dtsKey(onTv.stream));
       mode = 'hls';
       open(position).catch(e => failed(e.message));
       return;
@@ -2257,6 +2282,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     let video = { text: fileVideo };
     let audio = { text: aName(mode === 'direct' ? playedAudio() : audioStream) };
     if (mode === 'hls') {
+    if (onTv && isOnTv(audioStream)) audio = { text: aName({ codec: 'ac3', channels: onTv.channels }), conv: aName(audioStream) };
       if (Date.now() - tagAt > 5000) {
         tagAt = Date.now();
         const mc = await srv().get('/transcode/sessions').catch(() => ({}));
@@ -2303,7 +2329,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       v.frameRate ? Math.round(v.frameRate * 100) / 100 + ' fps' : '', v.DOVIPresent ? 'Dolby Vision' : /pq|hlg|smpte2084/i.test(v.colorTrc || '') ? 'HDR' : ''].filter(Boolean).join('  ·  '));
     const audio = mode === 'direct' ? playedAudio() : audioStream;
     add('Audio', audio ? [audio.displayTitle || audio.codec, audio.language].filter(Boolean).join('  ·  ') +
-      (audio !== audioStream ? '  (TV can\'t play ' + String(audioStream.codec).toUpperCase() + ')' : '') : 'None');
+      (isOnTv(audio) ? '  (made Dolby Digital by the TV)' : audio !== audioStream ? '  (TV can\'t play ' + String(audioStream.codec).toUpperCase() + ')' : '') : 'None');
     add('Subtitles', subStream ? subtitleLabel(subStream) : 'Off');
     add('Quality', limitNow().label);
     add('Server', { local: 'Your network', remote: 'Remote', relay: 'Plex relay' }[connectionKind(srv().uri)]);
@@ -2879,11 +2905,11 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       events.away();
       if (started && !paused) togglePause();
       player.suspend();
-    } else if (fromShare && started) comeBack();
+    } else if ((fromShare || onTv) && started) comeBack();
     else player.restore();
   }
 
-  // A file share's service quits when nothing has used it for a while, and the
+  // The service of a file share (and of DTS converted on the TV) quits when nothing has used it for a while, and the
   // TV lets go of the file while Velox is away: the video may have to be opened
   // again, at its new address. Paused where it was, as when it hasn't.
   let comingBack = false;
@@ -2894,7 +2920,8 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     toggleClass(spinner, 'on', true);
     const at = position;
     try {
-      const to = await fromShare.renew();
+      const url = fromShare ? '' : await onTv.again();
+      const to = fromShare ? await fromShare.renew() : url !== onTv.url;
       if (!alive) return;
       if (!to) {
         if (!document.hidden) player.restore(); // left again meanwhile: next time
@@ -2902,10 +2929,13 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
         return;
       }
       log('share: opened again after a while away');
-      part.key = to(part.key);
-      part.file = to(part.file);
-      (part.Stream || []).forEach(s => { if (s.key) s.key = to(s.key); });
-      lineReaders.clear();
+      if (fromShare) {
+        part.key = to(part.key);
+        part.file = to(part.file);
+        (part.Stream || []).forEach(s => { if (s.key) s.key = to(s.key); });
+        lineReaders.clear();
+      } else if (url) onTv.url = url;
+      else { notOnTv.add(dtsKey(onTv.stream)); mode = 'hls'; } // Plex, then
       pictureSubs.stop();
       stopSecond();
       await open(at);

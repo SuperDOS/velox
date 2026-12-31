@@ -13,6 +13,8 @@
 //   {seq, list: [{seq, ms, spu (base64)}]}; browse says which there are (item.dvd).
 // And to open one:
 //   POST /connect  {host, port?, share, user, password} -> {address, dialect, signed, guest, maxRead, node}
+// A Plex server's file with DTS sound, had as AC-3 the same way (js/plexsound.js):
+//   POST /plex  {url, token, ts, track} -> {ok, address, kbps, channels, speed, node} or {ok: false, why}
 // Each share's address holds a random key of its own, so other apps on the TV
 // can't open it. The service only has the password in memory.
 var PORT = 41819;
@@ -1039,12 +1041,13 @@ function listed(path, all) {
 }
 
 // Answers with a stretch of something: open(smb) → { size, type, stream(from, to, sink, stopped), close() }.
-function send(rq, rs, key, open) {
+function send(rq, rs, key, open) { serve(rq, rs, function () { return within(key, open); }); }
+function serve(rq, rs, open) {
   var gone = false;
   rs.on('close', function () { gone = true; });
   streams++;
   var done = function () { streams--; quitLater(); };
-  within(key, open).then(function (f) {
+  open().then(function (f) {
     var m = /^bytes=(\d*)-(\d*)$/.exec(rq.headers.range || '');
     var from = 0, to = f.size;
     if (m && (m[1] || m[2])) {
@@ -1324,6 +1327,57 @@ function sendDts(rq, rs, key, path, track) {
   });
 }
 
+// --- The same for a file on a Plex server (plexfile.js). Only what's been asked for
+// with POST /plex can be had, each under a key of its own.
+
+var plexFiles = []; // the last two: { key, name, file, dts }
+var plexOpening = {}; // name -> the promise of one being looked at
+var LOOK_FOR = 12000; // longer than this to find out, and Plex converts it instead
+
+// o: { url, token, ts (an M2TS or TS), track (its place in an MKV; in a TS, which of its DTS tracks) }
+function plexDts(o) {
+  var name = JSON.stringify([o.url, o.token, !!o.ts, o.track]);
+  var told = function (x) {
+    return { ok: true, address: 'http://127.0.0.1:' + PORT + '/' + x.key + '/plex', kbps: x.dts.kbps, channels: x.dts.channels, speed: Math.round(x.dts.speed * 10) / 10, node: process.version };
+  };
+  var had = plexFiles.filter(function (x) { return x.name === name; })[0];
+  if (had) return Promise.resolve(told(had));
+  if (!plexOpening[name]) {
+    var over = function () { delete plexOpening[name]; };
+    plexOpening[name] = plexLook(o, name);
+    plexOpening[name].then(over, over);
+  }
+  return plexOpening[name].then(told).catch(function (e) { return { ok: false, why: e.message, node: process.version }; });
+}
+function plexLook(o, name) {
+  var until = Date.now() + LOOK_FOR, late = function () { return Date.now() > until; };
+  return Promise.resolve().then(function () {
+    if (typeof WebAssembly === 'undefined') throw new Error('no WebAssembly here');
+    return require('./plexfile.js').open(o);
+  }).then(function (f) {
+    var dts = require('./dts.js'), read = require('./plexfile.js').reader(f, late), track = Number(o.track);
+    var which = !o.ts ? Promise.resolve(track) : dts.tsTracks(read, f.size).then(function (t) {
+      return t.sounds.map(function (x, i) { return x.codec === 'dca' ? i : -1; }).filter(function (i) { return i >= 0; })[track];
+    });
+    return which.then(function (i) { return dts.open(read, f.size, i, !!o.ts); })
+      .then(function (d) { return dts.tryOut(d, read, f.size); })
+      .then(function (d) {
+        var x = { key: crypto.randomBytes(12).toString('hex'), name: name, file: f, dts: d };
+        plexFiles.forEach(function (old) { old.dts.done = {}; old.dts.order = []; }); // what's kept of the one before is a lot
+        plexFiles = plexFiles.slice(-1).concat(x);
+        return x;
+      });
+  });
+}
+function sendPlex(rq, rs, x) {
+  serve(rq, rs, function () {
+    return Promise.resolve({ size: x.file.size, type: x.dts.ts ? VIDEO.ts : VIDEO.mkv, close: function () {},
+      stream: function (from, to, sink, stopped) {
+        return require('./dts.js').stream(x.dts, function (a, b, put, over) { return require('./plexfile.js').stream(x.file, a, b, put, over); }, x.file.size, from, to, sink, stopped);
+      } });
+  });
+}
+
 function sendFile(rq, rs, key, path) {
   send(rq, rs, key, function (s) {
     return s.create(path).then(function (f) {
@@ -1393,7 +1447,7 @@ function handle(rq, rs) {
   quitLater();
   var path = rq.url.split('?')[0];
   var answer = function (p) { p.then(function (v) { json(rs, 200, v); }, function (e) { json(rs, 502, { error: e.message }); }); };
-  if (rq.method === 'POST' && /^\/(connect|find|shares)$/.test(path)) {
+  if (rq.method === 'POST' && /^\/(connect|find|shares|plex)$/.test(path)) {
     // Any page in the TV's browser can ask here; only Velox knows the word (js/shares.js).
     if (onTv && (!secret || query(rq.url, 'secret') !== secret)) { rq.resume(); json(rs, 403, { error: 'not allowed' }); return; }
     var text = '';
@@ -1401,12 +1455,14 @@ function handle(rq, rs) {
     rq.on('end', function () {
       var o = null;
       try { o = JSON.parse(text); } catch (e) {}
-      if (o) answer(path === '/find' ? find() : path === '/shares' ? sharesOf(o) : connect(o)); else json(rs, 400, { error: 'bad request' });
+      if (o) answer(path === '/find' ? find() : path === '/shares' ? sharesOf(o) : path === '/plex' ? plexDts(o) : connect(o)); else json(rs, 400, { error: 'bad request' });
     });
     return;
   }
   var parts = path.split('/'); // /<key>/<what>
   var key = parts[1];
+  var plex = parts.length === 3 && parts[2] === 'plex' && plexFiles.filter(function (x) { return x.key === key; })[0];
+  if (plex && (rq.method === 'GET' || rq.method === 'HEAD')) { sendPlex(rq, rs, plex); return; }
   var what = parts.length === 3 && Object.prototype.hasOwnProperty.call(shares, key) ? parts[2] : '';
   if (rq.method !== 'GET' && rq.method !== 'HEAD') what = '';
   var file = query(rq.url, 'path');
@@ -1434,6 +1490,7 @@ var idleTimer = null;
 function letGo() {
   Object.keys(shares).forEach(function (k) { if (!shares[k].dead) shares[k].end(new Error('closed')); });
   shares = {};
+  plexFiles = [];
 }
 
 function quitLater() {

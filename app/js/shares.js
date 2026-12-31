@@ -235,7 +235,7 @@ export async function toContinue(a, under = '', most = 12) {
 }
 
 // --- Adding one: what's on the network ------------------------------------------
-const askService = async (what, body, ms) => { await startService(); return ask(LOCAL + what + '?secret=' + SECRET, { method: 'POST', body: JSON.stringify(body) }, ms); };
+export const askService = async (what, body, ms) => { await startService(); return ask(LOCAL + what + '?secret=' + SECRET, { method: 'POST', body: JSON.stringify(body) }, ms); };
 // [{ host, name }]
 export async function findServers() {
   const from = Date.now();

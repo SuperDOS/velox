@@ -108,6 +108,7 @@ const DEFAULTS = {
   sonarrUrl: '',        // Sonarr for single episodes, when the address Seerr has for it doesn't work here; empty: found
   showExplore: true,     // Explore (Plex Discover suggestions) in the Home top bar
   audioChannels: 'original', // most audio channels sent to the TV: 'original', '6' (5.1) or '2' (stereo); more is converted
+  dtsOnTv: false,        // DTS from Plex turned into AC-3 by the TV itself, not by the server (plexsound.js)
   playerLabels: true,    // the player's buttons on the right: the selected one's name beside them
   osdSummary: 'off',     // the player's controls: the summary under the title: 'off', 'paused' (only while paused) or 'always'
   osdArt: 'off',         // ...and beside it the poster ('poster'), or the title's logo in place of its name ('logo')

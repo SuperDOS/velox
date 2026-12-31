@@ -1,4 +1,5 @@
 // Boot: restore the session and go straight to Home when we can; otherwise sign in.
+import { askService } from './shares.js';
 import { trackSettings } from './plex/tracklangs.js';
 import { cachedHomeUsers, loadHomeUsers } from './homeUsers.js';
 import { WhosWatchingScreen } from './screens/whoswatching.js';
@@ -152,7 +153,7 @@ export function boot() {
   applyTextSize();
   warmDiscover(); // plex.tv TLS takes seconds on the TV; open it early
   // Dev builds, and a desktop browser (only ever used to develop Velox).
-  if (DEV || !isTizen) window.__ss = { router, session, nav, showScreensaver, themeState, PlayerScreen, seerr, setPref,
+  if (DEV || !isTizen) window.__ss = { router, session, nav, showScreensaver, themeState, PlayerScreen, seerr, setPref, askService,
     // tools/fakeserver.py as a server shared with you ('' takes it away).
     fakeShared: uri => {
       store.set('devFakeServer', uri || undefined);

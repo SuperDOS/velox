@@ -154,6 +154,8 @@ export function SettingsScreen() {
       { heading: 'Audio' },
       ...trackRows('audio'),
       tip(cycleRow('Audio channels', 'audioChannels', AUDIO_CHANNELS), 'The most channels sent to the TV. More than this is mixed down by Plex.'),
+      tip({ label: 'Convert DTS on the TV', value: pref('dtsOnTv') ? 'On' : 'Off', run: () => { setPref('dtsOnTv', !pref('dtsOnTv')); build(); } },
+        'Samsung TVs can\'t play DTS. On: the TV turns it into Dolby Digital itself, up to 5.1, in MKV, M2TS and TS files. Off, or when the TV can\'t: Plex does.'),
       { heading: 'Subtitles' },
       ...trackRows('subtitles'),
       tip({ label: 'Subtitle look', value: lookSummary(), run: () => router.push(SubEditorScreen({ onClose: build })) },
