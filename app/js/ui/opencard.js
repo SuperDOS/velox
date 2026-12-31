@@ -7,8 +7,8 @@
 // uncovered by two transforms, the clip coming from the left as its content
 // goes the other way. The picture and logo are fetched and decoded before.
 //
-// Two ways (pref expandCards): true waits for the focus to rest; 'move' has it
-// open as soon as it's selected, nothing growing, the pictures around it fetched ahead.
+// Two ways (pref expandCards): true waits for the focus to rest; 'move' opens as
+// soon as it's selected, quickly, the pictures around it fetched ahead.
 import { h, setTransform, toggleClass } from '../util/dom.js';
 import { serverOf } from '../session.js';
 import { pref } from '../util/prefs.js';

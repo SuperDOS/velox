@@ -18,7 +18,7 @@ import { OpenCard, expands, opensAtOnce, canOpen, REST_MS } from './opencard.js'
 const GAP = 28;
 const LEFT = 96;
 const RIGHT = 96;   // the last tile stops this far from the right edge
-const LAND_MS = 120; // expand cards at once: the poster is seen selected, then it's open
+const LAND_MS = 180; // expand cards at once: the last one has folded and the poster is there (app.css .xquick)
 
 export class Row {
   constructor({ title, kind = 'poster', size = KINDS[kind], items = [], caption = false, onFocus, onSelect, more = null, left = LEFT, width = W, expand = false }) {
@@ -167,7 +167,6 @@ export class Row {
     if (tile.index !== this.index) return;
     this.card.fill(this.current(), tile, got);
     setTransform(this.card.el, 'translateX(' + this.index * this.step + 'px)');
-    if (this.atOnce) { this.openTo(key); return; }
     // Drawn covered for a frame first, so it's uncovered from there.
     requestAnimationFrame(() => requestAnimationFrame(() => { if (this.resting === key) this.openTo(key); }));
   }

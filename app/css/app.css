@@ -943,37 +943,59 @@ html.btn-icons-only .detail-buttons .btn span { display: none; }
 .seeking .osd-marks span { opacity: 0; }
 .osd-ctl.hidden { display: none; }
 
-/* A show's episode ratings (screens/ratingsgrid.js): weak ones warm, strong ones teal, the number in each. */
-.rgrid-title { position: absolute; left: 96px; top: 64px; max-width: calc(var(--W) - 192px); font: 600 60px/1.1 var(--display); white-space: nowrap; }
-.rgrid-line { position: absolute; left: 96px; top: 144px; font: 500 26px var(--body); color: var(--dim); white-space: nowrap; }
-.rgrid-legend { position: absolute; right: 96px; top: 224px; width: 480px; display: flex; align-items: center; justify-content: space-between; font: 500 20px var(--body); color: var(--dim); opacity: 0; }
-.rgrid-legend.on { opacity: 1; }
-.rgrid-legend i { width: 22px; height: 22px; border-radius: 6px; }
+/* A show's episode ratings (screens/ratingsgrid.js): weak ones warm, strong ones teal, the number in each;
+   the ones the library hasn't are outlines. */
+.rgrid-title { position: absolute; left: 96px; top: 56px; max-width: calc(var(--W) - 680px); font: 600 60px/1.1 var(--display); white-space: nowrap; }
+.rgrid-line { position: absolute; left: 96px; top: 136px; font: 500 26px var(--body); color: var(--dim); white-space: nowrap; }
+.rgrid-legend { position: absolute; right: 96px; top: 212px; width: 440px; display: flex; opacity: 0; }
+.rgrid-legend i { flex: 1; height: 32px; margin-right: 4px; border-radius: 6px; font: 600 20px/32px var(--body); text-align: center; background: var(--score); color: #0B0D12; }
+.rgrid-legend i:last-child { margin-right: 0; }
+.rgrid-legend-missing { position: absolute; right: 96px; top: 168px; width: 440px; display: flex; align-items: center; font: 500 20px var(--body); color: var(--dim); opacity: 0; }
+.rgrid-legend-missing i { width: 40px; height: 26px; margin-right: 12px; border: 2px solid var(--dim); border-radius: 6px; }
+.rgrid-legend.on, .rgrid-legend-missing.on { opacity: 1; }
 .rgrid-clip { position: absolute; overflow: hidden; }
-.rgrid-track { position: absolute; left: 6px; top: 6px; will-change: transform; transition: transform 200ms ease; }
-.rgrid-heads .rgrid-track { top: 0; }
+.rgrid-track { position: absolute; left: 4px; top: 4px; font: 600 22px var(--body); font-variant-numeric: tabular-nums; will-change: transform; transition: transform 200ms ease; }
 html.no-anim .rgrid-track { transition: none; }
-.rgrid-head { position: absolute; top: 0; width: 76px; text-align: center; color: var(--dim); }
-.rgrid-head b { display: block; font: 600 22px/28px var(--body); }
-.rgrid-head span { display: block; font: 500 20px/26px var(--body); font-variant-numeric: tabular-nums; }
-.rgrid-head.on b { color: var(--cream); }
-.rgrid-side { position: absolute; left: 0; width: 40px; text-align: right; font: 500 20px/46px var(--body); color: var(--dim); font-variant-numeric: tabular-nums; }
-.rgrid-cell { position: absolute; width: 76px; height: 46px; border-radius: 8px; text-align: center; font: 600 22px/46px var(--body); font-variant-numeric: tabular-nums; }
-.rgrid-cell.focus { box-shadow: 0 0 0 2px var(--bg), 0 0 0 6px var(--cream); z-index: 1; }
-.rgrid .r9 { background: #0E6B5C; color: #FFFFFF; }
-.rgrid .r8 { background: #3FA08A; color: #0B0D12; }
-.rgrid .r7 { background: #93CBB6; color: #0B0D12; }
-.rgrid .r6 { background: #DCCFA8; color: #0B0D12; }
-.rgrid .r5 { background: #E0935A; color: #0B0D12; }
-.rgrid .r0 { background: #B23A2C; color: #FFFFFF; }
+.rgrid-number { position: absolute; top: 0; text-align: center; font-weight: 500; font-size: 20px; line-height: 28px; color: var(--dim); }
+.rgrid-side { position: absolute; left: 0; width: 104px; padding: 0 8px; border-radius: 8px; display: flex; justify-content: space-between; font-size: 22px; color: var(--dim); }
+.rgrid-side b { font-weight: 600; color: var(--cream); }
+.rgrid-side span { font-weight: 500; font-size: 20px; }
+.rgrid-side.gone b { color: var(--dim); }
+.rgrid-side.on b { color: var(--cream); }
+.rgrid-side.focus, .rgrid-side.focus b { background: var(--cream); color: var(--bg); }
+.rgrid .r9 { --score: #35D6AB; }
+.rgrid .r8 { --score: #4FB096; }
+.rgrid .r7 { --score: #78A396; }
+.rgrid .r6 { --score: #B5A878; }
+.rgrid .r5 { --score: #DE8F45; }
+.rgrid .r0 { --score: #EA6450; }
+.rgrid .none { --score: rgba(var(--cream-rgb), 0.22); }
+.rgrid-cell { position: absolute; border-radius: 8px; text-align: center; background: var(--score); color: #0B0D12; }
 .rgrid-cell.none { background: rgba(var(--cream-rgb), 0.08); color: var(--dim); }
-.rgrid-panel { position: absolute; right: 96px; top: 292px; width: 480px; }
-.rgrid-still { display: block; width: 480px; height: 270px; border-radius: 16px; object-fit: cover; opacity: 0; }
+.rgrid-cell.out { border: 2px solid var(--score); background: none; color: var(--cream); }
+.rgrid-cell.out.none { color: var(--dim); }
+.rgrid-cell.focus { box-shadow: 0 0 0 1px var(--bg), 0 0 0 4px var(--cream); z-index: 1; }
+.rgrid-chart { position: absolute; }
+.rgrid-chart svg { display: block; overflow: visible; }
+.rgrid-chart text { font: 500 20px var(--body); fill: var(--dim); }
+.rgrid-chart path { fill: none; }
+.rgrid-chart .grid { stroke: rgba(var(--cream-rgb), 0.1); }
+.rgrid-chart .season { stroke: rgba(var(--cream-rgb), 0.2); }
+.rgrid-chart .mean { stroke: rgba(var(--cream-rgb), 0.45); stroke-width: 2; stroke-dasharray: 6 6; }
+.rgrid-chart .line { stroke: rgba(var(--cream-rgb), 0.6); stroke-width: 2; stroke-linejoin: round; }
+.rgrid-chart circle { fill: var(--score); stroke: var(--bg); stroke-width: 2; }
+.rgrid-chart i { position: absolute; left: 0; top: 0; width: 22px; height: 22px; border: 4px solid var(--cream); border-radius: 11px; opacity: 0; will-change: transform; }
+.rgrid-chart i.on { opacity: 1; }
+.rgrid-panel { position: absolute; right: 96px; top: 268px; width: 440px; }
+.rgrid-still { display: block; width: 440px; height: 248px; border-radius: 16px; object-fit: cover; opacity: 0; }
 .rgrid-still.on { opacity: 1; transition: opacity 200ms ease; }
-.rgrid-label { margin-top: 24px; font: 600 22px var(--body); color: var(--dim); }
-.rgrid-name { margin-top: 8px; font: 600 34px/1.2 var(--display); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.rgrid-date { margin-top: 10px; font: 500 22px var(--body); color: var(--dim); }
-.rgrid-summary { margin-top: 18px; font: 400 24px/1.45 var(--body); color: rgba(var(--cream-rgb), 0.86); display: -webkit-box; -webkit-line-clamp: 7; -webkit-box-orient: vertical; overflow: hidden; }
+.rgrid-head { display: flex; align-items: center; margin-top: 24px; font: 600 24px var(--body); color: var(--dim); }
+.rgrid-head b { min-width: 72px; margin-right: 16px; padding: 0 12px; border-radius: 10px; font: 700 30px/48px var(--body); text-align: center; background: var(--score); color: #0B0D12; }
+.rgrid-head b.none { color: var(--cream); }
+.rgrid-name { margin-top: 14px; font: 600 34px/1.2 var(--display); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.rgrid-date { margin-top: 10px; font: 500 22px/1.35 var(--body); color: var(--dim); }
+.rgrid-summary { margin-top: 16px; font: 400 24px/1.45 var(--body); color: rgba(var(--cream-rgb), 0.86); display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+.rgrid-hint { margin-top: 18px; font: 500 22px var(--body); color: var(--dim); }
 
 /* Chapter strip: thumbnails along the bottom, from ▼ → Chapters. */
 .chapters {
@@ -1021,9 +1043,8 @@ html.no-anim .rgrid-track { transition: none; }
   font-variant-numeric: tabular-nums;
 }
 .osd-ctl svg { width: 30px; height: 30px; }
-/* What the ones on the right are called, on the one with the focus. */
-.osd-ctl-name { display: none; white-space: nowrap; }
-.osd-ctl.focus .osd-ctl-name { display: inline; }
+/* What the one with the focus on the right is called, beside them all: nothing moves for it. */
+.osd-ctl-name { position: absolute; right: 100%; top: 0; margin-right: 10px; font: 600 22px/56px var(--body); color: var(--cream); white-space: nowrap; }
 .osd-ctl svg.skip-icon { width: 44px; height: 38px; font-family: var(--body); }
 .osd-ctl svg + span { margin-left: 10px; }
 .osd-ctl.focus { background: var(--cream); color: var(--bg); }
@@ -1695,9 +1716,12 @@ html.no-anim .row.active .tile.mag0.xon .tile-frame { transition: none; }
 .xshut .tile, .xshut .row-track { transition: transform 500ms var(--ease); }
 html.fast .xshut .tile, html.fast .xshut .row-track, html.fast .xcard-clip, html.fast .xcard-inner { transition-duration: 110ms; }
 html.fast .xcard:not(.in) { transition: opacity 80ms ease 60ms, visibility 0s 140ms; }
-/* At once: there at full width as the poster has the focus, and gone as it leaves; only the row still slides. */
-.xquick .tile, .xquick .xcard, .xquick .xcard-body, .xquick .xcard-clip, .xquick .xcard-inner, .xquick .xcard .xcard-ring { transition: none !important; }
-.xquick.xopen .row-track, .xquick.xshut .row-track { transition-duration: 200ms; }
+/* At once: folds back while the row moves on, all in one time, and opens straight after (ui/row.js LAND_MS). */
+.xquick.xshut .tile, .xquick.xshut .row-track, .xquick .xcard-clip, .xquick .xcard-inner { transition: transform 180ms var(--ease); }
+.xquick .xcard { transition: opacity 60ms linear 110ms, visibility 0s 170ms; }
+.xquick .xcard.in { transition: opacity 60ms linear; }
+.xquick.xopen .tile, .xquick.xopen .row-track, .xquick .xcard.in .xcard-clip, .xquick .xcard.in .xcard-inner { transition: transform 300ms var(--ease); }
+.xquick .xcard.in .xcard-ring { transition: opacity 100ms ease 160ms; }
 html.no-anim .xcard, html.no-anim .xcard-body, html.no-anim .xcard-clip, html.no-anim .xcard-inner, html.no-anim .xcard-ring,
 html.no-anim .xopen .tile, html.no-anim .xopen .row-track, html.no-anim .xshut .tile, html.no-anim .xshut .row-track { transition: none !important; }
 

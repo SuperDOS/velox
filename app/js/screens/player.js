@@ -291,10 +291,10 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   const ctlEls = CONTROLS.map(c => {
     const b = h('div', 'osd-ctl', groups[c.group]);
     if (c.icon) b.innerHTML = c.icon;
-    if (c.group === 'right') h('span', 'osd-ctl-name', b).textContent = c.name;
     toggleClass(b, 'hidden', !!c.hidden);
     return b;
   });
+  const ctlName = h('div', 'osd-ctl-name', groups.right); // Settings → Playback → Button names
   const REPEAT_CTL = CONTROLS.findIndex(c => c.name === 'Repeat');
   const CHAPTERS_CTL = CONTROLS.findIndex(c => c.name === 'Chapters');
   const QUEUE_CTL = CONTROLS.findIndex(c => c.name === 'Play queue');
@@ -482,13 +482,15 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   function renderControls() {
     markBar();
     ctlEls.forEach((c, i) => toggleClass(c, 'focus', i === ctlIndex && !okElsewhere()));
+    const on = CONTROLS[ctlIndex];
+    setText(ctlName, on && on.name && pref('playerLabels') ? on.name : '');
     toggleClass(upnext, 'has-ok', upnextState === 'end' || !paused && (ctlIndex < 0 || ctlAuto));
     const icon = paused ? icons.play : icons.pause;
     const pe = ctlEls[PLAY_CTL];
     if (pe._icon !== icon) { pe._icon = icon; pe.innerHTML = icon; }
     const again = rep.mode === 'once' ? icons.repeatOne : icons.repeat;
     const re = ctlEls[REPEAT_CTL];
-    if (re._icon !== again) { re._icon = again; re.innerHTML = again; h('span', 'osd-ctl-name', re).textContent = 'Repeat'; }
+    if (re._icon !== again) { re._icon = again; re.innerHTML = again; }
     toggleClass(re, 'on', rep.mode !== 'off');
   }
 

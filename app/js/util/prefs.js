@@ -107,6 +107,7 @@ const DEFAULTS = {
   sonarrUrl: '',        // Sonarr for single episodes, when the address Seerr has for it doesn't work here; empty: found
   showExplore: true,     // Explore (Plex Discover suggestions) in the Home top bar
   audioChannels: 'original', // most audio channels sent to the TV: 'original', '6' (5.1) or '2' (stereo); more is converted
+  playerLabels: true,    // the player's buttons on the right: the selected one's name beside them
   osdSummary: 'off',     // the player's controls: the summary under the title: 'off', 'paused' (only while paused) or 'always'
   osdArt: 'off',         // ...and beside it the poster ('poster'), or the title's logo in place of its name ('logo')
   streamTags: false,     // the player's controls tag what plays (4K · HEVC · Dolby Vision, EAC3 5.1), and what Plex converts

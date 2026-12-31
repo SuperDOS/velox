@@ -1,7 +1,8 @@
-// A show's episode ratings on one page (Ratings on its page): a column per
-// season, a square per episode with its score, and beside them the episode the
-// focus is on. The scores are the Plex server's own, IMDb's or TMDB's: one of
-// them for the whole show, whichever knows enough of it.
+// A show's episode ratings on one page (Ratings on its page): a row per
+// season, a square per episode with its score, the seasons and episodes the
+// library hasn't as outlines (plex.tv knows them; OK offers Request). Beside
+// them the episode the focus is on, and under a short show a line of its
+// scores. One source for the whole show, IMDb or TMDB: whichever knows enough.
 import { h, setText, setTransform, toggleClass, fitText } from '../util/dom.js';
 import { useAmbience } from '../ui/backdrop.js';
 import { W, H } from '../util/screen.js';
@@ -9,20 +10,33 @@ import { serverOf } from '../session.js';
 import { episodeLabel } from '../util/format.js';
 import { episodeTitle, spoiler, spoilerPicture, spoilerBlur } from '../ui/tile.js';
 import { playItem, itemMenu, openItem } from '../nav.js';
+import { missing as missingIn, listed } from '../plex/discover.js';
+import { enabled as seerrEnabled } from '../plex/seerr.js';
+import { requestLabel } from '../ui/request.js';
 import * as router from '../router.js';
 import { error } from '../util/log.js';
 
-const CELL_W = 82;  // a square and the gap after it
-const CELL_H = 52;
-const LEFT = 96 + 56;      // beside the episode numbers
-const TOP = 300;           // under the season numbers
-const VIEW_W = W - LEFT - 96 - 480 - 64; // beside the episode's panel
-const VIEW_H = Math.floor((H - TOP - 48) / CELL_H) * CELL_H;
-const BANDS = [[9, 'r9', '9+'], [8, 'r8', '8'], [7, 'r7', '7'], [6, 'r6', '6'], [5, 'r5', '5'], [0, 'r0', 'Under 5']];
+const LABELS = 96;                    // the season names' left edge
+const LEFT = LABELS + 116;            // the squares'
+const TOP = 268;
+const PANEL = 440;
+const VIEW_W = W - LEFT - 96 - PANEL - 48;
+const VIEW_H = H - TOP - 48;
+const GAP = 4;
+const RING = 4;                       // room around the squares for the focus
+const FEW = 8;                        // up to this many seasons: the line of scores under them
+const LOOK_MS = 8000;                 // plex.tv gets this long for what the library hasn't
+const BANDS = [[9, 'r9', '9+'], [8, 'r8', '8'], [7, 'r7', '7'], [6, 'r6', '6'], [5, 'r5', '5'], [0, 'r0', '<5']];
 const NAMES = { imdb: 'IMDb', themoviedb: 'TMDB' };
 
+const clamp = (min, v, max) => Math.max(min, Math.min(max, v));
 const band = v => BANDS.find(b => v >= b[0])[1];
 const mean = list => list.reduce((a, b) => a + b, 0) / list.length;
+const text = v => (v >= 9.95 ? '10' : v.toFixed(1));
+const day = iso => {
+  const t = Date.parse((iso || '') + 'T12:00:00');
+  return t ? new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+};
 
 // The scores an episode has: { imdb, themoviedb }.
 function scoresOf(ep) {
@@ -43,160 +57,284 @@ export function RatingsScreen(show) {
   const title = h('h1', 'rgrid-title', el);
   const line = h('div', 'rgrid-line', el);
   const legend = h('div', 'rgrid-legend', el);
-  BANDS.slice().reverse().forEach(([, cls, name]) => { h('i', cls, legend); h('span', '', legend).textContent = name; });
+  BANDS.slice().reverse().forEach(([, cls, name]) => { h('i', cls, legend).textContent = name; });
+  const legendMissing = h('div', 'rgrid-legend-missing', el);
+  h('i', '', legendMissing);
+  h('span', '', legendMissing).textContent = 'Not in your library';
   setText(title, show.title || '');
   fitText(title, 60, 36);
   setText(line, 'Getting the ratings…');
 
   const box = (cls, left, top, width, height) => {
     const clip = h('div', 'rgrid-clip ' + cls, el);
-    Object.assign(clip.style, { left: left + 'px', top: top + 'px', width: width + 'px', height: height + 'px' });
+    Object.assign(clip.style, { left: left - RING + 'px', top: top - RING + 'px', width: width + 2 * RING + 'px', height: height + 2 * RING + 'px' });
     return h('div', 'rgrid-track', clip);
   };
-  // 6 px around the squares, for the ring of the one with the focus.
-  const heads = box('rgrid-heads', LEFT - 6, TOP - 76, VIEW_W + 12, 68);
-  const sides = box('rgrid-sides', 96 - 6, TOP - 6, 56, VIEW_H + 12);
-  const cells = box('rgrid-cells', LEFT - 6, TOP - 6, VIEW_W + 12, VIEW_H + 12);
+  const numbers = box('', LEFT, TOP - 40, VIEW_W, 28);
+  const sides = box('', LABELS, TOP, LEFT - LABELS - 12, VIEW_H);
+  const cells = box('', LEFT, TOP, VIEW_W, VIEW_H);
+  const chart = h('div', 'rgrid-chart', el);
 
   const panel = h('div', 'rgrid-panel', el);
   const still = h('img', 'rgrid-still', panel);
   still.alt = '';
-  const label = h('div', 'rgrid-label', panel);
+  const head = h('div', 'rgrid-head', panel);
+  const chip = h('b', '', head);
+  const label = h('span', '', head);
   const name = h('div', 'rgrid-name', panel);
   const date = h('div', 'rgrid-date', panel);
   const summary = h('div', 'rgrid-summary', panel);
+  const hint = h('div', 'rgrid-hint', panel);
 
   let alive = true;
-  let seasons = []; // { index, eps: row → { ep, el, score }, rows: the rows that have one, in order }
-  let tall = 0;
-  let col = 0;
+  let rows = []; // { index, item, side, cells: column → { ep, score, el, dot }, cols: the columns that have one, in order }
   let row = 0;
+  let col = 0;   // -1: the season's name
+  let want = 0;  // the column ▲▼ go for
+  let cellW = 0;
+  let cellH = 0;
+  let wide = 0;
+  let viewH = VIEW_H;
   let stillTimer = 0;
 
-  const at = () => seasons[col] && seasons[col].eps[row];
-
-  // Every episode with its scores: the list has one score each, the episodes asked by id have all.
-  async function load() {
+  // The library's episodes with every score they have: the list has one each, asked by id they have all.
+  async function own() {
     const eps = (await srv.allLeaves(show.ratingKey)).filter(e => e.type === 'episode' && e.parentIndex > 0);
-    const scores = {};
-    eps.forEach(e => { scores[e.ratingKey] = scoresOf(e); });
+    const scores = new Map(eps.map(e => [String(e.ratingKey), scoresOf(e)]));
     const parts = [];
     for (let i = 0; i < eps.length; i += 50) parts.push(eps.slice(i, i + 50).map(e => e.ratingKey));
     const next = async () => {
       for (let ids = parts.shift(); ids && alive; ids = parts.shift()) {
         const mc = await srv.get('/library/metadata/' + ids.join(','), { excludeElements: 'Media,Genre,Director,Writer,Role,Producer,Country,Guid,Collection,Image' }).catch(() => ({}));
-        (mc.Metadata || []).forEach(m => Object.assign(scores[m.ratingKey] || {}, scoresOf(m)));
+        (mc.Metadata || []).forEach(m => Object.assign(scores.get(String(m.ratingKey)) || {}, scoresOf(m)));
       }
     };
     await Promise.all([next(), next(), next()]);
-    if (alive) draw(eps, scores);
+    return { eps, scores };
   }
 
-  function draw(eps, scores) {
-    const count = from => eps.filter(e => scores[e.ratingKey][from]).length;
-    const imdb = count('imdb');
-    const tmdb = count('themoviedb');
-    const from = imdb && imdb >= tmdb * 0.9 ? 'imdb' : 'themoviedb';
-    const by = {};
-    eps.forEach(e => { (by[e.parentIndex] = by[e.parentIndex] || []).push(e); });
-    seasons = Object.keys(by).map(Number).sort((a, b) => a - b).map(index => {
-      const list = by[index];
-      // By their numbers, unless those go on from the season before (or are dates).
-      const own = list.every(e => e.index > 0) && Math.max(...list.map(e => e.index)) <= list.length * 2 + 10;
-      const s = { index, eps: {}, rows: [] };
-      list.forEach((ep, i) => {
-        const r = own ? ep.index - 1 : i;
-        if (!s.eps[r]) { s.eps[r] = { ep, score: scores[ep.ratingKey][from] || 0 }; s.rows.push(r); }
-      });
-      s.rows.sort((a, b) => a - b);
-      return s;
-    });
+  // Every season: { index, item, eps: [{ ep, scores }] }, the library's and what plex.tv has besides.
+  async function load() {
+    const [{ eps, scores }, kids] = await Promise.all([own(), srv.children(show.ratingKey)]);
+    const mine = kids.filter(s => s.type === 'season' && s.index > 0);
+    const seasons = {};
+    const season = (index, item) => (seasons[index] = seasons[index] || { index, item, eps: [] });
+    mine.forEach(s => season(s.index, s));
+    eps.forEach(ep => season(ep.parentIndex, null).eps.push({ ep, scores: scores.get(String(ep.ratingKey)) }));
+    let late = false;
+    const besides = missingIn(show, mine).then(gone => Promise.all(mine.concat(gone).map(async s => {
+      const has = seasons[s.index] ? seasons[s.index].eps.slice() : [];
+      const [gaps, all] = await Promise.all([missingIn(s, has.map(x => x.ep)), listed(s)]);
+      if (late) return;
+      const known = {};
+      all.forEach(e => { if (e.index != null) known[e.index] = scoresOf(e); });
+      has.forEach(x => { x.scores = Object.assign({}, known[x.ep.index], x.scores); });
+      if (gaps.length) season(s.index, s).eps.push(...gaps.map(ep => ({ ep, scores: known[ep.index] || {} })));
+    }))).catch(e => error('ratings: plex.tv', e));
+    await Promise.race([besides, new Promise(r => setTimeout(r, LOOK_MS))]);
+    late = true;
+    if (alive) draw(Object.keys(seasons).map(Number).sort((a, b) => a - b).map(i => seasons[i]).filter(s => s.eps.length));
+  }
+
+  function draw(seasons) {
     if (!seasons.length) { setText(line, 'No episodes to show.'); return; }
-    tall = Math.max(...seasons.map(s => s.rows[s.rows.length - 1])) + 1;
+    const all = [].concat(...seasons.map(s => s.eps));
+    const count = from => all.filter(x => x.scores[from]).length;
+    const from = count('imdb') && count('imdb') >= count('themoviedb') * 0.9 ? 'imdb' : 'themoviedb';
+    rows = seasons.map(s => {
+      s.eps.sort((a, b) => (a.ep.index || 0) - (b.ep.index || 0));
+      // By their numbers, unless those go on from the season before (or are dates);
+      // one numbered far past the others comes right after them.
+      const n = s.eps.length;
+      const plain = s.eps[0].ep.index > 0 && s.eps[0].ep.index <= n;
+      const r = { index: s.index, item: s.item, cells: {}, cols: [] };
+      s.eps.forEach((x, i) => {
+        const c = !plain ? i : x.ep.index <= n + 5 ? x.ep.index - 1 : r.cols[r.cols.length - 1] + 1;
+        if (!r.cells[c]) { r.cells[c] = { ep: x.ep, score: x.scores[from] || 0 }; r.cols.push(c); }
+      });
+      return r;
+    });
+    wide = Math.max(...rows.map(r => r.cols[r.cols.length - 1])) + 1;
+    const few = rows.length <= FEW;
+    cellW = clamp(45, Math.floor(VIEW_W / wide), 132);
+    cellH = Math.floor(few ? Math.min(88, 500 / rows.length) : clamp(48, VIEW_H / rows.length, 72));
+    viewH = Math.floor(VIEW_H / cellH) * cellH; // whole rows only
+    [cells, sides].forEach(t => { t.parentNode.style.height = viewH - GAP + 2 * RING + 'px'; });
+    const size = cellW < 56 ? 20 : cellW < 90 ? 22 : 26;
+    [cells, numbers].forEach(t => { t.style.fontSize = size + 'px'; });
+    for (let c = 0; c < wide; c++) {
+      const n = h('div', 'rgrid-number', numbers);
+      Object.assign(n.style, { left: c * cellW + 'px', width: cellW - GAP + 'px' });
+      n.textContent = c + 1;
+    }
     const rated = [];
-    seasons.forEach((s, c) => {
-      const got = s.rows.map(r => s.eps[r]).filter(x => x.score);
-      const head = h('div', 'rgrid-head', heads);
-      head.style.left = c * CELL_W + 'px';
-      h('b', '', head).textContent = 'S' + s.index;
-      h('span', '', head).textContent = got.length ? mean(got.map(x => x.score)).toFixed(1) : '';
-      s.head = head;
-      s.rows.forEach(r => {
-        const x = s.eps[r];
-        x.el = h('div', 'rgrid-cell ' + (x.score ? band(x.score) : 'none'), cells);
-        x.el.style.left = c * CELL_W + 'px';
-        x.el.style.top = r * CELL_H + 'px';
-        x.el.textContent = x.score ? x.score.toFixed(1) : '–';
+    let gone = 0;
+    rows.forEach((r, i) => {
+      const got = r.cols.map(c => r.cells[c]).filter(x => x.score);
+      r.mean = got.length ? mean(got.map(x => x.score)) : 0;
+      r.gone = r.cols.every(c => r.cells[c].ep.missing);
+      r.side = h('div', 'rgrid-side' + (r.gone ? ' gone' : ''), sides);
+      Object.assign(r.side.style, { top: i * cellH + 'px', height: cellH - GAP + 'px', lineHeight: cellH - GAP + 'px' });
+      h('b', '', r.side).textContent = 'S' + r.index;
+      h('span', '', r.side).textContent = r.mean ? text(r.mean) : '';
+      r.cols.forEach(c => {
+        const x = r.cells[c];
+        const out = x.ep.missing;
+        if (out) gone++;
+        x.el = h('div', 'rgrid-cell ' + (x.score ? band(x.score) : 'none') + (out ? ' out' : ''), cells);
+        Object.assign(x.el.style, { left: c * cellW + 'px', top: i * cellH + 'px', width: cellW - GAP + 'px', height: cellH - GAP + 'px', lineHeight: cellH - GAP - (out ? 4 : 0) + 'px' });
+        x.el.textContent = x.score ? text(x.score) : '–';
       });
       rated.push(...got);
     });
-    for (let r = 0; r < tall; r++) {
-      const n = h('div', 'rgrid-side', sides);
-      n.style.top = r * CELL_H + 'px';
-      n.textContent = r + 1;
-    }
     if (rated.length) {
       const best = rated.reduce((a, b) => (b.score > a.score ? b : a));
       const worst = rated.reduce((a, b) => (b.score < a.score ? b : a));
-      const said = x => episodeLabel(x.ep) + ' (' + x.score.toFixed(1) + ')';
-      setText(line, [NAMES[from] + ' ratings', 'Average ' + mean(rated.map(x => x.score)).toFixed(1),
-        best.score > worst.score ? 'Best ' + said(best) + '  ·  Lowest ' + said(worst) : ''].filter(Boolean).join('  ·  '));
+      const said = x => episodeLabel(x.ep) + ' (' + text(x.score) + ')';
+      const have = rows.filter(r => !r.gone).length;
+      setText(line, [NAMES[from] + ' ratings', 'Average ' + text(mean(rated.map(x => x.score))),
+        best.score > worst.score ? 'Best ' + said(best) + '  ·  Lowest ' + said(worst) : '',
+        have < rows.length ? have + ' of ' + rows.length + ' seasons in your library' : ''].filter(Boolean).join('  ·  '));
       toggleClass(legend, 'on', true);
-    } else setText(line, 'The Plex server has no ratings for these episodes.');
-    row = seasons[0].rows[0];
+    } else setText(line, 'Plex has no ratings for these episodes.');
+    toggleClass(legendMissing, 'on', gone > 0);
+    if (few && rated.length >= 4) drawChart(TOP + rows.length * cellH + 28);
+
+    // From the one after the last watched.
+    const spots = [].concat(...rows.map((r, i) => r.cols.map(c => ({ i, c, ep: r.cells[c].ep }))));
+    const have = spots.filter(s => !s.ep.missing);
+    const seen = have.map(s => !!s.ep.viewCount).lastIndexOf(true);
+    const start = have[Math.min(seen + 1, have.length - 1)] || spots[0];
+    row = start.i;
+    col = want = start.c;
     render();
   }
 
-  // Scrolled no further than keeps the focus in view, with the next one showing.
-  const shift = (i, size, view, total) => Math.max(0, Math.min(total * size - view, i * size - Math.floor(view / size / 2) * size));
+  // The scores as one line, season after season, each season's average across it.
+  function drawChart(top) {
+    const height = Math.min(420, H - 48 - top);
+    const all = [].concat(...rows.map(r => r.cols.map(c => ({ r, c, x: r.cells[c] }))));
+    const scored = all.filter(p => p.x.score).map(p => p.x.score);
+    const low = Math.max(0, Math.floor(Math.min(...scored)));
+    const high = Math.min(10, Math.max(low + 2, Math.ceil(Math.max(...scored))));
+    const one = rows.length === 1; // under their squares
+    const each = one ? cellW : VIEW_W / all.length;
+    const width = one ? wide * cellW : VIEW_W;
+    const foot = one ? 12 : 40;
+    const X = (p, i) => Math.round((one ? p.c * cellW + (cellW - GAP) / 2 : (i + 0.5) * each) * 10) / 10;
+    const Y = v => Math.round((12 + (height - foot - 24) * (1 - (v - low) / (high - low))) * 10) / 10;
+    const out = [];
+    const step = high - low > 5 ? 2 : 1;
+    for (let v = low; v <= high; v += step) out.push('<path class="grid" d="M0 ' + Y(v) + 'H' + width + '"/><text x="-16" y="' + (Y(v) + 7) + '" text-anchor="end">' + v + '</text>');
+    let d = '';
+    let pen = false;
+    let at = 0;
+    const dots = [];
+    rows.forEach((r, k) => {
+      const from = at * each;
+      if (k) out.push('<path class="season" d="M' + from.toFixed(1) + ' 0V' + (height - foot) + '"/>');
+      r.cols.forEach(c => {
+        const p = { r, c, x: r.cells[c] };
+        p.x.px = X(p, at);
+        if (p.x.score) {
+          p.x.py = Y(p.x.score);
+          d += (pen ? 'L' : 'M') + p.x.px + ' ' + p.x.py;
+          dots.push('<circle class="' + band(p.x.score) + '" cx="' + p.x.px + '" cy="' + p.x.py + '" r="' + (each < 14 ? 4 : 6) + '"/>');
+        }
+        pen = !!p.x.score;
+        at++;
+      });
+      pen = false; // a season on its own
+      if (!one) {
+        const to = at * each;
+        if (r.mean) out.push('<path class="mean" d="M' + (from + 6).toFixed(1) + ' ' + Y(r.mean) + 'H' + (to - 6).toFixed(1) + '"/>');
+        out.push('<text x="' + ((from + to) / 2).toFixed(1) + '" y="' + (height - 8) + '" text-anchor="middle">S' + r.index + '</text>');
+      }
+    });
+    Object.assign(chart.style, { left: LEFT + 'px', top: top + 'px', width: width + 'px', height: height + 'px' });
+    chart.innerHTML = '<svg width="' + width + '" height="' + height + '">' + out.join('') + '<path class="line" d="' + d + '"/>' + dots.join('') + '</svg><i></i>';
+  }
+
+  // Scrolled no further than keeps the focus in view, with its neighbours showing.
+  const shift = (i, size, view, total) => clamp(0, i * size - Math.floor(view / size / 2) * size, Math.max(0, total * size - view));
 
   let focused = null;
-  let head = null;
+  let lit = null;
   function render() {
-    const x = at();
-    if (!x) return;
+    const r = rows[row];
+    if (!r) return;
+    const x = r.cells[col];
     if (focused) toggleClass(focused, 'focus', false);
-    if (head) toggleClass(head, 'on', false);
-    focused = x.el;
-    head = seasons[col].head;
+    if (lit) toggleClass(lit, 'on', false);
+    focused = x ? x.el : r.side;
+    lit = r.side;
     toggleClass(focused, 'focus', true);
-    toggleClass(head, 'on', true);
-    const dx = -shift(col, CELL_W, VIEW_W, seasons.length);
-    const dy = -shift(row, CELL_H, VIEW_H, tall);
+    toggleClass(lit, 'on', true);
+    const dx = -shift(Math.max(0, col), cellW, VIEW_W, wide);
+    const dy = -shift(row, cellH, viewH, rows.length);
     setTransform(cells, 'translate(' + dx + 'px, ' + dy + 'px)');
-    setTransform(heads, 'translateX(' + dx + 'px)');
+    setTransform(numbers, 'translateX(' + dx + 'px)');
     setTransform(sides, 'translateY(' + dy + 'px)');
-    const ep = x.ep;
-    setText(label, episodeLabel(ep));
-    setText(name, episodeTitle(ep));
-    const t = Date.parse((ep.originallyAvailableAt || '') + 'T12:00:00');
-    setText(date, [t ? new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '', ep.viewCount ? 'Watched' : ''].filter(Boolean).join('  ·  '));
-    setText(summary, spoiler(ep) ? '' : ep.summary || '');
+    const mark = chart.querySelector('i');
+    if (mark) {
+      toggleClass(mark, 'on', !!(x && x.score));
+      if (x && x.score) setTransform(mark, 'translate(' + (x.px - 11) + 'px, ' + (x.py - 11) + 'px)');
+    }
+    if (x) showEpisode(x); else showSeason(r);
+  }
+
+  function describe(score, what, heading, sub, about, does, thumb, blurred) {
+    chip.className = score ? band(score) : 'none';
+    setText(chip, score ? text(score) : '–');
+    setText(label, what);
+    setText(name, heading);
+    setText(date, sub.filter(Boolean).join('  ·  '));
+    setText(summary, about || '');
+    setText(hint, does);
     // Its picture once the focus rests.
     toggleClass(still, 'on', false);
     clearTimeout(stillTimer);
     stillTimer = setTimeout(() => {
-      if (!ep.thumb) return;
+      if (!thumb) return;
       still.onload = () => toggleClass(still, 'on', true);
-      still.src = srv.image(ep.thumb, 480, 270, spoilerPicture(ep) ? spoilerBlur(480) : undefined);
+      still.src = srv.image(thumb, PANEL, 248, blurred ? spoilerBlur(PANEL) : undefined);
     }, 150);
   }
 
-  function step(d) {
-    const { rows } = seasons[col];
-    const next = rows[rows.indexOf(row) + d];
-    if (next == null) return false;
-    row = next;
+  const asks = () => (seerrEnabled() ? 'OK to request or open it' : 'OK to open it');
+  function showEpisode({ ep, score }) {
+    describe(score, episodeLabel(ep), episodeTitle(ep), [day(ep.originallyAvailableAt), ep.missing ? 'Not in your library' : ep.viewCount ? 'Watched' : ''],
+      spoiler(ep) ? '' : ep.summary, ep.missing ? asks() : 'OK to open it', ep.thumb || show.art, spoilerPicture(ep));
+  }
+
+  function showSeason(r) {
+    const have = r.cols.filter(c => !r.cells[c].ep.missing).length;
+    const n = r.cols.length;
+    const sub = [n + (n === 1 ? ' episode' : ' episodes'), r.gone ? 'Not in your library' : have < n ? have + ' in your library' : ''];
+    describe(r.mean, 'Average', 'Season ' + r.index, sub, r.item && r.item.summary, r.gone ? asks() : 'OK to open it', show.art);
+    // Asked for already ("Downloading 40%"): said here.
+    if (r.gone && r.item && seerrEnabled()) {
+      const ask = r.asked = r.asked || requestLabel(r.item).catch(() => '');
+      ask.then(said => { if (alive && said && rows[row] === r && col < 0) setText(date, sub.concat(said).filter(Boolean).join('  ·  ')); });
+    }
+  }
+
+  const nearest = r => r.cols.reduce((a, b) => (Math.abs(b - want) < Math.abs(a - want) ? b : a));
+
+  function turn(d) {
+    if (!rows[row + d]) return false;
+    row += d;
+    if (col >= 0) col = nearest(rows[row]);
     render();
     return true;
   }
 
-  // The same episode number in the season beside it, or the nearest it has.
-  function turn(d) {
-    const s = seasons[col + d];
-    if (!s) return;
-    col += d;
-    row = s.rows.reduce((a, b) => (Math.abs(b - row) < Math.abs(a - row) ? b : a));
+  function step(d) {
+    const { cols } = rows[row];
+    const i = cols.indexOf(col) + d; // the season's name is before the first
+    if (i < -1 || i >= cols.length) return;
+    col = i < 0 ? -1 : cols[i];
+    want = Math.max(0, col);
     render();
   }
 
@@ -207,16 +345,20 @@ export function RatingsScreen(show) {
     name: 'ratings',
     onShow() { ambience.restore(); },
     onKey(action) {
-      const x = at();
-      if (!x) return action !== 'back';
+      const r = rows[row];
+      if (!r) return action !== 'back';
+      const item = r.cells[col] ? r.cells[col].ep : r.item;
       switch (action) {
-        case 'left': turn(-1); return true;
-        case 'right': turn(1); return true;
-        case 'down': step(1); return true;
-        case 'up': return step(-1); // ▲ at the top: the Home button
-        case 'enter': case 'info': openItem(x.ep); return true;
-        case 'play': case 'playpause': playItem(x.ep, { offset: x.ep.viewOffset || 0 }); return true;
-        case 'menu': itemMenu(x.ep, {}); return true;
+        case 'left': step(-1); return true;
+        case 'right': step(1); return true;
+        case 'down': turn(1); return true;
+        case 'up': return turn(-1); // ▲ at the top: the Home button
+        case 'enter': case 'info':
+          if (!item) return true;
+          if (item.missing && seerrEnabled()) itemMenu(item, { onChange: () => { r.asked = null; if (alive) render(); } }); else openItem(item);
+          return true;
+        case 'play': case 'playpause': if (item && item.type === 'episode' && !item.missing) playItem(item, { offset: item.viewOffset || 0 }); return true;
+        case 'menu': if (item) itemMenu(item, {}); return true;
       }
       return action !== 'back';
     },
