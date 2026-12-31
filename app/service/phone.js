@@ -79,13 +79,20 @@ function shell(title, inner) {
     '<title>' + esc(title) + ' · Velox</title><style>' + STYLE + '</style></head><body><div class="v">Velox</div>' + inner + '</body></html>';
 }
 
+// The box is tall so a long key or address can be seen whole, but it's one line:
+// Return sends it, and line breaks in what's pasted are left out.
+var ONE_LINE = 'var t=document.querySelector("textarea");function go(){t.form.querySelector("button").click()}' +
+  't.addEventListener("keydown",function(e){if(e.key==="Enter"&&!e.isComposing){e.preventDefault();go()}});' +
+  't.addEventListener("input",function(e){if(!/[\\r\\n]/.test(t.value))return;var r=e.inputType==="insertLineBreak"||e.inputType==="insertParagraph";' +
+  't.value=t.value.replace(/[\\r\\n]+/g,r?"":" ").trim();if(r)go()});';
+
 function formPage(s) {
   return shell(s.title, '<h1>' + esc(s.title) + '</h1>' +
     '<p>Type or paste it here and it goes to the TV.</p>' +
     '<form method="post" action="/' + esc(s.token) + '">' +
     '<textarea name="v" rows="3" maxlength="' + MAX_TEXT + '" placeholder="' + esc(s.placeholder) + '" autofocus ' +
-    'autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false">' + esc(s.value) + '</textarea>' +
-    '<button type="submit">Send to the TV</button></form>');
+    'autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="send">' + esc(s.value) + '</textarea>' +
+    '<button type="submit">Send to the TV</button></form><script>' + ONE_LINE + '</script>');
 }
 
 function fieldsOf(list) {
