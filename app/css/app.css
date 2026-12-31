@@ -717,11 +717,12 @@ html.btn-icons-only .detail-buttons .btn span { display: none; }
 .detail-more-hint { margin-top: 28px; font: 500 22px var(--body); color: var(--dim); }
 
 /* ---------- item menu ---------- */
+/* The boxes are solid: at 97% the rows behind showed through on an OLED. */
 
 .menu-overlay { position: absolute; top: 0; left: 0; width: var(--W); height: var(--H); overflow: hidden; background: rgba(var(--bg-rgb), 0.55); z-index: 50; }
 .menu-box {
   position: absolute; right: 120px; top: 50%; width: 620px; transform: translateY(-50%);
-  padding: 34px 26px 26px; border-radius: 26px; background: rgba(var(--raised-rgb), 0.97);
+  padding: 34px 26px 26px; border-radius: 26px; background: var(--raised);
   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
 }
 /* fit: as wide as the longest row, on one line (Play version, Skipping). */
@@ -765,7 +766,7 @@ html.btn-icons-only .detail-buttons .btn span { display: none; }
 /* A newer Velox: its notes scroll with ▲▼, the buttons sit under them. */
 .update-box {
   position: absolute; left: 50%; top: 50%; width: 1100px; transform: translate(-50%, -50%);
-  padding: 40px 36px 30px; border-radius: 26px; background: rgba(var(--raised-rgb), 0.97);
+  padding: 40px 36px 30px; border-radius: 26px; background: var(--raised);
   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
 }
 .update-clip { height: 520px; overflow: hidden; margin: 22px 14px 0; }
@@ -1511,7 +1512,7 @@ html.theme-oled .season .detail-art .hero-fade, html.theme-oled .episode-page .d
 /* File info (ui/fileinfo.js): a tall panel on the right that scrolls. */
 .info-box {
   position: absolute; right: 96px; top: 60px; bottom: 60px; width: 960px;
-  padding: 34px 34px 26px; border-radius: 26px; background: rgba(var(--raised-rgb), 0.97);
+  padding: 34px 34px 26px; border-radius: 26px; background: var(--raised);
   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
 }
 .info-clip { position: absolute; left: 34px; right: 34px; top: 120px; bottom: 26px; overflow: hidden; }

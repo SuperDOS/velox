@@ -135,7 +135,7 @@ export function SettingsScreen() {
   let viaSearch = false; // ...and whether Back returns to them
   let seerrCheck = ''; // Library → Requests: who Seerr knows us as, or why not
   let sonarrCheck = '';
-  let looking = false; // for servers on the network
+  let looking = null; // the search for servers on the network, while it runs
   const shareState = {}; // share id -> what checking it said
 
   // Playback, Home, Library, Title pages, Look, Screensaver,
@@ -642,14 +642,14 @@ export function SettingsScreen() {
     return rows;
   }
 
-  // A regular expression matched (ignoring case) against chapter names. Typed
-  // with the on-screen keyboard; empty goes back to the default.
+  // A regular expression matched (ignoring case) against chapter names, typed
+  // here or changed on a phone or computer; empty goes back to the default.
   function patternRow(label, key) {
-    const edit = async (title = label) => {
-      const text = await showPrompt({ title, value: pref(key), placeholder: 'Empty: the default pattern' });
+    const edit = async (title = label, value = pref(key)) => {
+      const text = await showPrompt({ title, value, placeholder: 'Empty: the default pattern', phone: true });
       if (text === null) return;
       if (text) {
-        try { new RegExp(text, 'i'); } catch (e) { edit('Not a valid pattern, try again'); return; }
+        try { new RegExp(text, 'i'); } catch (e) { edit('Not a valid pattern, try again', text); return; }
       }
       setPref(key, text || undefined);
       build();
@@ -1005,25 +1005,22 @@ export function SettingsScreen() {
       'Added by somebody signed in to Plex here before. Only they can open it. OK removes it from this TV.') : tip({ label: a.name, value: shareState[a.id] || whereIs(a), run: () => shareMenu(a) },
       'A file share: ' + whereIs(a) + '. ' + seers(a) + 'OK checks, changes or removes it.'))
       .concat([
-        tip({ label: 'Add a file share', value: looking ? 'Looking on the network…' : 'NAS or computer', run: addShare },
+        tip({ label: 'Add a file share', value: 'NAS or computer', run: addShare },
           'A shared folder on your network (SMB), opened by the TV itself. Its videos play as they are, without Plex, so the TV has to know the format. The password is kept on this TV: a user who can only read the videos is best.'),
       ]);
   }
 
-  // What answers on the network first, then who you are there.
-  async function addShare() {
-    if (looking) return;
-    looking = true;
-    build();
-    let found = [], why = '';
-    try { found = await findServers(); } catch (e) { why = e.message; }
-    looking = false;
-    if (!el.isConnected) return;
-    build();
-    showMenu({ title: 'Add a file share', subtitle: found.length ? 'These share files on your network' : why || 'Nothing on your network says it shares files', fit: true, items: found.map(s => (
-      { icon: icons.folder, label: s.name ? s.name + '  ·  ' + s.host : s.host, run: () => editShare({ host: s.host }) })).concat([
+  // Typed at once, or picked once the network has been looked through (that takes
+  // some seconds); then who you are there.
+  function addShare() {
+    const menu = showMenu({ title: 'Add a file share', subtitle: 'Looking for more on your network…', fit: true, items: [
       { icon: icons.gear, label: 'Type the address…', run: () => editShare({}) },
-    ]) });
+    ] });
+    if (!looking) looking = findServers().finally(() => { looking = null; });
+    looking.then(found => {
+      menu.setSubtitle(found.length ? 'These share files on your network' : 'Nothing on your network says it shares files');
+      menu.add(found.map(s => ({ icon: icons.folder, label: s.name ? s.name + '  ·  ' + s.host : s.host, run: () => editShare({ host: s.host }) })));
+    }, e => menu.setSubtitle(e.message));
   }
 
   function foreignMenu(a) {

@@ -33,7 +33,7 @@ export function showMenu({ title, subtitle, items, onClose, onBack, start = 0, f
   const clip = h('div', 'menu-clip', box);
   const track = h('div', 'menu-track', clip);
   const rows = [];
-  items.forEach(it => {
+  const addRow = it => {
     if (!it) { h('div', 'menu-sep', track); return; }
     if (it.heading) { h('div', 'menu-head', track).textContent = it.heading; return; }
     const row = h('div', 'menu-row', track);
@@ -47,7 +47,8 @@ export function showMenu({ title, subtitle, items, onClose, onBack, start = 0, f
     it.rowEl = row;
     if (it.end) (it.endEl = h('i', 'menu-end', row)).innerHTML = it.end;
     rows.push({ el: row, it });
-  });
+  };
+  items.forEach(addRow);
   if (anchor) placeUnder(el, box, anchor);
   loopText(titleEl); // a title too long for the box scrolls round
   const on = items.filter(it => it && !it.heading).findIndex(it => it.on);
@@ -85,8 +86,8 @@ export function showMenu({ title, subtitle, items, onClose, onBack, start = 0, f
       render();
     },
   });
-  // setSubtitle: for a line that's only known later (a count).
-  return { close, setSubtitle: text => { if (subEl) subEl.textContent = text; } };
+  // For what's only known later: setSubtitle a line (a count), add rows at the end.
+  return { close, setSubtitle: text => { if (subEl) subEl.textContent = text; }, add: more => { more.forEach(addRow); render(); } };
 }
 
 // Top just below the anchor, lined up with its left edge (on the left half
