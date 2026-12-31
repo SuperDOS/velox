@@ -2,7 +2,7 @@
 // goes straight to the home screen.
 import * as store from './util/store.js';
 import { Server } from './plex/server.js';
-import { getServers, connect } from './plex/auth.js';
+import { getServers, connect, serverAt } from './plex/auth.js';
 import { log } from './util/log.js';
 import { clearPreview } from './platform/preview.js';
 
@@ -13,7 +13,7 @@ export const session = {
 };
 
 const saved = store.get('server');
-if (saved) session.server = new Server(saved);
+if (saved) session.server = Object.assign(new Server(saved), { typed: !!saved.typed });
 
 // Servers other people share with you, browsed beside your own (plex/shared.js
 // connects them). Kept so a restart shows their tiles before they're reached.
@@ -59,8 +59,9 @@ export function signIn(token, user) {
 }
 
 export function useServer(resource, uri) {
-  session.server = new Server({ uri, token: resource.accessToken, name: resource.name, id: resource.clientIdentifier });
-  store.set('server', { uri, token: resource.accessToken, name: resource.name, id: resource.clientIdentifier });
+  // typed: by an address typed in, as plex.tv doesn't list it.
+  session.server = Object.assign(new Server({ uri, token: resource.accessToken, name: resource.name, id: resource.clientIdentifier }), { typed: !!resource.typed });
+  store.set('server', { uri, token: resource.accessToken, name: resource.name, id: resource.clientIdentifier, typed: resource.typed || undefined });
 }
 
 export function signOut() {
@@ -91,9 +92,10 @@ export async function reconnect() {
   const { token, server } = session;
   const servers = await getServers(token);
   const current = server && servers.find(s => s.clientIdentifier === server.id);
-  const resource = current || servers[0];
+  const at = !current && server && server.typed ? await serverAt(server.uri, token) : null;
+  const resource = at ? at.resource : current || servers[0];
   if (!resource) throw new Error('No Plex servers on this account');
-  const uri = await connect(resource);
+  const uri = at ? at.uri : await connect(resource);
   if (session.token !== token || session.server !== server) return;
   useServer(resource, uri);
   log('reconnected', resource.name, uri);

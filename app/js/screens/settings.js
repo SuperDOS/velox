@@ -1327,6 +1327,7 @@ export function SettingsScreen() {
   async function switchServer() {
     try {
       const servers = await getServers(session.token);
+      if (!servers.length) { showMenu({ title: 'No other server', subtitle: 'plex.tv lists none for this account.', items: [{ label: 'OK', run: () => {} }] }); return; }
       if (servers.length === 1) {
         const uri = await connect(servers[0]);
         useServer(servers[0], uri);

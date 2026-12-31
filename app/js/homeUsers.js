@@ -1,7 +1,7 @@
 // Plex Home users: listing them and switching between them, shared by
 // Settings → Account → User and the "Who's watching?" screen.
 import { session, signIn, useServer, forgetRows } from './session.js';
-import { getServers, connect, homeUsers, switchHomeUser } from './plex/auth.js';
+import { getServers, connect, serverAt, homeUsers, switchHomeUser } from './plex/auth.js';
 import * as store from './util/store.js';
 
 // The Home is listed with the token the account signed in with (a managed
@@ -48,9 +48,11 @@ export async function switchToUser(u, pin) {
   const user = await switchHomeUser(token, u.uuid, pin);
   // The new user's servers first: nothing changes if this fails.
   const servers = await getServers(user.authToken);
-  const resource = servers.find(r => session.server && r.clientIdentifier === session.server.id) || servers[0];
+  const listed = servers.find(r => session.server && r.clientIdentifier === session.server.id);
+  const at = !listed && session.server && session.server.typed ? await serverAt(session.server.uri, user.authToken) : null;
+  const resource = at ? at.resource : listed || servers[0];
   if (!resource) throw new Error('No servers for ' + u.title);
-  const uri = await connect(resource);
+  const uri = at ? at.uri : await connect(resource);
   if (session.token !== previous) throw new Error('The active Plex session changed');
   store.set('homeToken', token);
   store.set('recentUsers', [u.uuid].concat(recentUsers().filter(id => id !== u.uuid)));

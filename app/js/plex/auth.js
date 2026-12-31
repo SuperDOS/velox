@@ -41,13 +41,51 @@ export function switchHomeUser(token, uuid, pin) {
 const isServer = r => (r.provides || '').indexOf('server') !== -1;
 const resources = (token, base, ipv6) => request(base + '/resources', { token, params: { includeHttps: 1, includeRelay: 1, includeIPv6: ipv6 } });
 
+// plex.tv's older lists, in XML, in the newer one's shape. Asked when that one
+// has no server: some accounts get none from it, though they have one.
+const OLDER = ['/resources?includeHttps=1&includeRelay=1', '/servers'];
+export function fromXml(text) {
+  const doc = new DOMParser().parseFromString(text, 'text/xml');
+  const yes = (e, name) => /^(1|true)$/.test(e.getAttribute(name) || '');
+  const made = e => {
+    const of = name => e.getAttribute(name) || undefined;
+    return { name: of('name'), accessToken: of('accessToken'), owned: yes(e, 'owned'), sourceTitle: of('sourceTitle') };
+  };
+  const devices = [...doc.querySelectorAll('Device')].map(e => Object.assign(made(e), {
+    provides: e.getAttribute('provides') || '', clientIdentifier: e.getAttribute('clientIdentifier'), httpsRequired: yes(e, 'httpsRequired'),
+    connections: [...e.querySelectorAll('Connection')].map(c => ({ address: c.getAttribute('address'), port: c.getAttribute('port'), uri: c.getAttribute('uri'), local: yes(c, 'local'), relay: yes(c, 'relay') })),
+  }));
+  const servers = [...doc.querySelectorAll('Server')].map(e => {
+    const at = (address, port, local, scheme) => ({ address, port, uri: scheme + '://' + address + ':' + port, local, relay: false });
+    const away = e.getAttribute('address');
+    return Object.assign(made(e), {
+      provides: 'server', clientIdentifier: e.getAttribute('machineIdentifier'),
+      connections: (e.getAttribute('localAddresses') || '').split(',').filter(Boolean).map(a => at(a.trim(), '32400', true, 'http'))
+        .concat(away ? [at(away, e.getAttribute('port') || '32400', false, e.getAttribute('scheme') || 'http')] : []),
+    });
+  });
+  return devices.concat(servers).filter(r => isServer(r) && r.clientIdentifier && r.accessToken);
+}
+async function olderServers(token) {
+  for (const path of OLDER) {
+    try {
+      const res = await request('https://plex.tv/api' + path, { token, raw: true, headers: { Accept: 'application/xml' } });
+      const servers = fromXml(await res.text());
+      log('older server list', path.split('?')[0] + ':', servers.length);
+      if (servers.length) return servers;
+    } catch (e) { warn('older server list failed', path.split('?')[0], e.message); }
+  }
+  return [];
+}
+
 export async function getServers(token) {
-  return (await resources(token, TV, 0)).filter(isServer);
+  const list = await resources(token, TV, 0);
+  const servers = Array.isArray(list) ? list.filter(isServer) : [];
+  return servers.length ? servers : olderServers(token);
 }
 
 // At sign-in: plex.tv has been seen to list no server for an account that has
-// one, so an empty answer is asked for again, also at the address Plex's own
-// apps use. → { servers, devices: how many of any kind it lists, odd: not a list }
+// one, so then the older lists are asked, and the address Plex's own apps use. → { servers, devices: how many of any kind it lists, odd: not a list }
 const TRIES = [[TV, 0, 0], ['https://clients.plex.tv/api/v2', 1, 1500], [TV, 1, 3000]];
 export async function findServers(token) {
   let failed = null, devices = 0, odd = false, answered = false;
@@ -66,6 +104,10 @@ export async function findServers(token) {
       if (e.status === 401) throw e;
       warn('server list failed', e.message);
       failed = e;
+    }
+    if (base === TV && !ipv6) {
+      const servers = await olderServers(token);
+      if (servers.length) return { servers, devices: servers.length, odd: false };
     }
   }
   if (!answered) throw failed;
@@ -114,4 +156,31 @@ export async function connect(resource) {
     }
   }
   throw new Error('Could not reach ' + resource.name);
+}
+
+// A server by the address typed in, for when plex.tv doesn't list it: the
+// account's own sign-in goes there, once it's known to be a Plex server.
+// → { uri, resource } as connect's and useServer's; throws what to say.
+export async function serverAt(text, token) {
+  const m = /^\s*(?:(https?):\/\/)?(\[[0-9a-f:]+\]|[^\s\/:?#@]+)(?::(\d{1,5}))?(?:[\/?#]\S*)?\s*$/i.exec(text || '');
+  if (!m) throw new Error('That isn\'t an address');
+  const scheme = (m[1] || '').toLowerCase();
+  const uris = (scheme ? [scheme] : ['http', 'https']).map(s => s + '://' + m[2] + ':' + (m[3] || '32400'));
+  if (scheme && !m[3]) uris.push(scheme + '://' + m[2]); // behind a web server
+  let hit;
+  try {
+    hit = await firstSuccess(uris.map(async uri => {
+      const id = ((await request(uri + '/identity', { timeout: 6000 })).MediaContainer || {}).machineIdentifier;
+      if (!id) throw new Error('not Plex');
+      return { uri, id };
+    }));
+  } catch (e) { throw new Error('No Plex server at ' + m[2]); }
+  let root;
+  try {
+    root = (await request(hit.uri + '/', { token, timeout: 8000 })).MediaContainer || {};
+  } catch (e) {
+    throw new Error(e.status === 401 || e.status === 403 ? 'That server refused this account' : 'The server stopped answering');
+  }
+  log('server by its address:', hit.uri);
+  return { uri: hit.uri, resource: { name: root.friendlyName || m[2], clientIdentifier: hit.id, accessToken: token, typed: true } };
 }

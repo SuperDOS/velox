@@ -2,11 +2,11 @@
 // then pick a server.
 import qrcode from '../vendor/qrcode.js';
 import { h, setText } from '../util/dom.js';
-import { createPin, checkPin, authAppUrl, getUser, findServers, connect } from '../plex/auth.js';
+import { createPin, checkPin, authAppUrl, getUser, findServers, connect, serverAt } from '../plex/auth.js';
 import { signIn, useServer, session } from '../session.js';
 import * as router from '../router.js';
 import { error, log } from '../util/log.js';
-import { showMenu } from '../ui/menu.js';
+import { showMenu, showPrompt } from '../ui/menu.js';
 import { useAmbience } from '../ui/backdrop.js';
 
 export function LoginScreen({ onDone }) {
@@ -83,11 +83,30 @@ export function LoginScreen({ onDone }) {
       title: 'No Plex server found', subtitle: (who ? 'You\'re signed in as ' + who + '. ' : '') + found + ' Is it the account your server is signed in to?',
       items: [
         { label: 'Look again', run: () => finish(signedToken).catch(failed) },
+        { label: 'Type the server\'s address…', run: () => typeAddress() },
         { label: 'Sign in with another account', run: () => { signedToken = null; retry = null; start(); } },
       ],
     });
     retry = ask;
     ask();
+  }
+
+  // On the TV or a phone; asked again, with what was typed, until it works.
+  async function typeAddress(title = 'Address of your Plex server', value = '') {
+    const text = await showPrompt({ title, value, placeholder: '192.168.1.10', phone: true });
+    if (!alive) return;
+    if (!text) { retry(); return; }
+    setText(status, 'Trying ' + text + '…');
+    try {
+      const { uri, resource } = await serverAt(text, signedToken);
+      if (!alive) return;
+      useServer(resource, uri);
+      onDone();
+    } catch (e) {
+      if (!alive) return;
+      setText(status, 'No Plex server found. Press OK for what you can do.');
+      typeAddress(e.message, text);
+    }
   }
 
   async function finish(token) {
