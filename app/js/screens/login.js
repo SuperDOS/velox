@@ -2,10 +2,11 @@
 // then pick a server.
 import qrcode from '../vendor/qrcode.js';
 import { h, setText } from '../util/dom.js';
-import { createPin, checkPin, authAppUrl, getUser, getServers, connect } from '../plex/auth.js';
+import { createPin, checkPin, authAppUrl, getUser, findServers, connect } from '../plex/auth.js';
 import { signIn, useServer, session } from '../session.js';
 import * as router from '../router.js';
 import { error, log } from '../util/log.js';
+import { showMenu } from '../ui/menu.js';
 import { useAmbience } from '../ui/backdrop.js';
 
 export function LoginScreen({ onDone }) {
@@ -27,6 +28,7 @@ export function LoginScreen({ onDone }) {
 
   let timer = 0;
   let alive = true;
+  let retry = null;       // no server found: OK asks what to do
   let signedToken = null; // set once the PIN is claimed; OK then retries connecting
 
   async function start() {
@@ -71,14 +73,33 @@ export function LoginScreen({ onDone }) {
     setText(status, (e && e.message || 'Sign-in failed') + '. Press OK to try again.');
   }
 
+  // Which account it is and what plex.tv said, so it can be told why.
+  function noServers(devices, odd) {
+    const who = session.user && session.user.title;
+    const found = odd ? 'plex.tv gave an answer Velox doesn\'t understand.'
+      : 'plex.tv lists ' + (devices ? devices + (devices === 1 ? ' device' : ' devices') + ' for this account, but no server.' : 'nothing at all for this account.');
+    setText(status, 'No Plex server found. Press OK for what you can do.');
+    const ask = () => showMenu({
+      title: 'No Plex server found', subtitle: (who ? 'You\'re signed in as ' + who + '. ' : '') + found + ' Is it the account your server is signed in to?',
+      items: [
+        { label: 'Look again', run: () => finish(signedToken).catch(failed) },
+        { label: 'Sign in with another account', run: () => { signedToken = null; retry = null; start(); } },
+      ],
+    });
+    retry = ask;
+    ask();
+  }
+
   async function finish(token) {
+    retry = null;
     setText(status, 'Signed in. Finding your servers…');
     const user = await getUser(token);
     signIn(token, user);
     log('signed in as', session.user.title);
-    const servers = await getServers(token);
+    const { servers, devices, odd } = await findServers(token);
+    if (!alive) return;
     if (!servers.length) {
-      setText(status, 'No Plex Media Servers on this account.');
+      noServers(devices, odd);
       return;
     }
     if (servers.length === 1) {
@@ -99,7 +120,8 @@ export function LoginScreen({ onDone }) {
     onShow() { ambience.restore(); },
     onKey(action) {
       if (action === 'enter') {
-        if (signedToken) finish(signedToken).catch(failed);
+        if (retry) retry();
+        else if (signedToken) finish(signedToken).catch(failed);
         else start();
         return true;
       }

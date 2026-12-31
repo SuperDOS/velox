@@ -38,11 +38,38 @@ export function switchHomeUser(token, uuid, pin) {
   return request(TV + '/home/users/' + uuid + '/switch', { method: 'POST', token, params: pin ? { pin } : undefined });
 }
 
+const isServer = r => (r.provides || '').indexOf('server') !== -1;
+const resources = (token, base, ipv6) => request(base + '/resources', { token, params: { includeHttps: 1, includeRelay: 1, includeIPv6: ipv6 } });
+
 export async function getServers(token) {
-  const resources = await request(TV + '/resources', {
-    token, params: { includeHttps: 1, includeRelay: 1, includeIPv6: 0 },
-  });
-  return resources.filter(r => (r.provides || '').indexOf('server') !== -1);
+  return (await resources(token, TV, 0)).filter(isServer);
+}
+
+// At sign-in: plex.tv has been seen to list no server for an account that has
+// one, so an empty answer is asked for again, also at the address Plex's own
+// apps use. → { servers, devices: how many of any kind it lists, odd: not a list }
+const TRIES = [[TV, 0, 0], ['https://clients.plex.tv/api/v2', 1, 1500], [TV, 1, 3000]];
+export async function findServers(token) {
+  let failed = null, devices = 0, odd = false, answered = false;
+  for (const [base, ipv6, wait] of TRIES) {
+    if (wait) await new Promise(r => setTimeout(r, wait));
+    try {
+      const list = await resources(token, base, ipv6);
+      answered = true;
+      odd = !Array.isArray(list);
+      if (odd) { warn('server list: not a list but', typeof list, Object.keys(list || {}).join(',')); continue; }
+      const servers = list.filter(isServer);
+      if (servers.length) return { servers, devices: list.length, odd };
+      devices = Math.max(devices, list.length);
+      warn('server list: none among', list.length, 'devices:', list.map(r => r.provides || '-').join(' '));
+    } catch (e) {
+      if (e.status === 401) throw e;
+      warn('server list failed', e.message);
+      failed = e;
+    }
+  }
+  if (!answered) throw failed;
+  return { servers: [], devices, odd };
 }
 
 function probe(uri, token, timeout) {
