@@ -24,6 +24,7 @@ Everything, screen by screen. The short version and how to install it are in the
 - **Trailers on Home** (Settings → Home, off by default): when the focus rests on a film or
   show, its trailer plays without sound in place of the backdrop, on Home and Recommended.
   It loads out of sight, then the picture fades away to show it.
+  Hold OK on a title → Change Home trailer… picks another of its trailers, or none.
 - **Explore:** what's popular and trending on Plex Discover, with what you own marked.
 - **Search** finds titles, actors and directors. It keeps what you searched for and what
   you opened from it (OK runs a search again; Clear history empties both). With Seerr

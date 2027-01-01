@@ -32,6 +32,7 @@ import { pref, setPref, hidesWatched, isWatched } from './util/prefs.js';
 import * as icons from './ui/icons.js';
 import { showFileInfo } from './ui/fileinfo.js';
 import { showRating, starIcons } from './ui/rating.js';
+import { canPickTrailer, trailerChoices, pickTrailer } from './ui/trailer.js';
 import { showFixMatch } from './ui/fixmatch.js';
 import { discoverId, onWatchlist, setWatchlisted, watchlist, exploreHubs, listed as discoverSeasons, rateDiscover, discoverRatings } from './plex/discover.js';
 import { shelfFor, pinShelf, unpinShelf, forgetShelf, setShelfOnHome, renameShelf, inBar, onHome } from './util/shelves.js';
@@ -797,6 +798,31 @@ function rateMenu(item, act) {
     onSave: r => act(() => serverOf(item).rate(item.ratingKey, r))() });
 }
 
+// The clip that plays over the backdrop on Home for a film or show (an episode's
+// or season's show): the first trailer Plex lists, another of its clips, or none.
+async function homeTrailerMenu(item) {
+  const still = here();
+  let got;
+  try { got = await trailerChoices(item); } catch (e) { error('trailers failed', e); return; }
+  if (!still()) return;
+  // "Film (Final Trailer)", "Show: Main Teaser": without the title in front.
+  const name = c => {
+    const t = c.title, head = got.title;
+    const rest = head && t.toLowerCase().indexOf(head.toLowerCase()) === 0 ? t.slice(head.length).replace(/^[\s:\u2013-]+/, '').replace(/^\((.*)\)$/, '$1') : t;
+    return rest || (c.trailer ? 'Trailer' : t);
+  };
+  const row = c => ({ icon: c.trailer ? icons.film : icons.playRect, label: name(c) + (c.duration ? '  ·  ' + clock(c.duration) : ''), on: got.own === c.id, run: () => pickTrailer(item, c.id) });
+  const trailers = got.clips.filter(c => c.trailer), others = got.clips.filter(c => !c.trailer);
+  if (!got.clips.length) {
+    showMenu({ title: got.title, subtitle: 'Plex has no trailer for this one.', items: [{ label: 'OK', run: () => {} }] });
+    return;
+  }
+  showMenu({ title: 'Home trailer', subtitle: got.title, items: [
+    { icon: icons.restart, label: 'Automatic (Plex’s first trailer)', on: !got.own, run: () => pickTrailer(item, '') },
+    { icon: icons.close, label: 'No trailer', on: got.own === 'off', run: () => pickTrailer(item, 'off') },
+  ].concat(trailers.length ? [null] : [], trailers.map(row), others.length ? [{ heading: 'Other clips' }] : [], others.map(row)) });
+}
+
 // The title to search for when fixing a match: the file or folder name (the
 // current title is the wrong match), cleaned of year, quality and dots.
 async function matchQuery(item) {
@@ -961,6 +987,8 @@ export function itemMenu(item, { continueWatching = false, onPage = false, shown
     if (item.parentRatingKey) state.push({ icon: icons.film, label: 'Change season poster…', run: () => router.push(ArtworkScreen(season, 'poster', { onDone: changed })) });
     state.push({ icon: icons.film, label: 'Change show background…', run: () => router.push(ArtworkScreen(show, 'background', { onDone: changed })) });
   }
+  // Settings → Home → Trailers on Home: which of its clips plays there, on this TV.
+  if (canPickTrailer(item)) state.push({ icon: icons.playRect, label: 'Change Home trailer…', run: () => homeTrailerMenu(item) });
   // Skipping for this show on this TV: its intro, credits and recaps, over Settings.
   if ((item.type === 'show' || item.type === 'season' || item.type === 'episode') && showKey(item)) {
     state.push({ icon: icons.forward, label: 'Skipping…', run: () => showSkipMenu(item) });

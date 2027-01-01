@@ -15,6 +15,7 @@
 // trailers with black bars in the picture.
 import { h } from '../util/dom.js';
 import { pref } from '../util/prefs.js';
+import * as store from '../util/store.js';
 import { session, onUserChange, serverOf } from '../session.js';
 import { log, warn } from '../util/log.js';
 import { ambienceAt, PAINTED_EDGES } from './backdrop.js';
@@ -61,11 +62,12 @@ export class Trailer {
     // The title's own server: a shared one's ratingKeys are its own.
     const server = item && serverOf(item);
     const rk = item && keyOf(item);
-    const key = rk && (server && server !== session.server ? server.id + '/' : '') + rk;
+    const key = rk && foundKey(rk, server);
     if (key && key === this.key) return; // the same title (or its show): keep it going
     this.stop();
-    if (!key || !pref('homeTrailers') || saverUp || document.hidden || midShow(item)) return;
+    if (!key || !pref('homeTrailers') || saverUp || document.hidden || (midShow(item) && !chosen()[choiceKey(rk, server)])) return;
     this.key = key;
+    this.item = item;
     const token = this.token;
     const fail = e => warn('home trailer failed', e && e.message);
     const at = Date.now();
@@ -241,11 +243,45 @@ export function paintEdges(canvas, opts) {
   ctx.putImageData(img, 0, 0);
 }
 
+const foundKey = (rk, server) => (server && server !== session.server ? server.id + '/' : '') + rk;
+
+// Another trailer than the first Plex lists, picked in the title's menu ("Change
+// Home trailer…"), on this TV: { server/ratingKey: the clip, or OFF for none }.
+const OFF = 'off';
+const chosen = () => store.get('homeTrailerChoice') || {};
+const choiceKey = (rk, server) => (server ? server.id : '') + '/' + rk;
+// What tells a clip from the others: its address in Plex's catalogue, which stays
+// when the title's details are fetched again (a file of your own has only its key).
+const clipId = m => (/^[a-z]+:\/\//.test(m.guid || '') && !/^local/.test(m.guid) ? m.guid.split('?')[0] : 'key:' + m.ratingKey);
+
+// Whether the item (or its show) has a place for a trailer on Home at all.
+export const canPickTrailer = item => !!(pref('homeTrailers') && keyOf(item));
+
+// The clips to pick from, trailers first: [{ id, title, duration, trailer }], and the one picked ('' none, 'off').
+export async function trailerChoices(item) {
+  const rk = keyOf(item), server = serverOf(item);
+  const full = await server.metadata(rk, { extras: true });
+  const clips = ((full && full.Extras && full.Extras.Metadata) || []).map(m => ({ id: clipId(m), title: m.title || '', duration: m.duration || 0, trailer: m.subtype === 'trailer' }));
+  const own = chosen()[choiceKey(rk, server)] || '';
+  return { title: full ? full.title : '', clips: clips.filter(c => c.trailer).concat(clips.filter(c => !c.trailer)), own: own === OFF || clips.some(c => c.id === own) ? own : '' };
+}
+
+// id: a clip's, 'off', or '' for the first one again. One that's up changes at once.
+export function pickTrailer(item, id) {
+  const rk = keyOf(item), server = serverOf(item), map = chosen(), key = foundKey(rk, server);
+  if (id) map[choiceKey(rk, server)] = id; else delete map[choiceKey(rk, server)];
+  store.set('homeTrailerChoice', map);
+  found.delete(key);
+  all.forEach(t => { if (t.key === key) { const on = t.item; t.stop(); t.want(on); } });
+}
+
 // A title's trailer, from its extras (remembered).
 async function lookUp(key, ratingKey, server) {
   if (found.has(key)) return found.get(key);
   const full = await server.metadata(ratingKey, { extras: true });
-  const t = (full && full.Extras && (full.Extras.Metadata || []).find(m => m.subtype === 'trailer')) || null;
+  const list = (full && full.Extras && full.Extras.Metadata) || [];
+  const own = chosen()[choiceKey(ratingKey, server)]; // (gone from Plex since: as if none was picked)
+  const t = own === OFF ? null : (own && list.find(m => clipId(m) === own)) || list.find(m => m.subtype === 'trailer') || null;
   if (t) t.parentTitle = full.title;
   else log('home: no trailer for ' + (full && full.title));
   found.set(key, t);
