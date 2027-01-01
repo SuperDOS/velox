@@ -693,7 +693,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   function pickCast() {
     const r = cast[castIndex];
     if (!r) return;
-    const person = { type: 'person', title: r.tag, sub: r.role || '', thumb: r.thumb, tagKey: r.tagKey, filter: r.filter, ratingKey: 'person:' + r.id + ':actor' };
+    const person = { type: 'person', title: r.tag, sub: r.role || '', thumb: r.thumb, tagKey: r.tagKey, filter: r.filter, $srv: item.$srv, ratingKey: 'person:' + r.id + ':actor' };
     exit();
     setTimeout(() => router.push(PersonScreen(person)), 0);
   }
@@ -737,10 +737,12 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   }
 
   let markedFor = null;
+  let reported = false; // told it plays, and not yet that it stopped
   function report(state) {
     if (state === 'playing' || state === 'paused') tellEvent();
+    if (!fromShare && (!item.ratingKey || preroll)) return; // trailers before a movie aren't reported
+    reported = state === 'playing' || state === 'paused';
     if (fromShare) { fromShare.progress(position, duration, state === 'ended'); return; }
-    if (!item.ratingKey || preroll) return; // trailers before a movie aren't reported
     if (window.__ss && window.__ss.muteTimeline) return; // dev builds and desktop browsers only
     // Watched to the end here: its copies on your other servers are watched too.
     if (state === 'stopped' && duration && position >= duration * 0.9 && markedFor !== item.ratingKey) {
@@ -789,6 +791,8 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     if (sleepTimer) cancelSleep();
     toggleClass(skipBtn, 'hidden', true);
     stoppedByServer = true;
+    reported = false; // it knows
+    rest(true);
     stoppedEl.innerHTML = '';
     h('div', 'ps-title', stoppedEl).textContent = 'Playback stopped';
     // Plex wraps the message: '"Name" asked to stop your playback from this server: …'.
@@ -800,6 +804,13 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     if (msg) h('div', 'ps-msg', stoppedEl).textContent = '\u201c' + msg + '\u201d';
     h('div', 'ps-hint', stoppedEl).textContent = 'OK or Back to go back';
     stoppedEl.classList.remove('hidden');
+  }
+
+  // Nothing plays, and a card or a message stays up: the screensaver may come.
+  function rest(on) {
+    if (on === el.classList.contains('resting')) return;
+    toggleClass(el, 'resting', on);
+    setScreenSaver(on);
   }
 
   function startTimeline() {
@@ -901,7 +912,11 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     steps.at = now;
   }
 
+  let opening = 0; // where the one being opened starts: position is the old place until it plays
+  const placeNow = () => (started ? position : opening);
   async function open(atMs) {
+    if (!alive) return;
+    opening = atMs;
     tagAt = 0; // stream tags: ask the server again
     applySubStyle(); // by this video's shape
     const gen = ++openGen;
@@ -1032,6 +1047,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     paused = false;
     started = true;
     position = atMs;
+    rest(false);
     if (mode === 'direct') applyTracks(); else if (fromShare) applyShareTracks();
     toggleClass(el, 'paused', false);
     toggleClass(spinner, 'on', false);
@@ -1622,7 +1638,12 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       return;
     }
     if (fromShare && !ownPlayer && media && /^(avi|mov|wmv|asf)$/.test(media.container) && !/CONNECTION|NETWORK/i.test(msg)) { useOwnPlayer(msg); return; }
+    // A trailer before the film: on to the next, or the film.
+    if (preroll) { warn('trailer failed', msg); nextPreroll(false); return; }
     error('playback failed', msg);
+    clearInterval(timelineTimer);
+    if (reported) report('stopped');
+    rest(true);
     toggleClass(spinner, 'on', false);
     errorEl.classList.remove('hidden');
     if (msg !== MISSING_FILE && initial.fromShare) { sayWhy(msg); return; }
@@ -1785,6 +1806,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
         if (started) afterOpen = '';
       }
     } catch (e) {
+      if (!alive) return;
       afterOpen = '';
       warn('seek failed, reopening', e.message);
       open(fromShare && !duration ? from : target).catch(err => failed(err.message));
@@ -2403,6 +2425,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   // Convert automatically, and the rungs below this file's bitrate and size.
   // Reopens at the current position once one is picked.
   function pickQuality() {
+    if (!media) return; // nothing known of the video yet
     const limit = limitNow();
     const fits = !limit.kbps || !media.bitrate || media.bitrate <= limit.kbps;
     const current = quality === CONVERT ? CONVERT : fits ? 'original' : limit.kbps;
@@ -2424,13 +2447,14 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   async function setQuality(id) {
     quality = id;
     convertKbps = undefined;
-    const refresh = () => { panelLists[0] = optionRows(); renderPanel(); };
-    refresh();
-    if (!alive || !started) return;
+    refreshOptions();
+    // Also while it's still loading, or when it failed.
+    if (!alive || !media || !part) return;
+    retriedHls = false;
     if (id === CONVERT) {
       // Measure with the player closed, or the video's own download shares the link.
       const gen = ++openGen;
-      const at = position;
+      const at = placeNow();
       started = false;
       toggleClass(spinner, 'on', true);
       player.close();
@@ -2438,23 +2462,24 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       if (!alive || gen !== openGen) return;
       convertKbps = convertCap(media, link);
       log('link', link, 'kbps → ' + limitNow().label);
-      refresh();
+      refreshOptions();
       mode = decideMode();
       triedFallback = false;
       return open(at);
     }
     mode = decideMode();
     triedFallback = false;
-    return open(position);
+    return open(placeNow());
   }
 
   function setChannels(dir) {
     const keys = Object.keys(AUDIO_CHANNELS);
     setPref('audioChannels', keys[(keys.indexOf(String(pref('audioChannels'))) + dir + keys.length) % keys.length]);
-    if (!alive || !started) return;
+    if (!alive || !media || !part) return;
+    retriedHls = false;
     mode = decideMode();
     triedFallback = false;
-    open(position).catch(e => failed(e.message));
+    open(placeNow()).catch(e => failed(e.message));
   }
 
   function closePanel() {
@@ -2798,7 +2823,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     toggleClass(upnext, 'hidden', false);
     toggleClass(el, 'next-on', true);
     renderControls();
-    if (!seconds) return;
+    if (!seconds) { if (ending) rest(true); return; }
     upnextTimer = setInterval(() => {
       if (countsToEnd) {
         render();
@@ -2936,7 +2961,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     if (!alive) return;
     alive = false;
     events.left();
-    if (started && position < duration) report('stopped');
+    if ((started || reported) && position < duration) report('stopped'); // also while it's opened again, or failed
     [seekTimer, osdTimer, subTimer, thumbTimer, noteTimer, boostTimer].forEach(clearTimeout);
     clearInterval(infoTimer);
     clearInterval(timelineTimer);

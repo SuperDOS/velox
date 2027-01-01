@@ -433,14 +433,17 @@ function stopSpot() {
   if (spot) spot.style.display = 'none';
 }
 
+let lastKey = Date.now(); // the remote's own: a playing video doesn't move it
+
 function idle() {
-  lastActivity = Date.now();
+  lastActivity = lastKey = Date.now();
   if (running) stop();
 }
 
-// Playing (not paused) video keeps the screen awake.
+// Playing video keeps the screen awake: not a paused one, nor the player with
+// nothing playing in it (.resting: a card or a message left up).
 function watching() {
-  return document.documentElement.classList.contains('playing') && !document.querySelector('.screen.player.paused');
+  return document.documentElement.classList.contains('playing') && !document.querySelector('.screen.player.paused, .screen.player.resting');
 }
 
 export function initScreensaver() {
@@ -468,12 +471,12 @@ export function saverUp() {
 
 // When the remote was last used (the player's "Still watching?" check).
 export function lastKeyAt() {
-  return lastActivity;
+  return lastKey;
 }
 
 // Called for every key: true when it only woke the screensaver.
 export function wake() {
-  lastActivity = Date.now();
+  lastActivity = lastKey = Date.now();
   if (!running) return false;
   if (Date.now() < ignoreKeysUntil) return true;
   stop();
