@@ -490,7 +490,7 @@ export function DetailScreen(initial, { autoplay = false } = {}) {
 
   function moreMenu(focus = null) {
     trackSettings().catch(() => {}); // for "Default (English)"
-    itemMenu(item, { onPage: true, onChange: load, extra: streamItems().concat(showTrackItems()), focus });
+    itemMenu(item, { onPage: true, onChange: load, onLater: reloadHere, extra: streamItems().concat(showTrackItems()), focus });
   }
 
   // Season posters, like the official app; OK opens the season's own page. A
@@ -707,9 +707,10 @@ export function DetailScreen(initial, { autoplay = false } = {}) {
   // watched ones (episodes.all keeps them, for what's missing).
   const unseen = eps => (hidesWatched() ? eps.filter(e => !isWatched(e)) : eps);
 
-  async function loadEpisodes(season) {
+  async function loadEpisodes(season, stay = false) {
     const kids = await srv.children(season.ratingKey);
     if (!alive) return;
+    const at = stay && episodes && episodes.row && episodes.row.current();
     if (seasonRow) { episodes = { row: null, items: kids, all: kids }; return; }
     const shownKids = unseen(kids);
     if (!episodes) {
@@ -726,7 +727,8 @@ export function DetailScreen(initial, { autoplay = false } = {}) {
     }
     // Land on the first unwatched episode.
     const next = shownKids.findIndex(k => !k.viewCount || k.viewOffset);
-    episodes.row.focusIndex(next >= 0 ? next : 0);
+    const here = at ? shownKids.findIndex(k => k.ratingKey === at.ratingKey) : -1;
+    episodes.row.focusIndex(here >= 0 ? here : next >= 0 ? next : 0);
     renderFocus();
     // Episodes all showing the same picture get Discover's stills.
     fixStills(kids, season).then(fixed => {
@@ -832,7 +834,10 @@ export function DetailScreen(initial, { autoplay = false } = {}) {
     renderButtons();
   }
 
-  async function load() {
+  // Changed on the server while you're on the page: the season and episode
+  // you're at stay, rather than the next one to watch.
+  const reloadHere = () => load(true);
+  async function load(stay = false) {
     try {
       if (item.missing) {
         // An episode that isn't in the library: what Discover says, its
@@ -861,16 +866,19 @@ export function DetailScreen(initial, { autoplay = false } = {}) {
       const wlId = item.type !== 'episode' && discoverId(item);
       if (wlId && watchlisted == null) onWatchlist(wlId).then(on => { watchlisted = on; if (alive) renderButtons(); }, () => {});
       if (isShowLike()) {
-        seasons = (await srv.children(item.ratingKey)).filter(s => s.type === 'season');
+        const kids = await srv.children(item.ratingKey);
+        const at = stay && seasons[seasonIndex] && seasons[seasonIndex].ratingKey;
+        seasons = kids.filter(s => s.type === 'season');
         // Specials (season 0) after the last season rather than before the first.
         seasons = seasons.filter(s => s.index > 0).concat(seasons.filter(s => !(s.index > 0)));
         if (!alive) return;
         const deckSeason = item.onDeck ? seasons.findIndex(s => s.ratingKey === item.onDeck.parentRatingKey) : -1;
         const pref = preferSeason ? seasons.findIndex(s => s.ratingKey === preferSeason) : -1;
         const firstReal = Math.max(0, seasons.findIndex(s => s.index > 0)); // skip Specials
-        seasonIndex = pref >= 0 ? pref : (deckSeason >= 0 ? deckSeason : firstReal);
+        const here = at ? seasons.findIndex(s => s.ratingKey === at) : -1;
+        seasonIndex = here >= 0 ? here : pref >= 0 ? pref : (deckSeason >= 0 ? deckSeason : firstReal);
         renderSeasons();
-        if (seasons[seasonIndex]) await loadEpisodes(seasons[seasonIndex]);
+        if (seasons[seasonIndex]) await loadEpisodes(seasons[seasonIndex], here >= 0);
         loadGaps().catch(e => error('missing seasons failed', e));
       }
       if (item.type === 'episode' && item.parentRatingKey) await loadSiblings();
@@ -919,7 +927,7 @@ export function DetailScreen(initial, { autoplay = false } = {}) {
     const mine = [item.ratingKey, item.grandparentRatingKey, item.parentRatingKey].concat(seasons.map(s => s.ratingKey))
       .some(k => k != null && ids.has(String(k)));
     if (!mine || item.missing) return;
-    if (visible) { srv.invalidate(); load(); } else stale = true;
+    if (visible) { srv.invalidate(); reloadHere(); } else stale = true;
   });
 
   function moveZone(dir) {
@@ -953,7 +961,7 @@ export function DetailScreen(initial, { autoplay = false } = {}) {
       }
       plays = router.pushCount('player');
       shown = true;
-      if (stale) { stale = false; srv.invalidate(); load(); }
+      if (stale) { stale = false; srv.invalidate(); reloadHere(); }
     },
     onKey(action) {
       if (!more.classList.contains('hidden')) {
@@ -962,10 +970,10 @@ export function DetailScreen(initial, { autoplay = false } = {}) {
         return true;
       }
       if (action === 'menu') {
-        if (zone === 'episodes') itemMenu(episodes.row.current(), { onChange: load });
-        else if (zone === 'seasons') itemMenu(seasons[seasonIndex], { onChange: load });
+        if (zone === 'episodes') itemMenu(episodes.row.current(), { onChange: load, onLater: reloadHere });
+        else if (zone === 'seasons') itemMenu(seasons[seasonIndex], { onChange: load, onLater: reloadHere });
         else if (zone.indexOf('shelf') === 0) itemMenu(shelves[+zone.slice(5)].row.current());
-        else if (zone === 'buttons') itemMenu(item, { onPage: true, onChange: load });
+        else if (zone === 'buttons') itemMenu(item, { onPage: true, onChange: load, onLater: reloadHere });
         return true;
       }
       // Reveal summary sits above the buttons while the summary is hidden.

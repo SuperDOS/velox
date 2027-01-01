@@ -784,7 +784,7 @@ export async function openTitle(it) {
   if (local) openItem(local); else openRequestTitle(it);
 }
 
-export function itemMenu(item, { continueWatching = false, onPage = false, onChange, playlist = null, collection = null, extra = [], focus = null } = {}) {
+export function itemMenu(item, { continueWatching = false, onPage = false, onChange, playlist = null, collection = null, extra = [], focus = null, onLater = onChange } = {}) {
   if (item && (item.type === 'collection' || item.type === 'playlist')) { shelfMenu(item, { onChange }); return; }
   if (item && item.seerr) { openRequest(item); return; }
   // A missing season or episode: its page, and Request… (never
@@ -880,7 +880,7 @@ export function itemMenu(item, { continueWatching = false, onPage = false, onCha
       row.run = () => {
         if (asked) return;
         asked = true;
-        ask().then(() => { relabel(row, doing); setTimeout(changed, 6000); }, e => { asked = false; error('item action failed', e); relabel(row, label + '  ·  Plex said no'); });
+        ask().then(() => { relabel(row, doing); setTimeout(() => { server.invalidate(); if (onLater) onLater(); }, 6000); }, e => { asked = false; error('item action failed', e); relabel(row, label + '  ·  Plex said no'); });
       };
       state.push(row);
     };
