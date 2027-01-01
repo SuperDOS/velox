@@ -46,7 +46,8 @@ Everything, screen by screen. The short version and how to install it are in the
 - **Home's menu** along the top, or down the left side with an icon each: names when it's
   opened, always, or never.
 - **Startup animations:** the classic one, or one that opens straight onto Home: through
-  the V, a falling front, dominoes, a lever or a tumbleweed; or a random one each time
+  the V, a falling front, dominoes, a lever, a tumbleweed, a shark
+  fin, a flying saucer, a rolling stone or a race car; or a random one each time
   (Settings → Home → Starting up).
 - **Your own top bar:** each user can reorder the libraries, pinned items and icons (and the
   pinned ones among themselves), and hide the ones they don't use (Settings stays).
@@ -84,7 +85,7 @@ Everything, screen by screen. The short version and how to install it are in the
   rules, a sort and a limit, with a live count of what matches.
 - **Playlists:** add movies, episodes or whole shows from the item menu, then play or
   shuffle them.
-- **Icons in the top bar:** give a library or a pinned one an icon of its own, from 56 (hold
+- **Icons in the top bar:** give a library or a pinned one an icon of its own, from 92 (hold
   OK on it, or Settings → Home → Menu icons).
 - **Pinned:** pin a collection or playlist for a user and it sits next to the libraries
   in Home's top bar (as many as fit before the clock, the rest in a Pinned list, or
@@ -330,7 +331,7 @@ Plex watch history.
 - **Reset:** put every setting back to its default, or one user's top bar and Home rows
   (Settings → Account); sign-in, what you pinned, playlists and collections stay.
 - **Settings** laid out in three levels: categories (Playback, Home, Library, Title pages,
-  Look, Screensaver, Account, About), then each one's sections with their values in short, then
+  Look, Screensaver, Account, File shares, Manage server, About), then each one's sections with their values in short, then
   the settings. The focused one's icon stands large on the left with a line saying what
   it does; under Subtitles, a preview of your subtitle look on a random backdrop instead.
   **Search settings** finds one by its name or what it does (typed on the TV or a phone),

@@ -143,8 +143,8 @@ export function SettingsScreen() {
   let looking = null; // the search for servers on the network, while it runs
   const shareState = {}; // share id -> what checking it said
 
-  // Playback, Home, Library, Title pages, Look, Screensaver,
-  // Account and About. A category's headings are its sections (sub headings stay
+  // Playback, Home, Library, Title pages, Look, Screensaver, Account,
+  // File shares, Manage server and About. A category's headings are its sections (sub headings stay
   // inside one); single: one section, its settings straight away.
   const tip = (row, help) => Object.assign(row, { help });
   const CATEGORIES = [
@@ -177,22 +177,13 @@ export function SettingsScreen() {
       tip(cycleRow('Skip credits', 'credits', SKIPS), 'At the final credits: a button to go on, or go on by itself.'),
       // Plex marks intros and credits but never recaps: those come from IntroDB.
       tip(Object.assign(cycleRow('Skip recaps', 'recapSkip', SKIPS), pref('introDb') || pref('recapSkip') === 'off' ? {} : { value: SKIPS[pref('recapSkip')] + '  ·  needs IntroDB' }),
-        pref('introDb') || pref('recapSkip') === 'off' ? '“Previously on…” at the start of an episode. Plex doesn\'t mark these: the times come from IntroDB (below).'
+        pref('introDb') || pref('recapSkip') === 'off' ? '“Previously on…” at the start of an episode. Plex doesn\'t mark these: the times come from IntroDB (Intro and credits marks).'
           : '“Previously on…” at the start of an episode. Plex doesn\'t mark these, so this needs Fill in from IntroDB (Intro and credits marks) turned on.'),
       tip(cycleRow('Skip ads (recordings)', 'adSkip', SKIPS), 'Ad breaks Plex marked in TV recordings.'),
       tip(stepRow('Skip back', 'skipBack'), 'How far ◀ on the remote jumps back.'),
       tip(stepRow('Skip forward', 'skipForward'), 'How far ▶ on the remote jumps ahead.'),
       tip(cycleRow('Rewind when resuming', 'resumeRewind', REWINDS), 'Something you\'re partway through starts this much before where you stopped.'),
       tip(cycleRow('Rewind after a pause', 'pauseRewind', REWINDS), 'After a pause of more than ten seconds, playing goes on from this much earlier.'),
-      { heading: 'Intro and credits marks' },
-      tip(cycleRow('From chapter names', 'chapterMarkers', CHAPTER_MARKERS), 'Find intros, recaps and credits by the file\'s chapter names (Intro, Recap, Credits…) when Plex hasn\'t marked them.'),
-      ...(pref('chapterMarkers') === 'off' ? [] : [
-        tip(patternRow('Intro chapter pattern', 'introPattern'), 'The chapter names that count as an intro: a regular expression, ignoring case. OK to edit.'),
-        tip(patternRow('Recap chapter pattern', 'recapPattern'), 'The chapter names that count as a recap (Recap, Previously on…): a regular expression, ignoring case.'),
-        tip(patternRow('Credits chapter pattern', 'creditsPattern'), 'The chapter names that count as credits: a regular expression, ignoring case.'),
-      ]),
-      tip({ label: 'Fill in from IntroDB', value: pref('introDb') ? 'On (sends the show\'s IMDb id)' : 'Off', run: () => { setPref('introDb', !pref('introDb')); build(); } },
-        'Fill in missing intro, recap and credits marks from IntroDB. This sends the show\'s IMDb id there.'),
       { heading: 'Up next and trailers' },
       tip(autoplayRow(), 'At the end of an episode, the next one starts after this countdown.'),
       tip(stillWatchingRow(), 'Pause autoplay to ask after this long without a key press.'),
@@ -206,6 +197,15 @@ export function SettingsScreen() {
       tip(toggleRow('Button names', 'playerLabels'), 'What the selected button on the right is called, written beside them.'),
       { heading: 'When paused', sub: true },
       tip(toggleRow('Cast when paused', 'castOnPause'), 'Paused, who\'s starring shows under the title. ▲ from the seek bar picks a face, OK opens their page.'),
+      { heading: 'Intro and credits marks' },
+      tip(cycleRow('From chapter names', 'chapterMarkers', CHAPTER_MARKERS), 'Find intros, recaps and credits by the file\'s chapter names (Intro, Recap, Credits…) when Plex hasn\'t marked them.'),
+      ...(pref('chapterMarkers') === 'off' ? [] : [
+        tip(patternRow('Intro chapter pattern', 'introPattern'), 'The chapter names that count as an intro: a regular expression, ignoring case. OK to edit.'),
+        tip(patternRow('Recap chapter pattern', 'recapPattern'), 'The chapter names that count as a recap (Recap, Previously on…): a regular expression, ignoring case.'),
+        tip(patternRow('Credits chapter pattern', 'creditsPattern'), 'The chapter names that count as credits: a regular expression, ignoring case.'),
+      ]),
+      tip({ label: 'Fill in from IntroDB', value: pref('introDb') ? 'On (sends the show\'s IMDb id)' : 'Off', run: () => { setPref('introDb', !pref('introDb')); build(); } },
+        'Fill in missing intro, recap and credits marks from IntroDB. This sends the show\'s IMDb id there.'),
     ] },
     { name: 'Home', icon: icons.home, blurb: 'What Velox opens on, its menu, Shuffle, Home\'s rows and carousel.', rows: () => [
       { heading: 'Starting up' },
@@ -253,7 +253,7 @@ export function SettingsScreen() {
       tip({ label: 'Rows in the home bar', value: previewRowsLabel(), run: pickPreviewRows },
         'Which of Home\'s rows show in the TV\'s home bar, up to ' + PREVIEW_MAX + '. Plex\'s rows stay up to date there even with Velox closed.'),
     ] },
-    { name: 'Library', icon: icons.books, blurb: 'How libraries open and look, and watched titles.', rows: () => [
+    { name: 'Library', icon: icons.books, blurb: 'How libraries open and look, watched titles, and requests.', rows: () => [
       { heading: 'Opening and layout' },
       tip(cycleRow('Library menu', 'libraryMenu', { top: 'Along the top', side: 'Down the left side' }), 'Where Recommended, Library, Collections and Genres are in Movies and TV Shows. On the left, Shuffle, Sort and Filter go with them, and ◀ from the first poster opens it.'),
       ...(pref('libraryMenu') === 'side' ? [tip(cycleRow('Names in the library menu', 'libraryNames', MENU_NAMES), 'Names beside the icons in a library\'s left menu. With a tooltip, only the one you\'re on shows its name.')] : []),
@@ -288,11 +288,11 @@ export function SettingsScreen() {
       { heading: 'Story and spoilers' },
       tip(spoilerRow(), 'For episodes you haven\'t watched to the end: hide their story; blur their pictures too; and their titles too (“Episode 3”). Home\'s trailers skip shows you\'re partway through. An episode\'s page can still show its story.'),
       { heading: 'Recaps' },
-      tip(toggleRow('Recaps', 'recapButton'), 'YouTube recaps of a season, to pick from up to three. A show\'s menu (hold OK, or ⋯ on its page): Recap… of any season, even one you don\'t have. A season\'s menu: Recap of the season before.'),
+      tip(toggleRow('YouTube recaps', 'recapButton'), 'YouTube recaps of a season, to pick from up to three. A show\'s menu (hold OK, or ⋯ on its page): Recap… of any season, even one you don\'t have. A season\'s menu: Recap of the season before.'),
       ...(pref('recapButton') ? [tip(textRow('YouTube API key', 'youtubeKey', 'Google Cloud → YouTube Data API v3 → Credentials', null, true),
         'Finding recaps needs a free key: Google Cloud → enable YouTube Data API v3 → Credentials → API key. ◀▶ shows or hides it.'),
-        tip(toggleRow('Subtitles', 'recapSubs'), 'YouTube\'s captions on recaps: written ones when the recap has them (CC in the list), else YouTube\'s automatic ones.'),
-        tip({ label: 'Subtitle language', value: pref('recapSubLanguage') ? languageName(pref('recapSubLanguage')) : 'As your subtitles (' + languageName(pref('preferredLanguage')) + ')', run: pickRecapLanguage },
+        tip(toggleRow('Recap subtitles', 'recapSubs'), 'YouTube\'s captions on recaps: written ones when the recap has them (CC in the list), else YouTube\'s automatic ones.'),
+        tip({ label: 'Recap subtitle language', value: pref('recapSubLanguage') ? languageName(pref('recapSubLanguage')) : 'As your subtitles (' + languageName(pref('preferredLanguage')) + ')', run: pickRecapLanguage },
           'English when a recap has no captions in this language.')] : []),
       { heading: 'Cast and activity' },
       tip({ label: 'Cast photos', value: pref('castShape') === 'rounded' ? 'Rounded squares' : 'Circles',
@@ -303,9 +303,6 @@ export function SettingsScreen() {
       ...(pref('themeMusic') ? [tip({ label: 'Theme music volume', value: THEME_VOLUMES[pref('themeVolume')] || '35%', run: () => moveThemeVolume(1), adjust: moveThemeVolume },
         'How loud theme tunes play, as a share of the TV\'s volume. ◀▶ changes it.')] : []),
     ] },
-    // The one whose server it is adds them, as with the server itself.
-    ...(isAdmin() ? [{ name: 'File shares', icon: icons.folder, blurb: 'Folders on a NAS or computer, for videos that aren\'t in Plex.', single: true, rows: shareRows }] : []),
-    ...(isAdmin() ? [{ name: 'Manage server', icon: icons.stack, blurb: 'Your libraries: new files, details and names, and films Plex took for another.', single: true, rows: libraryRows }] : []),
     { name: 'Look', icon: icons.palette, blurb: 'Colours, size and text, focus, posters and badges, sounds.', rows: () => themeRows().concat([
       { heading: 'Size and text' },
       // Takes a restart to lay everything out again; OK applies the choice.
@@ -361,7 +358,7 @@ export function SettingsScreen() {
       ] : []),
       tip({ label: 'Preview', value: 'Any key to exit', run: () => showScreensaver() }, 'See it now.'),
     ] },
-    { name: 'Account', icon: icons.person, blurb: 'Server, users, servers shared with you, signing out and resetting.', single: true, rows: () => [
+    { name: 'Account', icon: icons.person, blurb: 'Server, users, servers shared with you, Trakt, signing out and resetting.', single: true, rows: () => [
       // A Home user who isn't the admin sees these but can't change them.
       tip({ label: 'Server', value: session.server ? session.server.name : '—', run: isAdmin() ? switchServer : () => {} },
         isAdmin() ? 'The Plex server Velox plays from. OK looks again or picks another.' : 'The Plex server Velox plays from.'),
@@ -374,9 +371,9 @@ export function SettingsScreen() {
       isAdmin() ? tip({ label: 'Signed in as', value: session.user ? session.user.title : '—', run: confirmSignOut, action: 'Sign out' }, 'OK signs out of Plex on this TV.')
         : tip({ label: 'Signed in as', value: session.user ? session.user.title : '—', run: () => {} }, 'The Plex account Velox uses.'),
       ...(isAdmin() ? [
-        tip({ label: 'Delete in the item menu', value: pref('allowDelete') ? 'Movies and episodes, their files too' : 'Off',
+        tip({ label: 'Delete in the item menu', value: pref('allowDelete') ? 'Movies, shows, seasons and episodes' : 'Off',
           run: () => { setPref('allowDelete', !pref('allowDelete')); build(); } },
-        '“Delete…” in the item menu of movies and episodes. It deletes their files from the server too.'),
+        '“Delete…” in the item menu of movies, episodes, seasons and whole shows. It deletes their files from the server too.'),
       ] : []),
       ...sharedRows(),
       ...traktRows(),
@@ -385,13 +382,16 @@ export function SettingsScreen() {
       tip({ label: 'Reset menu and Home rows', value: 'For ' + (session.user ? session.user.title : 'this user'), run: confirmResetLayout },
         'The usual menu and Home rows, nothing hidden. What you pinned stays pinned.'),
     ] },
+    // The server owner's, seldom needed: late in the list.
+    ...(isAdmin() ? [{ name: 'File shares', icon: icons.folder, blurb: 'Folders on a NAS or computer, for videos that aren\'t in Plex.', single: true, rows: shareRows }] : []),
+    ...(isAdmin() ? [{ name: 'Manage server', icon: icons.stack, blurb: 'Your libraries: new files, details and names, and films Plex took for another.', single: true, rows: libraryRows }] : []),
     // Focusing a row with qr shows that link as a code on the left, for a phone to scan.
     { name: 'About', icon: icons.info, blurb: 'The version, the source code and supporting Velox.', single: true, rows: () => [
       tip({ label: 'Version', value: VERSION + (DEV ? ' (dev)' : ''), run: () => {} }, 'Velox for Samsung TV.'),
       tip({ label: 'Updates', value: updateLabel(), run: checkUpdate }, 'OK looks on GitHub for a newer Velox and shows what\'s new in it.'),
+      tip(toggleRow('Check for updates', 'updateCheck'), 'Look for a newer Velox when it starts, at most twice a day, and say once when there is one.'),
       tip({ label: 'What\'s new', value: newsState || 'In ' + VERSION, run: showNews }, 'What came with the version on this TV.'),
       tip(toggleRow('What\'s new after an update', 'updateNews'), 'Shows it once, the first time Velox opens after an update.'),
-      tip(toggleRow('Check for updates', 'updateCheck'), 'Look for a newer Velox when it starts, at most twice a day, and say once when there is one.'),
       tip({ label: 'Check this TV', value: 'About 2 minutes', run: () => router.push(TvCheckScreen()) },
         'Tries what Velox needs from the TV, plays a few short clips and asks how they looked. At the end, a code to send the result with. Nothing is marked as watched.'),
       tip({ label: 'Source code', value: 'github.com/SuperDOS/velox', run: () => {}, qr: 'https://github.com/SuperDOS/velox' },
@@ -820,7 +820,7 @@ export function SettingsScreen() {
     return [
       tip({ label: 'Subtitle language', value: tagName(tracks.defaultSubtitleLanguage), run: () => pickTag('defaultSubtitleLanguage', 'Subtitle language') },
         'The language subtitles are picked in.' + ACCOUNT),
-      modeRow('Subtitles', 'autoSelectSubtitle', SUBTITLE_MODES, 'When titles start with subtitles on, in your subtitle language.'),
+      modeRow('Show subtitles', 'autoSelectSubtitle', SUBTITLE_MODES, 'When titles start with subtitles on, in your subtitle language.'),
       modeRow('SDH subtitles', 'defaultSubtitleAccessibility', SDH_MODES, 'Subtitles for the deaf and hard of hearing, with sounds like [door slams].'),
       modeRow('Forced subtitles', 'defaultSubtitleForced', FORCED_MODES, 'Short subtitles only for signs and lines in another language.'),
     ];
