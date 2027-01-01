@@ -58,7 +58,23 @@ export function signIn(token, user) {
   forgetters.forEach(fn => fn());
 }
 
+// What was saved by the old server's numbers (they mean other things on the
+// next): pins and Start on are marked with it, filters and kept rows go.
+function leaveServer(old) {
+  store.keys('shelves:').forEach(k => {
+    const list = store.get(k);
+    if (Array.isArray(list)) store.set(k, list.map(s => (s.srv ? s : Object.assign({}, s, { srv: old }))));
+  });
+  const start = store.get('pref:startupSection');
+  if (start && typeof start === 'object' && !start.srv) store.set('pref:startupSection', Object.assign({}, start, { srv: old }));
+  store.keys('filters:').forEach(k => store.set(k, undefined));
+  forgetRows();
+  forgetters.forEach(fn => fn());
+}
+
 export function useServer(resource, uri) {
+  const before = (session.server || store.get('server') || {}).id;
+  if (before && before !== resource.clientIdentifier) leaveServer(before);
   // typed: by an address typed in, as plex.tv doesn't list it.
   session.server = Object.assign(new Server({ uri, token: resource.accessToken, name: resource.name, id: resource.clientIdentifier }), { typed: !!resource.typed });
   store.set('server', { uri, token: resource.accessToken, name: resource.name, id: resource.clientIdentifier, typed: resource.typed || undefined });

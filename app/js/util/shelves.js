@@ -17,8 +17,13 @@ const key = name => name + ':' + who();
 // inBar: pinned in Home's top bar (older entries without it were); onHome:
 // shown as a Home row. An entry with neither is dropped.
 export function shelves() {
-  return store.get(key('shelves'), []);
+  return all().filter(ours);
 }
+
+// srv: the server it's on, once you've used another (session.js); pins of
+// other servers wait until you're back there.
+const all = () => store.get(key('shelves'), []);
+const ours = s => !s.srv || !session.server || s.srv === session.server.id;
 
 // The ones pinned in the top bar.
 export const barShelves = () => shelves().filter(s => s.inBar !== false);
@@ -28,6 +33,7 @@ function entryFor(item) {
   if (item.type === 'award') return { ratingKey: item.ratingKey, kind: 'award', title: item.title, inBar: false, onHome: false };
   return {
     ratingKey: String(item.ratingKey),
+    srv: session.server ? session.server.id : undefined,
     kind: playlist ? 'playlist' : 'collection',
     title: item.title,
     thumb: item.thumb || item.composite || '',
@@ -51,7 +57,8 @@ function update(item, change) {
 
 function save(list) {
   version++;
-  store.set(key('shelves'), list.length ? list : undefined);
+  const kept = all().filter(s => !ours(s)).concat(list);
+  store.set(key('shelves'), kept.length ? kept : undefined);
 }
 
 export function shelfFor(ratingKey) {

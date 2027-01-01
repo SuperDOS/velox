@@ -3,7 +3,7 @@
 // Playback → Fill in from IntroDB): it sends the show's IMDb id and the
 // season and episode numbers to that site. Answers are kept on this TV.
 import * as store from '../util/store.js';
-import { serverOf, isShared } from '../session.js';
+import { serverOf } from '../session.js';
 import { warn } from '../util/log.js';
 
 const SEGMENTS = 'https://api.introdb.app/segments';
@@ -15,7 +15,7 @@ const KEEP_EMPTY_MS = 86400000;    // nothing yet: ask again tomorrow
 const TYPES = { intro: 'intro', recap: 'recap', outro: 'credits' };
 
 async function showImdb(ep) {
-  const key = 'imdb:' + (isShared(ep) ? serverOf(ep).id + ':' : '') + ep.grandparentRatingKey;
+  const key = 'imdb:' + serverOf(ep).id + ':' + ep.grandparentRatingKey;
   const known = store.get(key);
   if (known !== undefined) return known;
   const show = await serverOf(ep).metadata(ep.grandparentRatingKey);
@@ -28,7 +28,8 @@ async function showImdb(ep) {
 // Markers in Plex's shape ({ type, startTimeOffset, endTimeOffset }), or [].
 export async function introDbMarkers(ep) {
   if (!ep || ep.type !== 'episode' || !ep.grandparentRatingKey || !(ep.parentIndex > 0) || !(ep.index > 0)) return [];
-  const cacheKey = 'introdb:' + ep.ratingKey;
+  const cacheKey = 'introdb:' + serverOf(ep).id + ':' + ep.ratingKey;
+  store.set('introdb:' + ep.ratingKey, undefined); // as kept before, without the server
   const hit = store.get(cacheKey);
   if (hit && Date.now() - hit.at < (hit.list.length ? KEEP_MS : KEEP_EMPTY_MS)) return hit.list;
   try {
