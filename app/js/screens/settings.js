@@ -47,6 +47,8 @@ import { FLY_PLACES } from '../ui/fireflies.js';
 import { shuffleLabel } from '../plex/shuffle.js';
 import { pickShuffle } from '../ui/shufflemenu.js';
 import { sideMenu } from '../ui/sidemenu.js';
+import { checkMatches, keepMatch } from '../plex/matchcheck.js';
+import { fixMatch, openItem } from '../nav.js';
 import { editIcons, givenCount, resetIcons, shelfIcon, shelfKey, usualIcon } from '../ui/menuicons.js';
 
 const SKIPS = { button: 'Show a button', auto: 'Skip automatically', off: 'Off' };
@@ -97,6 +99,8 @@ function previewBackdrop() {
   }
   return backdropOnce;
 }
+
+const libs = { of: null, list: [], state: {}, odd: null, checking: '' }; // Libraries: kept while Velox runs
 
 export function SettingsScreen() {
   const el = h('div', 'screen settings');
@@ -301,6 +305,7 @@ export function SettingsScreen() {
     ] },
     // The one whose server it is adds them, as with the server itself.
     ...(isAdmin() ? [{ name: 'File shares', icon: icons.folder, blurb: 'Folders on a NAS or computer, for videos that aren\'t in Plex.', single: true, rows: shareRows }] : []),
+    ...(isAdmin() ? [{ name: 'Libraries', icon: icons.stack, blurb: 'Scan for new files, and find films Plex took for another.', single: true, rows: libraryRows }] : []),
     { name: 'Look', icon: icons.palette, blurb: 'Colours, size and text, focus, posters and badges, sounds.', rows: () => themeRows().concat([
       { heading: 'Size and text' },
       // Takes a restart to lay everything out again; OK applies the choice.
@@ -1014,6 +1019,73 @@ export function SettingsScreen() {
       tip({ label: 'Trakt logging', value: a.off ? 'Muted' : 'On', run: () => { trakt.setMuted(!a.off); build(); } },
         'Films and episodes, as they start, pause and end. Muted: nothing is sent until you turn it on again, here or in the player\'s Options. Trakt counts them as watched from 80%. Trailers and files from a share aren\'t sent.'),
     ];
+  }
+
+  // Libraries: a scan of each of the server's own, and Check matches
+  // (plex/matchcheck.js). What's under way goes on after leaving Settings.
+  function libraryRows() {
+    const server = session.server;
+    libs.redraw = build; // the Settings that's open now
+    if (!libs.of || libs.of !== server) {
+      Object.assign(libs, { of: server, list: [], state: {}, odd: null, checking: '' });
+      if (server) server.sections().then(list => { libs.list = list; libs.redraw(); }, e => error('libraries not read', e));
+    }
+    return [{ heading: 'Scan for new files', sub: true }]
+      .concat(libs.list.map(s => tip({ label: s.title, value: libs.state[s.key] || (s.type === 'show' ? 'TV shows' : 'Movies'), run: () => scanLibrary(server, s) },
+        'OK asks Plex to look through its folders for files that are new, changed or gone.')))
+      .concat([
+        { heading: 'Wrong titles', sub: true },
+        tip({ label: 'Check matches', value: libs.checking || (libs.odd ? (libs.odd.length ? libs.odd.length + ' to look at' : 'All look right') : 'Movies'), run: () => (libs.odd && libs.odd.length ? oddList() : lookForOdd(server)) },
+          'Compares each movie\'s file name with the title Plex gave it, and lists those that don\'t go together. Nothing changes until you choose a match.'),
+      ]);
+  }
+  async function scanLibrary(server, s) {
+    if (/^Scanning/.test(libs.state[s.key] || '')) return;
+    const say = text => { if (libs.of === server) { libs.state[s.key] = text; libs.redraw(); } };
+    const count = () => server.items(s.key, 0, 0).then(r => r.total);
+    say('Scanning…');
+    try {
+      const before = await count();
+      await server.scan(s.key);
+      // A small scan may be over before it's first asked about.
+      for (let n = 0; n < 400; n++) {
+        await new Promise(r => setTimeout(r, n ? 3000 : 1500));
+        if (!await server.scanning(s.key)) break;
+      }
+      const more = await count() - before;
+      server.invalidate();
+      say('Scanned  ·  ' + (more > 0 ? more + ' more' : more < 0 ? -more + ' fewer' : 'same number of titles'));
+    } catch (e) {
+      error('library scan failed', e);
+      say('Plex didn\'t scan it');
+    }
+  }
+  async function lookForOdd(server) {
+    if (libs.checking) return;
+    const say = text => { if (libs.of === server) { libs.checking = text; libs.redraw(); } };
+    say('Looking…');
+    try {
+      const odd = await checkMatches(server, text => say('Looking…  ' + text), () => libs.of !== server);
+      if (libs.of !== server) return;
+      libs.odd = odd;
+      say('');
+    } catch (e) {
+      error('match check failed', e);
+      say('');
+      showMenu({ title: 'That didn\'t work', subtitle: e.message, items: [{ icon: icons.check, label: 'OK', run: () => {} }] });
+    }
+  }
+  const plexTitle = it => it.title + (it.year ? ' (' + it.year + ')' : '');
+  function oddList(focus = 0) {
+    const server = libs.of, gone = o => { libs.odd = libs.odd.filter(x => x !== o); libs.redraw(); };
+    const again = at => { if (libs.odd.length) oddList(Math.min(at, libs.odd.length - 1)); };
+    showMenu({ title: 'Check matches', subtitle: 'The file  →  what Plex says it is', fit: true, center: true, focus,
+      items: libs.odd.map((o, i) => ({ icon: o.doubt > 1 ? icons.info : icons.film, label: o.file + (o.year ? ' (' + o.year + ')' : '') + '  →  ' + plexTitle(o.item), run: () => showMenu({
+        title: o.file, subtitle: 'Plex says: ' + plexTitle(o.item), onBack: () => again(i), items: [
+          { icon: icons.search, label: 'Fix match…', run: () => fixMatch(o.item, () => { server.invalidate(); gone(o); again(i); }) },
+          { icon: icons.check, label: 'This is right', run: () => { keepMatch(server, o.item); gone(o); again(i); } },
+          { icon: icons.film, label: 'Go to details', run: () => openItem(o.item) },
+        ] }) })).concat([null, { icon: icons.restart, label: 'Look again', run: () => { libs.odd = null; lookForOdd(server); } }]) });
   }
 
   // File shares (js/shares.js): the ones added, then adding one.

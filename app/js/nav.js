@@ -17,6 +17,7 @@ import { InsightsScreen } from './screens/insights.js';
 import { DiaryScreen } from './screens/diary.js';
 import { ArtworkScreen } from './screens/artwork.js';
 import { isAdmin } from './homeUsers.js';
+import { nameOf } from './plex/matchcheck.js';
 import { session, onUserChange, serverOf, isShared } from './session.js';
 import { onlyAwarded } from './plex/awards.js';
 import { readAwardRow } from './plex/awardrows.js';
@@ -756,16 +757,11 @@ async function matchQuery(item) {
       ? ((full.Location || [])[0] || {}).path || ''
       : (((full.Media || [])[0] || {}).Part || [{}])[0].file || '';
   } catch (e) { /* fall back to the title */ }
-  let name = path.split(/[\\/]/).pop().replace(/\.[a-z0-9]{2,4}$/i, '');
-  // The last year in the name, so "1917.2019" searches for 1917 from 2019.
-  const years = name.match(/\b(19|20)\d\d\b/g) || [];
-  const year = years[years.length - 1];
-  if (year) name = name.slice(0, name.lastIndexOf(year));
-  name = name.replace(/[._]/g, ' ').replace(/[([\s-]+$/, '').replace(/\s+/g, ' ').trim();
+  const { title: name, year } = nameOf(path);
   return { title: name || item.title, year: year || (name ? undefined : item.year) };
 }
 
-async function fixMatch(item, changed) {
+export async function fixMatch(item, changed) {
   showFixMatch(item, await matchQuery(item), changed);
 }
 
@@ -875,6 +871,21 @@ export function itemMenu(item, { continueWatching = false, onPage = false, onCha
   }
   if ((item.type === 'movie' || item.type === 'show') && admin) { // changes the library for everyone
     state.push({ icon: icons.search, label: 'Fix match…', run: () => fixMatch(item, changed) });
+  }
+  // Both take Plex a moment: the row says how it went, and the screen follows.
+  if (admin && (playable || item.type === 'show')) {
+    const askPlex = (label, doing, ask) => {
+      const row = { icon: icons.restart, label, stay: true };
+      let asked = false;
+      row.run = () => {
+        if (asked) return;
+        asked = true;
+        ask().then(() => { relabel(row, doing); setTimeout(changed, 6000); }, e => { asked = false; error('item action failed', e); relabel(row, label + '  ·  Plex said no'); });
+      };
+      state.push(row);
+    };
+    askPlex('Refresh details', 'Plex is fetching its details…', () => server.refreshTitle(item.ratingKey));
+    if (playable) askPlex('Analyze file', 'Plex is reading the file…', () => server.analyze(item.ratingKey));
   }
   // Its poster and background, for everyone: the admin only.
   if ((item.type === 'movie' || item.type === 'show' || item.type === 'season') && admin) {

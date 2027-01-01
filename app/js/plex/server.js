@@ -463,6 +463,23 @@ export class Server {
     return request(this.uri + '/library/metadata/' + ratingKey + '/refresh', { method: 'PUT', token: this.token, raw: true });
   }
 
+  // Plex reads the file again (streams, length): after it was replaced.
+  analyze(ratingKey) {
+    return request(this.uri + '/library/metadata/' + ratingKey + '/analyze', { method: 'PUT', token: this.token, raw: true });
+  }
+
+  // Looks through a library's folders for new, changed and removed files.
+  scan(sectionId) {
+    return request(this.uri + '/library/sections/' + sectionId + '/refresh', { token: this.token, raw: true });
+  }
+
+  // Whether that's going on, and how many titles the library has.
+  async scanning(sectionId) {
+    const mc = await this.get('/library/sections');
+    const lib = (mc.Directory || []).find(d => String(d.key) === String(sectionId));
+    return !!lib && (lib.refreshing === true || Number(lib.refreshing) === 1);
+  }
+
   // Deletes the title and its files (the server must allow media deletion).
   deleteTitle(ratingKey) {
     return request(this.uri + '/library/metadata/' + ratingKey, { method: 'DELETE', token: this.token, raw: true });

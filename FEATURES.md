@@ -231,6 +231,10 @@ Plex watch history.
 - **File info:** streams, bitrates and the file's path.
 - **Hide spoilers:** unwatched episodes' summaries stay hidden until you reveal them.
 - **Fix match:** find the right movie or show by comparing posters, years and summaries.
+- **Check matches** (Settings → Libraries): lists movies whose file name doesn't go with the title
+  Plex gave them, to fix or to mark as right.
+- **Scan and refresh:** scan a library for new files from Settings → Libraries; refresh a title's
+  details or have Plex analyze its file from the item menu.
 - **For the server's owner:** change a title's poster or background (from what Plex has,
   and your own files; an episode's menu changes its show's poster and background and its
   season's poster), a show's episode order (aired, DVD, absolute…), and, when turned on
@@ -346,7 +350,7 @@ Plex watch history.
 | Arrows / OK | Move around / select |
 | ▲ from the top row of a library | The tabs, then Shuffle, Unwatched, Sort, Filter, List |
 | Play/Pause | Play whatever is focused, or pause and resume |
-| Hold OK on a tile | Item menu: resume or restart, mark watched or unwatched (also whole seasons and shows), rate, fix match, file info, add to Watchlist, remove from Continue Watching, Request… (Seerr), Recap… (YouTube) |
+| Hold OK on a tile | Item menu: resume or restart, mark watched or unwatched (also whole seasons and shows), rate, fix match, refresh details, file info, add to Watchlist, remove from Continue Watching, Request… (Seerr), Recap… (YouTube) |
 | Hold an arrow | After a second, rows move five tiles at a time and library grids three rows |
 | Back | Go back (while watching or paused, the first press hides the controls). At the top of Home, back to the TV with Velox kept open, as the Home key does |
 | ▲ at the top of a page two or more pages in | Home and Settings buttons (◄► between them): Home jumps straight there from however deep you are, Settings opens over the page; ▼ or Back dismisses them |
