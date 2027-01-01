@@ -12,7 +12,7 @@ import { isOled } from '../platform/tizen.js';
 import { cachedHomeUsers, loadHomeUsers, switchToUser, isAdmin } from '../homeUsers.js';
 import { setHud, hudEnabled } from '../ui/hud.js';
 import * as router from '../router.js';
-import { ServerPicker } from './login.js';
+import { ServerPicker, cantReach } from './login.js';
 import { HomeRowsScreen } from './homerows.js';
 import { error } from '../util/log.js';
 import { clockMode } from '../util/format.js';
@@ -1026,16 +1026,20 @@ export function SettingsScreen() {
   function libraryRows() {
     const server = session.server;
     libs.redraw = build; // the Settings that's open now
-    if (!libs.of || libs.of !== server) {
-      Object.assign(libs, { of: server, list: [], state: {}, odd: null, checking: '' });
-      if (server) server.sections().then(list => { libs.list = list; libs.redraw(); }, e => error('libraries not read', e));
+    if (!libs.of || libs.of !== server) Object.assign(libs, { of: server, list: [], state: {}, odd: null, checking: '', failed: '', asked: 0 });
+    // Asked again now and then: for a library added since, or when it didn't answer.
+    if (server && Date.now() - libs.asked > 60000) {
+      libs.asked = Date.now();
+      server.sections().then(list => { if (libs.of === server) { libs.list = list; libs.unread = false; libs.redraw(); } },
+        e => { error('libraries not read', e); if (libs.of === server) { libs.unread = true; libs.redraw(); } });
     }
     return [{ heading: 'Scan for new files', sub: true }]
       .concat(libs.list.map(s => tip({ label: s.title, value: libs.state[s.key] || (s.type === 'show' ? 'TV shows' : 'Movies'), run: () => scanLibrary(server, s) },
         'OK asks Plex to look through its folders for files that are new, changed or gone.')))
+      .concat(libs.unread && !libs.list.length ? [tip({ label: 'The libraries couldn\'t be read', value: 'Try again', run: () => { libs.asked = 0; build(); } }, 'The server didn\'t answer.')] : [])
       .concat([
         { heading: 'Wrong titles', sub: true },
-        tip({ label: 'Check matches', value: libs.checking || (libs.odd ? (libs.odd.length ? libs.odd.length + ' to look at' : 'All look right') : 'Movies'), run: () => (libs.odd && libs.odd.length ? oddList() : lookForOdd(server)) },
+        tip({ label: 'Check matches', value: libs.checking || (libs.odd ? (libs.odd.length ? libs.odd.length + ' to look at' : 'All look right') : libs.failed || 'Movies'), run: () => (libs.odd && libs.odd.length ? oddList() : lookForOdd(server)) },
           'Compares each movie\'s file name with the title Plex gave it, and lists those that don\'t go together. Nothing changes until you choose a match.'),
       ]);
   }
@@ -1044,25 +1048,30 @@ export function SettingsScreen() {
     const say = text => { if (libs.of === server) { libs.state[s.key] = text; libs.redraw(); } };
     const count = () => server.items(s.key, 0, 0).then(r => r.total);
     say('Scanning…');
+    let asked = false, missed = 0;
     try {
       const before = await count();
       await server.scan(s.key);
+      asked = true;
       // A small scan may be over before it's first asked about.
       for (let n = 0; n < 400; n++) {
         await new Promise(r => setTimeout(r, n ? 3000 : 1500));
-        if (!await server.scanning(s.key)) break;
+        // A busy server may miss a question or two: the scan goes on.
+        const on = await server.scanning(s.key).then(r => { missed = 0; return r; }, e => { if (++missed > 5) throw e; return true; });
+        if (!on) break;
       }
       const more = await count() - before;
       server.invalidate();
       say('Scanned  ·  ' + (more > 0 ? more + ' more' : more < 0 ? -more + ' fewer' : 'same number of titles'));
     } catch (e) {
       error('library scan failed', e);
-      say('Plex didn\'t scan it');
+      say(asked ? 'Asked to scan, but Plex stopped answering' : 'Plex didn\'t scan it');
     }
   }
   async function lookForOdd(server) {
     if (libs.checking) return;
     const say = text => { if (libs.of === server) { libs.checking = text; libs.redraw(); } };
+    libs.failed = '';
     say('Looking…');
     try {
       const odd = await checkMatches(server, text => say('Looking…  ' + text), () => libs.of !== server);
@@ -1071,8 +1080,8 @@ export function SettingsScreen() {
       say('');
     } catch (e) {
       error('match check failed', e);
+      if (libs.of === server) libs.failed = 'That didn\'t work  ·  OK tries again'; // in its row: Settings may be closed by now
       say('');
-      showMenu({ title: 'That didn\'t work', subtitle: e.message, items: [{ icon: icons.check, label: 'OK', run: () => {} }] });
     }
   }
   const plexTitle = it => it.title + (it.year ? ' (' + it.year + ')' : '');
@@ -1428,9 +1437,9 @@ export function SettingsScreen() {
       const servers = await getServers(session.token);
       if (!servers.length) { showMenu({ title: 'No other server', subtitle: 'plex.tv lists none for this account.', items: [{ label: 'OK', run: () => {} }] }); return; }
       if (servers.length === 1) {
-        const uri = await connect(servers[0]);
-        useServer(servers[0], uri);
-        restart();
+        const tryIt = () => connect(servers[0]).then(uri => { useServer(servers[0], uri); restart(); },
+          e => { error('server not reached', e); cantReach(e, { token: session.token, servers, again: tryIt, onDone: restart }); });
+        await tryIt();
         return;
       }
       router.push(ServerPicker({ servers, onDone: restart }));

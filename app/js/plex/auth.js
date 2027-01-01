@@ -67,15 +67,21 @@ export function fromXml(text) {
   return devices.concat(servers).filter(r => isServer(r) && r.clientIdentifier && r.accessToken);
 }
 async function olderServers(token) {
+  const all = [];
   for (const path of OLDER) {
     try {
       const res = await request('https://plex.tv/api' + path, { token, raw: true, headers: { Accept: 'application/xml' } });
       const servers = fromXml(await res.text());
       log('older server list', path.split('?')[0] + ':', servers.length);
-      if (servers.length) return servers;
+      // A server in both: the addresses of both, as either may have the one that works.
+      servers.forEach(s => {
+        const same = all.find(x => x.clientIdentifier === s.clientIdentifier);
+        if (!same) { all.push(s); return; }
+        s.connections.forEach(c => { if (!same.connections.some(x => x.uri === c.uri)) same.connections.push(c); });
+      });
     } catch (e) { warn('older server list failed', path.split('?')[0], e.message); }
   }
-  return [];
+  return all;
 }
 
 export async function getServers(token) {
@@ -132,8 +138,13 @@ export function candidateUris(resource) {
   }
   tiers.push(local.map(c => c.uri));
   tiers.push(remote.map(c => c.uri));
+  // Each home address as it is: a router may not look up Plex's secure names.
+  // (Only those at home: the sign-in goes along, and this isn't encrypted.)
+  const tried = [].concat.apply([], tiers);
+  const plain = local.concat(remote).filter(c => /^(10|127|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(c.address || '')).map(c => 'http://' + c.address + ':' + c.port);
+  tiers.push(plain.filter((u, i) => plain.indexOf(u) === i && tried.indexOf(u) < 0));
   tiers.push(relay.map(c => c.uri));
-  return tiers.filter(t => t.length);
+  return tiers.map(t => t.filter(Boolean)).filter(t => t.length);
 }
 
 function firstSuccess(promises) {
@@ -144,24 +155,36 @@ function firstSuccess(promises) {
   });
 }
 
+// An address as it's written at home: 192-168-1-10.….plex.direct is 192.168.1.10.
+const plainly = uri => uri.replace(/^https?:\/\//, '').replace(/^(\d+)-(\d+)-(\d+)-(\d+)\.[^:\/]*plex\.direct/, '$1.$2.$3.$4');
+
+// Fails with .tried: [{ at: the address, why }].
 export async function connect(resource) {
   const token = resource.accessToken;
+  const tried = [];
+  const note = (uri, e) => {
+    const at = plainly(uri), why = e.status ? 'answered ' + e.status : e.name === 'AbortError' ? 'no answer' : 'couldn\'t connect';
+    const same = tried.find(t => t.at === at);
+    if (same) same.why = why; else tried.push({ at, why });
+    throw e;
+  };
   for (const tier of candidateUris(resource)) {
     try {
-      const hit = await firstSuccess(tier.map(uri => probe(uri, token, 4000)));
+      const hit = await firstSuccess(tier.map(uri => probe(uri, token, 4000).catch(e => note(uri, e))));
       log('connected to', resource.name, 'via', hit.uri, hit.ms + 'ms');
       return hit.uri;
     } catch (e) {
       warn('connection tier failed', tier.join(', '));
     }
   }
-  throw new Error('Could not reach ' + resource.name);
+  throw Object.assign(new Error('Could not reach ' + resource.name), { tried });
 }
 
 // A server by the address typed in, for when plex.tv doesn't list it: the
 // account's own sign-in goes there, once it's known to be a Plex server.
+// servers: those plex.tv does list, when none of their addresses worked: one's own token is used.
 // → { uri, resource } as connect's and useServer's; throws what to say.
-export async function serverAt(text, token) {
+export async function serverAt(text, token, servers = []) {
   const m = /^\s*(?:(https?):\/\/)?(\[[0-9a-f:]+\]|[^\s\/:?#@]+)(?::(\d{1,5}))?(?:[\/?#]\S*)?\s*$/i.exec(text || '');
   if (!m) throw new Error('That isn\'t an address');
   const scheme = (m[1] || '').toLowerCase();
@@ -175,6 +198,8 @@ export async function serverAt(text, token) {
       return { uri, id };
     }));
   } catch (e) { throw new Error('No Plex server at ' + m[2]); }
+  const listed = servers.find(s => s.clientIdentifier === hit.id);
+  if (listed) token = listed.accessToken;
   let root;
   try {
     root = (await request(hit.uri + '/', { token, timeout: 8000 })).MediaContainer || {};

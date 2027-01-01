@@ -92,7 +92,8 @@ export async function reconnect() {
   const { token, server } = session;
   const servers = await getServers(token);
   const current = server && servers.find(s => s.clientIdentifier === server.id);
-  const at = !current && server && server.typed ? await serverAt(server.uri, token) : null;
+  // Typed in because plex.tv's addresses didn't work (or it has none): that one first.
+  const at = server && server.typed ? await serverAt(server.uri, token, servers).catch(e => { if (!current) throw e; return null; }) : null;
   const resource = at ? at.resource : current || servers[0];
   if (!resource) throw new Error('No Plex servers on this account');
   const uri = at ? at.uri : await connect(resource);

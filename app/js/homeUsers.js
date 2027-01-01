@@ -49,7 +49,7 @@ export async function switchToUser(u, pin) {
   // The new user's servers first: nothing changes if this fails.
   const servers = await getServers(user.authToken);
   const listed = servers.find(r => session.server && r.clientIdentifier === session.server.id);
-  const at = !listed && session.server && session.server.typed ? await serverAt(session.server.uri, user.authToken) : null;
+  const at = session.server && session.server.typed ? await serverAt(session.server.uri, user.authToken, servers).catch(e => { if (!listed) throw e; return null; }) : null;
   const resource = at ? at.resource : listed || servers[0];
   if (!resource) throw new Error('No servers for ' + u.title);
   const uri = at ? at.uri : await connect(resource);
