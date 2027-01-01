@@ -36,6 +36,8 @@ function goLogin() {
   router.reset(LoginScreen({ onDone: goHome }));
 }
 
+let choosing = false; // Who's watching? is coming or up
+
 async function verify() {
   const { token, server } = session;
   const current = () => session.token === token && session.server === server;
@@ -94,6 +96,7 @@ function start() {
     // Settings → Account → Choose user at start: once per launch, before Home.
     if (pref('pickUserAtStart') && !pickedUser) {
       pickedUser = true;
+      choosing = true;
       const show = users => {
         if (users.length > 1) router.reset(WhosWatchingScreen({ fresh, onDone: start }));
         else start();
@@ -109,6 +112,7 @@ function start() {
       return;
     }
     pickedUser = true;
+    choosing = false;
     goHome();
     verify();
     // Servers shared with you, turned on in Settings → Server: their rows join Home when reached.
@@ -128,7 +132,9 @@ async function openDeepLink() {
   if (!link || !session.server) {
     // Settings → Home → Start on: a library over Home, so Back reaches Home.
     const start = pref('startupSection');
-    if (session.server && start === 'explore') nav.openExplore();
+    if (!session.server) return;
+    if (start === 'explore') nav.openExplore();
+    else if (start && start.srv && start.srv !== session.server.id) return; // another server's
     else if (session.server && start && start.key) nav.openLibrary(start);
     else if (session.server && start && start.shelf) {
       // A shelf is per user: another user starts on Home.
@@ -201,6 +207,8 @@ export function boot() {
   // A home-bar tile chosen while the app is already running.
   window.addEventListener('appcontrol', () => {
     if (!session.token || !session.server) return;
+    // "Who's watching?" first, with its PIN: start() opens the tile after it.
+    if (choosing || (router.top() && router.top().name === 'whos')) return;
     goHome();
     openDeepLink();
   });

@@ -68,7 +68,7 @@ export function publishPreview(server, hubs) {
   // TV starts it (Velox focused in the home bar) with Velox closed: Plex's
   // rows have a key; Velox's own rows don't and keep their last tiles.
   const recipe = {
-    uri: server.uri, token: server.token, poster, devLog: DEV && DEV_HOST ? 'http://' + DEV_HOST + '/log' : '',
+    uri: server.uri, token: server.token, poster, hide: pref('hideSpoilers') && pref('spoilerPictures') ? (pref('spoilerTitles') ? 2 : 1) : 0, devLog: DEV && DEV_HOST ? 'http://' + DEV_HOST + '/log' : '',
     sections: chosen(hubs).map(hub => ({ title: hub.title, key: hub.key && !/^shelf:|^velox\./.test(hub.hubIdentifier) ? hub.key : '', play: resumable(hub) })),
   };
   send(JSON.stringify({ sections }), sections, false, JSON.stringify(recipe));

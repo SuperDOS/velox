@@ -88,20 +88,22 @@ function publish(req, json, after) {
 
 // --- Fetching the rows again (as platform/preview.js makes them) ----------
 
-function image(r, path, w, h) {
+function image(r, path, w, h, blur) {
   if (!path) return '';
-  return r.uri + '/photo/:/transcode?width=' + w + '&height=' + h + '&minSize=1&upscale=1&quality=85&format=jpeg&url=' +
+  return r.uri + '/photo/:/transcode?width=' + w + '&height=' + h + '&minSize=1&upscale=1&quality=85&format=jpeg' + (blur ? '&blur=40' : '') + '&url=' +
     encodeURIComponent(path) + '&X-Plex-Token=' + encodeURIComponent(r.token);
 }
 
 function tile(r, item, play) {
   var ep = item.type === 'episode';
   var poster = r.poster;
+  // Hide spoilers, as platform/preview.js does (1: pictures, 2: titles too).
+  var hide = ep && !item.viewCount ? r.hide || 0 : 0;
   return {
     title: ep ? item.grandparentTitle : item.title,
-    subtitle: ep ? 'S' + item.parentIndex + ' · E' + item.index + (poster ? '' : '  ' + item.title) : String(item.year || ''),
+    subtitle: ep ? 'S' + item.parentIndex + ' · E' + item.index + (poster ? '' : '  ' + (hide > 1 ? 'Episode ' + item.index : item.title)) : String(item.year || ''),
     image_url: poster ? image(r, ep ? item.grandparentThumb || item.thumb : item.thumb, 400, 600)
-      : image(r, ep ? item.thumb : item.art || item.thumb, 640, 360),
+      : image(r, ep ? item.thumb : item.art || item.thumb, 640, 360, hide),
     image_ratio: poster ? '2by3' : '16by9',
     action_data: JSON.stringify({ ratingKey: item.ratingKey, play: play }),
     is_playable: false,
