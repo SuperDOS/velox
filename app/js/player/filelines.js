@@ -1,8 +1,9 @@
-// The lines of a text subtitle inside an MKV, read straight from the file
+// The lines of a text subtitle inside an MKV or MP4, read straight from the file
 // through its index, a few at a time: the TV only hands over the line showing
 // now, of the one track it plays. For a second subtitle (screens/player.js)
 // and for syncing to a line that was heard.
 import { openTrack } from './mkvcues.js';
+import { openMp4Text } from './mp4text.js';
 import { AssReader, CueTrack, srtCue } from './subtitles.js';
 import { warn } from '../util/log.js';
 
@@ -10,10 +11,11 @@ const BEFORE = 10000, AHEAD = 30000; // kept read around the video, ms
 const PARALLEL = 2;                  // while it plays; more when someone's waiting
 const TRIES = 3;
 
-// readRange(start, end) reads the video file; streamIndex as Plex gives it.
+// readRange(start, end) reads the video file; streamIndex as Plex gives it;
+// mp4: { nth, of }, which of the file's text tracks it is, for an MP4.
 // Throws when the file has no index of the track's lines.
-export async function openLines(readRange, streamIndex) {
-  const t = await openTrack(readRange, streamIndex);
+export async function openLines(readRange, streamIndex, mp4) {
+  const t = mp4 ? await openMp4Text(readRange, mp4.nth, mp4.of) : await openTrack(readRange, streamIndex);
   if (t.codec.indexOf('S_TEXT/') !== 0) throw new Error('codec ' + t.codec);
   const utf8 = new TextDecoder('utf-8');
   const ass = /\/(ASS|SSA)$/.test(t.codec) ? new AssReader() : null;

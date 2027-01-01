@@ -1015,6 +1015,8 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     log('play', mode, item.title, media.container + '/' + media.videoCodec + '/' + audioCodec, (media.bitrate || '?') + 'kbps',
       'quality', limitNow().label, 'at', clock(atMs));
     player.open(url, { uhd, aspect: mode === 'direct' ? displayAspect() : 0, display: pref('displayMode') });
+    // Its lines are Velox's to read: meanwhile, not after.
+    if (mode === 'direct' && inMp4(subStream)) linesOf(subStream).catch(() => {});
     await player.prepare();
     if (!alive || gen !== openGen) return;
     step('prepare');
@@ -1098,7 +1100,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
         if (started) drawOwn(subStream);
         return true;
       }
-      if (pos < 0 || idx == null) return false;
+      if (pos < 0 || idx == null || inMp4(subStream)) return false;
       if (started && player.current('TEXT') !== idx) {
         const ok = player.selectText(idx);
         log('subtitle track', idx, subStream.displayTitle, ok ? '' : '(refused)');
@@ -1111,7 +1113,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   }
 
   // A subtitle inside an MKV that AVPlay doesn't list (past its 32 tracks, or
-  // of a kind it leaves out): Velox reads the lines itself, and the file still
+  // of a kind it leaves out), or any inside an MP4: Velox reads the lines itself, and the file still
   // plays as it is. False when the file has no index of them (old mkvmerge
   // made none): then Plex sends them.
   let drawnHere = null;
@@ -1202,7 +1204,11 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   // --- Lines from inside the file, and a second subtitle ------------------
 
   const isMkv = () => /mkv|matroska/.test((part && part.container) || (media && media.container) || '');
-  const inFile = s => isEmbeddedText(s) && isMkv();
+  // An MP4's text tracks: the TV lists them and shows none (Tizen 10), so
+  // they're Velox's from the start. (A file share's are numbered by the TV.)
+  const isMp4 = () => !fromShare && /mp4|m4v|mov/.test((part && part.container) || (media && media.container) || '');
+  const inMp4 = s => isEmbeddedText(s) && s.codec === 'mov_text' && isMp4();
+  const inFile = s => isEmbeddedText(s) && (isMkv() || inMp4(s));
   // A file share's as it is, not with its sound converted on the way: that
   // would have to read far more for each line.
   // (A Plex file's `file` is its path on the server, which can't be fetched.)
@@ -1211,16 +1217,17 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   function linesOf(s) {
     const key = part.id + ':' + s.id;
     if (!lineReaders.has(key)) {
-      const p = openLines(rangeReader(srv(), plainFile()), s.index);
+      const texts = streamsOf(part, 3).filter(x => isEmbeddedText(x) && x.codec === 'mov_text');
+      const p = openLines(rangeReader(srv(), plainFile()), s.index, inMp4(s) ? { nth: texts.indexOf(s), of: texts.length } : null);
       // No index stays so; a failed request may work next time.
-      p.catch(e => { if (!/^(mkv|codec)/.test(e.message)) lineReaders.delete(key); });
+      p.catch(e => { if (!/^(mkv|mp4|codec)/.test(e.message)) lineReaders.delete(key); });
       lineReaders.set(key, p);
     }
     return lineReaders.get(key);
   }
 
   // Another language with the first: under it, or across the picture. Velox
-  // reads it itself, a text file beside the video or text inside an MKV, so
+  // reads it itself, a text file beside the video or text inside the file, so
   // Plex converts nothing for it. Remembered for the film or show, by
   // language and name.
   let second = null;       // { stream, showing(ms), failed }
