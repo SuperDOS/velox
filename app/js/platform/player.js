@@ -10,7 +10,9 @@ function avplayBackend(container, listener) {
   obj.className = 'av-object';
   container.appendChild(obj);
   let opened = false;
-  let silenced = false; // subtitles turned off (AVPlay still reports the track it was on)
+  // Subtitles off, or not turned on yet in this video: AVPlay reports a track
+  // all the same, and may keep them hidden from the video before.
+  let silenced = true;
 
   const api = {
     // aspect: display aspect ratio for anamorphic files, whose pixel aspect
@@ -18,7 +20,7 @@ function avplayBackend(container, listener) {
     // display: 'fit' keeps the picture's shape; 'stretch' fills the screen.
     open(url, { uhd = false, aspect = 0, display = 'fit' } = {}) {
       api.close();
-      silenced = false;
+      silenced = true;
       av.open(url);
       opened = true;
       api.lastAspect = aspect;
@@ -98,7 +100,7 @@ function avplayBackend(container, listener) {
       try { av.setSelectTrack('AUDIO', avIndex); return true; } catch (e) { return false; }
     },
     // The AUDIO or TEXT track AVPlay is on (its index), or null (for TEXT,
-    // also while subtitles are off).
+    // also until selectText has turned subtitles on).
     current(type) {
       if (type === 'TEXT' && silenced) return null;
       try {
@@ -109,7 +111,11 @@ function avplayBackend(container, listener) {
     selectText(avIndex) {
       try {
         if (avIndex == null) { av.setSilentSubtitle(true); silenced = true; return true; }
-        av.setSelectTrack('TEXT', avIndex);
+        try { av.setSelectTrack('TEXT', avIndex); } catch (e) {
+          // Refused, but already on it: only to be shown.
+          const on = (av.getCurrentStreamInfo() || []).find(t => t.type === 'TEXT');
+          if (!on || on.index !== avIndex) throw e;
+        }
         av.setSilentSubtitle(false);
         silenced = false;
         return true;

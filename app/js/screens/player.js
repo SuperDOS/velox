@@ -1100,8 +1100,8 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       }
       if (pos < 0 || idx == null) return false;
       if (started && player.current('TEXT') !== idx) {
-        player.selectText(idx);
-        log('subtitle track', idx, subStream.displayTitle);
+        const ok = player.selectText(idx);
+        log('subtitle track', idx, subStream.displayTitle, ok ? '' : '(refused)');
       }
     } else {
       player.selectText(null);
