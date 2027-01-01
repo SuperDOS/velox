@@ -11,6 +11,7 @@ import { warn } from '../util/log.js';
 // { heading } a line of small print over the rows after it (neither takes focus).
 // end: markup at the row's right edge (a shared server's colour dot).
 // font: the label in that font-family (a font list).
+// sideways(dir): ◀▶ do something else with it (fold a group).
 // className: extra classes on the row (menu-nested: indented under the row above).
 // stay: run without closing the menu (a tick-box list); the ticks then follow
 // each item's on. adjust(dir): ◀▶ change the row's value in place (relabel() it).
@@ -79,6 +80,7 @@ export function showMenu({ title, subtitle, items, onClose, onBack, start = 0, f
         rows[index].it.adjust(action === 'left' ? -1 : 1);
         return;
       }
+      else if ((action === 'left' || action === 'right') && rows[index] && rows[index].it.sideways) { rows[index].it.sideways(action === 'left' ? -1 : 1); return; }
       else if (action === 'enter') {
         const r = rows[index];
         if (r && r.it.stay) { r.it.run(); rows.forEach(x => toggleClass(x.el, 'on', !!x.it.on)); return; }
@@ -92,6 +94,7 @@ export function showMenu({ title, subtitle, items, onClose, onBack, start = 0, f
   // For what's only known later: setSubtitle a line (a count), add rows at the end,
   // replace them all (groups that fold out), with that one focused.
   return { close, setSubtitle: text => { if (subEl) subEl.textContent = text; }, add: more => { more.forEach(addRow); render(); },
+    focus: at => { index = at; render(); },
     replace: (list, at) => { track.innerHTML = ''; rows.length = 0; list.forEach(addRow); index = at; render(); } };
 }
 

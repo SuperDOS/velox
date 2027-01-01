@@ -148,17 +148,20 @@ export function resetIcons() {
 }
 
 // The list to choose from: OK on a group folds it out, and the one before it
-// in. done: after choosing; back: when Back closed it.
+// in; ◀ goes up to the group from its icons, and there folds it in. done: after choosing; back: when Back closed it.
 export function pickIcon({ key, title, usual, done, back }) {
   const now = chosen()[key];
   const pick = id => { give(key, id); if (done) done(); };
   let open = ICON_GROUPS.findIndex(g => g.list.some(x => x[0] === now));
   let menu = null;
   const rows = () => [{ icon: usual, label: sideMenu() ? 'The usual one' : 'None, just the name', on: !now, run: () => pick(null) }, null]
-    .concat(...ICON_GROUPS.map((g, i) => [{ icon: g.list[0][2], label: g.name, end: i === open ? icons.chevronDown : icons.chevronRight, stay: true, run: () => {
-      open = open === i ? -1 : i;
-      menu.replace(rows(), 1 + i);
-    } }].concat(i !== open ? [] : g.list.map(([id, name, icon]) => ({ icon, label: name, className: 'menu-nested', on: now === id, run: () => pick(id) })))));
+    .concat(...ICON_GROUPS.map((g, i) => {
+      const fold = () => { open = open === i ? -1 : i; menu.replace(rows(), 1 + i); };
+      return [{ icon: g.list[0][2], label: g.name, end: i === open ? icons.chevronDown : icons.chevronRight, stay: true, run: fold,
+        sideways: dir => { if ((dir < 0) === (open === i)) fold(); } }]
+        .concat(i !== open ? [] : g.list.map(([id, name, icon]) => ({ icon, label: name, className: 'menu-nested', on: now === id, run: () => pick(id),
+          sideways: dir => { if (dir < 0) menu.focus(1 + i); } })));
+    }));
   menu = showMenu({ title, subtitle: 'Its icon in the ' + menuPlace(), oneLine: true, onBack: back, items: rows() });
 }
 
