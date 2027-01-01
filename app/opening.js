@@ -208,7 +208,7 @@
     }
 
     // A fin comes through the water to the head of the word and stands up as
-    // the V. Then it goes under, jaws shut over it all, and open onto Home.
+    // the V. Then jaws shut over it all, and open onto Home.
     var SEA = 192;
     // Any outline as n points, evenly round it, so one can turn into another.
     function around(points, n) {
@@ -251,23 +251,23 @@
     }
     function fin() {
       var level = SEA + 60 * ramp(1.02, 1.2);
-      var stands = smooth(ramp(0.78, 1.08)), back = smooth(ramp(1.22, 1.42)), shape = stands * (1 - back);
-      var swim = 1 - Math.pow(1 - ramp(0.05, 0.85), 2), under = Math.pow(ramp(1.36, 1.56), 2);
-      var shut = Math.pow(ramp(1.46, 1.74), 2.4), wide = Math.pow(ramp(1.9, 2.55), 1.7);
+      var shape = smooth(ramp(0.78, 1.08));
+      var swim = 1 - Math.pow(1 - ramp(0.05, 0.85), 2);
+      var shut = Math.pow(ramp(1.25, 1.56), 2.4), wide = Math.pow(ramp(1.72, 2.37), 1.7);
       if (shut < 1) {
         dark();
         for (var i = 1; i < 5; i++) letter(i);
         ctx.save();
-        ctx.translate(1260 * (1 - swim) - 150 * under, 4 * Math.sin(s * 9) * (1 - shape) + 130 * under);
+        ctx.translate(1260 * (1 - swim), 4 * Math.sin(s * 9) * (1 - shape));
         fill(VEE.map(function (v, k) { return [FIN[k][0] + shape * (v[0] - FIN[k][0]), FIN[k][1] + shape * (v[1] - FIN[k][1])]; }), ORANGE);
         ctx.restore();
         // The water it pushes aside, then what it throws up as it stands.
         sea(level);
-        var fx = 82 + 1260 * (1 - swim) - 150 * under;
-        if (shape < 1 && under < 1) {
+        var fx = 82 + 1260 * (1 - swim);
+        if (shape < 1) {
           ctx.strokeStyle = 'rgba(225,245,252,0.8)'; ctx.lineWidth = 4;
           [0, 1, 2].forEach(function (k) {
-            ctx.globalAlpha = (1 - shape) * (1 - under) * (0.9 - 0.25 * k);
+            ctx.globalAlpha = (1 - shape) * (0.9 - 0.25 * k);
             ctx.beginPath(); ctx.moveTo(fx - 62 + 30 * k, level + 4 + 9 * k); ctx.quadraticCurveTo(fx + 80, level - 4 + 11 * k, fx + 190 + 60 * k, level + 12 + 12 * k); ctx.stroke();
           });
           ctx.globalAlpha = 1;
@@ -282,7 +282,7 @@
         }
       }
       if (shut > 0) {
-        var shake = s > 1.74 ? 9 * Math.sin((s - 1.74) * 70) * Math.exp(-(s - 1.74) * 22) : 0;
+        var shake = s > 1.56 ? 9 * Math.sin((s - 1.56) * 70) * Math.exp(-(s - 1.56) * 22) : 0;
         // Shut, the teeth meet across the middle of the word.
         var gap = 760 * (1 - shut) + 800 * wide;
         jaw(1, 35 - gap + shake); jaw(-1, 225 + gap + shake);
@@ -291,83 +291,243 @@
 
     // A saucer comes for the letters: up its light they go, and the light
     // opens until Home is all there is.
-    var STARS = [];
-    for (var n = 0; n < 70; n++) STARS.push([X0 + (n * 733 % 1920), Y0 + (n * 421 % 1080), 1 + (n % 3) * 0.7]);
-    function saucer(x, y, tilt) {
-      turned(tilt, 0, 0, x, y, function () {
-        ctx.fillStyle = 'rgba(150,225,235,0.85)'; ctx.beginPath(); ctx.ellipse(0, -24, 78, 62, 0, Math.PI, 0); ctx.fill();
-        ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.beginPath(); ctx.ellipse(-30, -50, 16, 20, 0.5, 0, 7); ctx.fill();
-        var g = ctx.createLinearGradient(0, -36, 0, 40);
-        g.addColorStop(0, '#E3E8EE'); g.addColorStop(0.5, '#98A3B0'); g.addColorStop(1, '#454E59');
-        ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(0, 0, 210, 40, 0, 0, 7); ctx.fill();
-        ctx.fillStyle = '#2B323B'; ctx.beginPath(); ctx.ellipse(0, 24, 92, 17, 0, 0, 7); ctx.fill();
-        for (var i = 0; i < 7; i++) {
-          ctx.fillStyle = (i + Math.floor(s * 12)) % 3 ? '#FFE9B8' : ORANGE;
-          ctx.beginPath(); ctx.arc(-168 + i * 56, 6 + 13 * Math.cos((i - 3) / 3 * 1.3), 8, 0, 7); ctx.fill();
+    // A picture drawn once, then only moved about.
+    function picture(w, h, draw) {
+      var c = typeof document === 'undefined' ? new OffscreenCanvas(w, h) : document.createElement('canvas');
+      c.width = w; c.height = h;
+      draw(c.getContext('2d'), w, h);
+      return c;
+    }
+    // One worked out point by point, which takes a TV some time: a few rows a
+    // frame while VELOX stands. at(x, y, out): its colour there.
+    var JOBS = [];
+    function slowly(w, h, at) {
+      return picture(w, h, function (g) { JOBS.push({ g: g, img: g.createImageData(w, h), y: 0, at: at }); });
+    }
+    function work(ms) {
+      var until = performance.now() + ms, job, out = [0, 0, 0, 0];
+      while ((job = JOBS[0]) && performance.now() < until) {
+        var w = job.img.width, px = job.img.data, o = job.y * w * 4;
+        for (var x = 0; x < w; x++, o += 4) {
+          out[3] = 0;
+          job.at(x, job.y, out);
+          px[o] = out[0]; px[o + 1] = out[1]; px[o + 2] = out[2]; px[o + 3] = out[3];
         }
+        if (++job.y === job.img.height) { job.g.putImageData(job.img, 0, 0); JOBS.shift(); }
+      }
+    }
+    // Shown once too faint to see: a picture's first time on the screen holds a TV up.
+    function warm(pics) {
+      if (s <= 0.5) pics.forEach(function (c) { put(c, X0 + 40, Y0 + 40, 60, 60, 0.004); });
+    }
+    // A soft round spot: solid to `core` of the way out, then fading.
+    function spot(colour, core) {
+      return picture(256, 256, function (g) {
+        var f = g.createRadialGradient(128, 128, 128 * core, 128, 128, 128);
+        f.addColorStop(0, 'rgba(' + colour + ',1)'); f.addColorStop(0.5, 'rgba(' + colour + ',0.38)'); f.addColorStop(1, 'rgba(' + colour + ',0)');
+        g.fillStyle = f; g.fillRect(0, 0, 256, 256);
+      });
+    }
+    function put(pic, x, y, w, h, alpha) {
+      if (alpha <= 0) return;
+      ctx.globalAlpha = alpha == null ? 1 : Math.min(1, alpha);
+      ctx.drawImage(pic, x - w / 2, y - h / 2, w, h);
+      ctx.globalAlpha = 1;
+    }
+    var STARS = [], SHIP, BEAM, WARM, MINT, HALO;
+    for (var n = 0; n < 70; n++) STARS.push([X0 + (n * 733 % 1920), Y0 + (n * 421 % 1080), 1 + (n % 3) * 0.7]);
+    if (style === 'ufo') {
+      MINT = spot('190,255,225', 0); WARM = spot('255,205,120', 0.1); HALO = spot('0,0,0', 0.72);
+      SHIP = picture(600, 280, function (g) {
+        g.scale(0.5, 0.5);
+        function oval(x, y, a, b, colour) { g.fillStyle = colour; g.beginPath(); g.ellipse(x, y, a, b, 0, 0, 7); g.fill(); }
+        function down(y0, y1, stops) { var f = g.createLinearGradient(0, y0, 0, y1); stops.forEach(function (c, k) { f.addColorStop(k / (stops.length - 1), c); }); return f; }
+        // The glass, and who's in it.
+        g.save();
+        g.beginPath(); g.ellipse(600, 220, 190, 178, 0, Math.PI, 0); g.closePath(); g.clip();
+        g.fillStyle = down(40, 225, ['#2C6F78', '#143A44', '#0A2028']); g.fillRect(400, 30, 400, 200);
+        oval(600, 232, 74, 52, '#5FA882'); oval(600, 142, 52, 60, '#79C79B'); oval(600, 176, 30, 32, '#79C79B');
+        [-1, 1].forEach(function (k) { g.save(); g.translate(600 + k * 23, 146); g.rotate(k * -0.5); oval(0, 0, 13, 22, '#071A14'); oval(-3, -8, 4, 5, '#D8FFEE'); g.restore(); });
+        g.restore();
+        g.strokeStyle = 'rgba(190,240,245,0.55)'; g.lineWidth = 5;
+        g.beginPath(); g.ellipse(600, 220, 190, 178, 0, Math.PI, 0); g.stroke();
+        g.strokeStyle = 'rgba(255,255,255,0.6)'; g.lineWidth = 11; g.lineCap = 'round';
+        g.beginPath(); g.ellipse(600, 220, 162, 150, 0, Math.PI * 1.1, Math.PI * 1.32); g.stroke();
+        // The hull: the underside, the wide rim, the collar round the glass.
+        oval(600, 318, 400, 92, down(250, 410, ['#3A434F', '#1B2129', '#0D1116']));
+        oval(600, 278, 560, 82, down(196, 360, ['#F3F6F9', '#AAB4C0', '#59636F', '#2A313A']));
+        oval(600, 268, 540, 66, down(204, 332, ['#DDE3E9', '#98A3AF', '#6A7480']));
+        g.strokeStyle = 'rgba(40,48,58,0.35)'; g.lineWidth = 3;
+        for (var k = -6; k <= 6; k++) { g.beginPath(); g.moveTo(600 + k * 36, 232); g.lineTo(600 + k * 86, 268 + 64 * Math.sqrt(Math.max(0, 1 - Math.pow(k * 86 / 540, 2)))); g.stroke(); }
+        oval(600, 232, 236, 40, down(192, 272, ['#FFFFFF', '#A3AEBA', '#4D5763']));
+        oval(600, 224, 200, 27, '#1A2530');
+        g.globalCompositeOperation = 'destination-over'; oval(600, 222, 190, 30, '#0A2028'); g.globalCompositeOperation = 'source-over';
+        oval(600, 384, 168, 28, '#0B0F13'); oval(600, 384, 146, 20, '#D9FFEC');
+      });
+      // The light: bright in the middle and up by the ship, soft at the sides.
+      BEAM = picture(512, 512, function (g) {
+        for (var k = 0; k < 24; k++) {
+          var w = 1 - k / 24;
+          g.fillStyle = 'rgba(200,255,228,0.034)';
+          g.beginPath(); g.moveTo(256 - 58 * w, 0); g.lineTo(256 + 58 * w, 0); g.lineTo(256 + 250 * w, 512); g.lineTo(256 - 250 * w, 512); g.fill();
+        }
+        var f = g.createLinearGradient(0, 0, 0, 512);
+        f.addColorStop(0, 'rgba(0,0,0,1)'); f.addColorStop(0.75, 'rgba(0,0,0,0.62)'); f.addColorStop(1, 'rgba(0,0,0,0)');
+        g.globalCompositeOperation = 'destination-in'; g.fillStyle = f; g.fillRect(0, 0, 512, 512);
       });
     }
     function ufo() {
-      var come1 = ramp(0.5, 1), into = 1 - Math.pow(1 - come1, 3), leave = Math.pow(ramp(1.95, 2.45), 2), open = Math.pow(ramp(1.8, 2.4), 2.2);
-      var x = 280 + 1150 * (1 - into) + 16 * Math.sin(s * 5) * come1, y = -235 - 330 * (1 - into) - 420 * leave;
+      // In from far off in a curve, and away again the same as it came: small.
+      var into = smooth(ramp(0.5, 1.08)), leave = Math.pow(ramp(1.98, 2.42), 2.2);
+      var near = (0.12 + 0.88 * into * into) * (1 - 0.8 * leave), hang = into * (1 - leave);
+      var x = 280 + 820 * Math.pow(1 - into, 1.3) + 9 * Math.sin(s * 3.1) * hang + 520 * leave;
+      var y = -215 - 105 * Math.sin(Math.PI * (1 - into) * 0.9) + 8 * Math.sin(s * 4.3) * hang - 520 * leave;
       dark();
+      warm([SHIP, BEAM, MINT, WARM, HALO]);
       ctx.fillStyle = '#FFFFFF';
-      STARS.forEach(function (t, i) { ctx.globalAlpha = ramp(0, 0.4) * (0.35 + 0.3 * Math.sin(i * 2 + s * 6)); ctx.fillRect(t[0], t[1], t[2] * 2, t[2] * 2); });
+      STARS.forEach(function (t, i) { ctx.globalAlpha = ramp(0, 0.4) * (0.35 + 0.25 * Math.sin(i * 2 + s * 3)); ctx.fillRect(t[0], t[1], t[2] * 2, t[2] * 2); });
       ctx.globalAlpha = 1;
-      var on = ramp(0.98, 1.06), top = 84 + 1500 * open, foot = 360 + 2600 * open, ground = 250 + 500 * open;
-      var beam = [[x - top, y + 26], [x + top, y + 26], [x + foot, ground], [x - foot, ground]];
+      var on = smooth(ramp(1.02, 1.2)) * (1 - ramp(1.95, 2.1)), long = 490 * smooth(ramp(1.02, 1.2));
       if (on) {
-        fill(beam, '#BFFFE0', on * (0.2 + 0.04 * Math.sin(s * 60)));
-        fill([[x - top * 0.6, y + 26], [x + top * 0.6, y + 26], [x + foot * 0.6, ground], [x - foot * 0.6, ground]], '#E6FFF2', on * 0.16);
+        put(MINT, x, 236, 900, 130, 0.55 * on * ramp(1.14, 1.24));
+        ctx.globalAlpha = on; ctx.drawImage(BEAM, x - 400, y + 42, 800, long); ctx.globalAlpha = 1;
+        // Rings of light going up it.
+        ctx.strokeStyle = '#D9FFEC'; ctx.lineWidth = 3;
+        for (var k = 0; k < 4; k++) {
+          var u = (s * 1.15 + k / 4) % 1, ry = y + 42 + long * (1 - u), wide = 82 + 275 * (1 - u);
+          ctx.globalAlpha = 0.3 * on * Math.sin(Math.PI * u); ctx.beginPath(); ctx.ellipse(x, ry, wide, wide * 0.13, 0, 0, 7); ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
       }
-      // From the middle outwards, each turning as it goes.
-      [3, 4, 2, 0, 1].forEach(function (from, i) {
-        var up = Math.pow(ramp(1.06 + 0.07 * from, 1.48 + 0.07 * from), 1.8);
+      // They lose their weight first, then go up one by one, the middle first.
+      [2, 1, 0, 1, 2].forEach(function (from, i) {
+        var at = 1.2 + 0.09 * from + 0.03 * i, up = Math.pow(ramp(at, at + 0.52), 2.1), afloat = smooth(ramp(1.1, 1.32));
         if (up >= 1) return;
-        var b = LETTERS[i], mx = (b[0][0] + b[Math.floor(b.length / 2)][0]) / 2, k = 1 - 0.9 * up;
+        var b = LETTERS[i], mx = (b[0][0] + b[Math.floor(b.length / 2)][0]) / 2, k = 1 - 0.88 * up;
         ctx.save();
-        ctx.translate(mx + (x - mx) * up, 130 + (y + 30 - 130) * up - 10 * Math.sin(Math.PI * ramp(1, 1.1)));
-        ctx.rotate((i % 2 ? 1 : -1) * 1.7 * up); ctx.scale(k, k); ctx.translate(-mx, -130);
+        ctx.translate(mx + (x - mx) * smooth(up), 130 + (y + 40 - 130) * up - 16 * afloat + 5 * Math.sin(s * 6 + i * 1.7) * afloat);
+        ctx.rotate(((i % 2 ? 1 : -1) * (0.08 * afloat + 1.1 * up)) + 0.05 * Math.sin(s * 5 + i) * afloat); ctx.scale(k, k); ctx.translate(-mx, -130);
         letter(i);
         ctx.restore();
       });
-      cut(beam, ramp(1.72, 1.95));
-      saucer(x, y, 14 * (1 - into) + 3 * Math.sin(s * 4));
+      // Home comes up in the pool of light they left, and spreads.
+      var open = Math.pow(ramp(1.84, 2.6), 2.3);
+      if (open > 0) {
+        var wide2 = 380 + 4200 * open;
+        put(MINT, 280, 190, wide2 * 1.25, wide2 * (0.3 + 0.95 * Math.min(1, open * 3)), 0.5 * (1 - open));
+        ctx.globalCompositeOperation = 'destination-out';
+        put(HALO, 280, 190, wide2, wide2 * (0.22 + 0.78 * Math.min(1, open * 3)), ramp(1.84, 1.98));
+        ctx.globalCompositeOperation = 'source-over';
+      }
+      if (leave >= 1) return;
+      ctx.save();
+      ctx.translate(x, y); ctx.rotate((-0.3 * Math.sin(Math.PI * into) + 0.03 * Math.sin(s * 3.1) * hang + 0.4 * leave)); ctx.scale(near * 0.42, near * 0.42);
+      put(MINT, 0, 110, 900, 300, 0.25 + 0.45 * on);
+      ctx.drawImage(SHIP, -600, -280, 1200, 560);
+      for (var n1 = -4; n1 <= 4; n1++) {
+        var lit = 0.5 + 0.5 * Math.cos(s * 9 - n1 * 1.4), lx = n1 * 118, ly = -2 + 62 * Math.sqrt(1 - Math.pow(lx / 560, 2));
+        put(WARM, lx, ly, 110, 92, 0.25 + 0.75 * lit);
+      }
+      ctx.restore();
     }
 
     // A rolling stone as high as the screen, and the letters running for it.
     // Home is what's left behind the stone.
-    var STONE = 575, ROCK = [], FACES = [];
-    // Hewn, not round: a rough edge, and flat faces catching more or less light.
-    for (n = 0; n < 40; n++) ROCK.push([n * Math.PI / 20, STONE - 26 * ((n * 7) % 5) / 4]);
-    for (n = 0; n < 26; n++) {
-      var out = n < 14 ? 440 : n < 23 ? 245 : 70, turn0 = n < 14 ? n / 14 : n < 23 ? (n - 14) / 9 + 0.05 : (n - 23) / 3, face = [];
-      for (var v = 0; v < 6; v++) {
-        var size = (n < 14 ? 104 : 96) * (0.72 + 0.28 * ((n * 5 + v * 3) % 4) / 3), at0 = v * Math.PI / 3 + n;
-        face.push([out * Math.cos(turn0 * 2 * Math.PI) + size * Math.cos(at0), out * Math.sin(turn0 * 2 * Math.PI) + size * Math.sin(at0)]);
+    var STONE = 625, ROCK, SHADE, DUST, CAVE;
+    if (style === 'boulder') {
+      var GRID = [], seed = 7;
+      for (n = 0; n < 4096; n++) { seed = (seed * 16807) % 2147483647; GRID.push(seed / 2147483647); }
+      // Smooth chance: a value at every point, the same each time.
+      var rough = function (x, y) {
+        var i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j;
+        u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v);
+        var a = GRID[(j & 63) * 64 + (i & 63)], b = GRID[(j & 63) * 64 + (i + 1 & 63)], c = GRID[(j + 1 & 63) * 64 + (i & 63)], d = GRID[(j + 1 & 63) * 64 + (i + 1 & 63)];
+        return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+      };
+      // Hewn, not round: flat faces, each catching the light its own way, here and
+      // there a crack between them, chipped edges and weathered all over.
+      var SPOTS = [];
+      for (n = 0; n < 46; n++) {
+        var ring = Math.sqrt((n + 0.5) / 46) * 1.04, way = n * 2.39996 + 0.5 * GRID[n];
+        SPOTS.push([ring * Math.cos(way), ring * Math.sin(way), GRID[n + 99] - 0.5, GRID[n + 200] - 0.5, GRID[n + 300]]);
       }
-      FACES.push([face, (n * 11) % 5]);
+      ROCK = slowly(360, 360, function (x, y, out) {
+        var w = 360, u = x / w * 2 - 1, v = y / w * 2 - 1, far = Math.sqrt(u * u + v * v);
+        if (far > 1) return;
+        // Bent a little first, so the seams aren't ruled.
+        var bu = u + 0.13 * (rough(u * 5 + 9, v * 5 + 9) - 0.5), bv = v + 0.13 * (rough(u * 5 + 31, v * 5 + 17) - 0.5);
+        var one = 9, two = 9, face = null;
+        for (var k = 0; k < 46; k++) {
+          var t = SPOTS[k], d = (t[0] - bu) * (t[0] - bu) + (t[1] - bv) * (t[1] - bv);
+          if (d < one) { two = one; one = d; face = t; } else if (d < two) two = d;
+        }
+        var seam = Math.sqrt(two) - Math.sqrt(one), grain = 0.55 * rough(u * 17 + 30, v * 17 + 30) + 0.45 * rough(u * 47 + 50, v * 47 + 50);
+        var light = 0.74 + 0.2 * face[2] + 1.9 * (face[2] * (bu - face[0]) + face[3] * (bv - face[1])) + 0.62 * (grain - 0.5) + 0.4 * (rough(u * 3 + 3, v * 3 + 3) - 0.5);
+        var split = Math.max(0, Math.min(1, (rough(u * 2.6 + 44, v * 2.6 + 12) - 0.56) * 9)); // where the cracks are
+        if (seam < 0.035) light *= 1 - 0.62 * split * (1 - seam / 0.035);
+        light *= 1 - 0.8 * Math.pow(far, 5); // round, for all that
+        var edge = 0.995 - 0.075 * face[4] - 0.02 * grain;
+        out[0] = 190 * light; out[1] = 163 * light; out[2] = (122 + 16 * face[4]) * light;
+        out[3] = 255 * Math.max(0, Math.min(1, (edge - far) * w / 2));
+      });
+      // The passage it comes down: rock walls in torchlight, and a worn floor.
+      CAVE = slowly(320, 180, function (x, y, out) {
+        x *= 1.5; y *= 1.5;
+        var u = x / 60, v = y / 60, tall = 0.5 * rough(u * 1.3 + 2, v * 2.1 + 7) + 0.3 * rough(u * 4 + 22, v * 6 + 3) + 0.2 * rough(u * 13, v * 15 + 41);
+        var floor = 212 + 14 * rough(u * 2 + 11, 5), roof = 34 + 46 * rough(u * 1.7 + 3, 9);
+        var light = y > floor ? 0.62 + 0.5 * tall - (y - floor) / 130 : (0.16 + 0.62 * tall) * (y < roof ? 0.35 : 1);
+        light *= 0.55 + 0.6 * Math.exp(-(Math.pow((x - 300) / 170, 2) + Math.pow((y - 110) / 110, 2)));
+        out[0] = 150 * light; out[1] = 98 * light; out[2] = 54 * light; out[3] = 255;
+      });
+      // What doesn't turn with it: torchlight from ahead, and its own dark side.
+      SHADE = picture(400, 400, function (g) {
+        [[262, 132, 125, '255,196,120', 0.4], [112, 262, 95, '10,5,2', 0.6], [170, 300, 85, '10,5,2', 0.4]].forEach(function (t) {
+          var f = g.createRadialGradient(t[0], t[1], 0, t[0], t[1], t[2]);
+          f.addColorStop(0, 'rgba(' + t[3] + ',' + t[4] + ')'); f.addColorStop(0.5, 'rgba(' + t[3] + ',' + t[4] * 0.55 + ')'); f.addColorStop(1, 'rgba(' + t[3] + ',0)');
+          g.fillStyle = f; g.fillRect(0, 0, 400, 400);
+        });
+      });
+      DUST = spot('150,122,88', 0);
     }
-    var CRACKS = [[[-540, 60], [-400, 20], [-330, 70], [-200, -20], [-90, 30], [-20, -40]], [[120, -550], [80, -420], [160, -360], [100, -230], [140, -120]], [[540, 200], [420, 180], [350, 260], [230, 230], [170, 320]], [[-320, 450], [-250, 340], [-120, 310], [-60, 190]], [[400, -360], [300, -250], [310, -130]]];
     function boulder() {
       var p = ramp(0.82, 2.35), run = 2420 * Math.pow(p, 1.8), front = 42 + run - 790 * Math.pow(1 - p, 1.5) - 30, x = front - STONE;
-      var fear = ramp(0.5, 0.82), quake = 5 * fear * Math.sin(s * 95) * (1 - ramp(1.9, 2.3));
+      var fear = ramp(0.5, 0.82), quake = 5 * fear * Math.sin(s * 95) * (1 - ramp(1.7, 2.1));
       ctx.save(); ctx.translate(0, quake);
-      if (x < X0 + W) { ctx.fillStyle = bg; ctx.fillRect(Math.max(X0, x), Y0 - 20, W + 40, H + 40); }
+      if (x < X0 + W) {
+        // The torches come up as it starts to shake.
+        ctx.save();
+        ctx.beginPath(); ctx.rect(Math.max(X0, x), Y0 - 20, W + 40, H + 40); ctx.clip();
+        ctx.fillStyle = bg; ctx.fillRect(X0, Y0 - 20, W, H + 40);
+        ctx.globalAlpha = smooth(ramp(0.5, 0.8)) * (0.93 + 0.07 * Math.sin(s * 31) * Math.sin(s * 17));
+        ctx.drawImage(CAVE, X0 - 12, Y0 - 12, W + 24, H + 24);
+        ctx.restore();
+      }
+      if (!JOBS.length) warm([ROCK, SHADE, CAVE, DUST]);
+      // Grit from the roof, shaken loose before it's seen.
+      if (fear > 0 && s < 1.7) {
+        ctx.fillStyle = '#6E5232';
+        for (var d = 0; d < 26; d++) {
+          var drop = ((s - 0.5) * (0.9 + (d % 5) * 0.16) + d * 0.137) % 1, gx = X0 + (d * 577 % 1920);
+          if (gx > front) { ctx.globalAlpha = 0.7 * fear; ctx.fillRect(gx, Y0 + 1100 * drop * drop, 5 + d % 7, 6 + d % 8); }
+        }
+        ctx.globalAlpha = 1;
+      }
       for (var i = 0; i < 5; i++) {
         // The last one's off first.
         var q = ramp(0.82 - 0.03 * i, 0.95), hop = q * 46 * Math.abs(Math.sin(s * 15 + i * 1.1)), b = LETTERS[i];
         turned(q * (11 + 7 * Math.sin(s * 15 + i * 1.1)), (b[0][0] + b[Math.floor(b.length / 2)][0]) / 2, 213, run + 16 * i * q * Math.min(1, p * 4), -hop, function () { letter(i); });
       }
       if (p > 0) {
-        var g = ctx.createRadialGradient(x - 190, -90, 60, x, 130, STONE);
-        g.addColorStop(0, '#B98F5F'); g.addColorStop(0.6, '#7E5B38'); g.addColorStop(1, '#2E1F12');
-        ctx.fillStyle = g; ctx.beginPath(); trace(ROCK.map(function (t) { return [x + t[1] * Math.cos(t[0] + x / STONE), 130 + t[1] * Math.sin(t[0] + x / STONE)]; })); ctx.fill();
-        turned(x / STONE * 180 / Math.PI, 0, 0, x, 130, function () {
-          FACES.forEach(function (t) { fill(t[0], ['#1E140B', '#E0C7A0', '#3A2918', '#C9AC82', '#140D06'][t[1]], [0.26, 0.14, 0.24, 0.1, 0.2][t[1]]); });
-          ctx.strokeStyle = 'rgba(25,18,11,0.6)'; ctx.lineWidth = 7; ctx.lineJoin = 'round';
-          CRACKS.forEach(function (c) { ctx.beginPath(); c.forEach(function (t, k) { if (k) ctx.lineTo(t[0], t[1]); else ctx.moveTo(t[0], t[1]); }); ctx.stroke(); });
-        });
+        ctx.save();
+        ctx.translate(x, 130); ctx.rotate(x / STONE);
+        ctx.drawImage(ROCK, -STONE, -STONE, STONE * 2, STONE * 2);
+        ctx.restore();
+        ctx.drawImage(SHADE, x - STONE, 130 - STONE, STONE * 2, STONE * 2);
+        // Dust off the ground, before it and behind.
+        for (var k = 0; k < 9; k++) {
+          var age = (s * 1.6 + k / 9) % 1, size = 240 + 420 * age;
+          put(DUST, x + 330 - 190 * k + 60 * age, 690 - 150 * age, size * 1.5, size, 0.5 * (1 - age) * Math.min(1, p * 6));
+        }
       }
       ctx.restore();
     }
@@ -443,9 +603,12 @@
       bg: function (c) { bg = c; },
       // VELOX stands (hold) until Home is there; then on to the end.
       hold: { fly: 0.58, facade: 0.4, dominoes: 0.55, lever: 0.6, tumbleweed: 1.2, fin: 1.2, ufo: 0.5, boulder: 0.5, drift: 0.5 }[style],
-      end: { fly: 2, fin: 2.55, ufo: 2.45, boulder: 2.35, drift: 2.45 }[style] || 2.2,
+      end: { fly: 2, fin: 2.37, ufo: 2.6, boulder: 2.35, drift: 2.45 }[style] || 2.2,
+      // Whether all it needs is drawn; until then VELOX stands.
+      ready: function (ms) { if (JOBS.length) work(ms); return !JOBS.length; },
       frame: function (at) {
         s = at;
+        if (s > this.hold) work(Infinity);
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.clearRect(0, 0, W, H);
         ctx.translate(-X0, -Y0);
@@ -457,14 +620,17 @@
   // Runs one: say('done') at the end.
   // Returns what app.js's word that Home is there calls.
   function run(ctx, style, bg, say, drawer) {
-    var d = drawer(ctx, style, bg), at = 0, last = 0, shown = -1, going = false;
+    var d = drawer(ctx, style, bg), at = 0, last = 0, shown = -1, going = false, was = true;
     var next = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : function (f) { setTimeout(function () { f(performance.now()); }, 16); };
     function tick(now) {
       // A stall holds it up for a moment instead of skipping a piece of it.
       if (last) at += Math.min(0.1, Math.max(0, (now - last) / 1000));
       last = now;
-      if (!going) at = Math.min(at, d.hold);
-      if (at !== shown) d.frame(at);
+      var ready = d.ready(9);
+      if (!going || !ready) at = Math.min(at, d.hold);
+      // (Once more when it's all there, for its pictures to have been shown.)
+      if (at !== shown || ready !== was) d.frame(at);
+      was = ready;
       shown = at;
       if (at >= d.end) say('done'); else next(tick);
     }
