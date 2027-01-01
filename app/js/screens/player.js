@@ -124,6 +124,7 @@ function isSidecarText(sub) {
 // burned in by Plex as before; `unreadable` remembers them for this session.
 const unreadable = new Set();
 // DTS tracks the TV couldn't convert itself (plexsound.js): Plex does, for this session.
+const NOT_LISTED = 'the TV doesn\'t list the subtitle';
 const notOnTv = new Set();
 function isPicture(sub, media) {
   if (!sub || !media || unreadable.has(sub.id)) return false;
@@ -862,7 +863,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     if (part.key.indexOf('/services/') === 0) return 'hls';
     const directOk = DIRECT.container[media.container] && DIRECT.video[media.videoCodec] &&
       (soundOk || !audioStream || (!!playedAudio() && !overChannelLimit(channelsOf(playedAudio()), pref('audioChannels'))));
-    const subsOk = !subStream || isEmbeddedText(subStream) || isSidecarText(subStream) || isPicture(subStream, media);
+    const subsOk = !subStream || (isEmbeddedText(subStream) && !cantDraw.has(subStream.id)) || isSidecarText(subStream) || isPicture(subStream, media);
     // Over the quality cap: Plex converts it down.
     const limit = limitNow();
     const fits = !limit.kbps || !media.bitrate || media.bitrate <= limit.kbps;
@@ -1013,9 +1014,10 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       if (audioStream && !playedAudio()) note('The TV can\'t play this file\'s sound (' + codecName(audioStream.codec) + ')');
     }
     if (mode === 'direct' && !applyTracks()) {
-      const own = await drawHere();
+      const pick = subStream, own = await drawHere();
       if (!alive || gen !== openGen) return;
-      if (!own) throw new Error('the TV doesn\'t list the subtitle');
+      // (Another one picked meanwhile is choose()'s.)
+      if (!own && subStream === pick) { cantDraw.add(pick.id); throw new Error(NOT_LISTED); }
       step('subtitle read by Velox');
     }
     if (seekTo > 0) {
@@ -1095,6 +1097,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   // plays as it is. False when the file has no index of them (old mkvmerge
   // made none): then Plex sends them.
   let drawnHere = null;
+  const cantDraw = new Set(); // ids of those neither the TV nor Velox can show: Plex's from then on
   async function drawHere() {
     const s = subStream;
     if (!inFile(s)) return false;
@@ -1154,10 +1157,11 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   function syncSidecar() {
     stopSubStream();
     if (!isSidecarText(subStream)) {
+      // A line Velox drew goes too, when the TV draws the next ones.
+      if (!isEmbeddedText(subStream) || cueFor) clearSubs();
       cueTrack = null;
       cueFor = null;
       clearInterval(cueTimer);
-      if (!isEmbeddedText(subStream)) clearSubs();
       return;
     }
     if (cueFor === subStream) return;
@@ -1612,7 +1616,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       // The file looked direct-playable but the TV choked: let Plex convert it.
       warn('direct play failed (' + msg + '), falling back to HLS');
       triedFallback = true;
-      if (onTv) notOnTv.add(dtsKey(onTv.stream));
+      if (onTv && msg !== NOT_LISTED) notOnTv.add(dtsKey(onTv.stream)); // the sound was fine then
       mode = 'hls';
       open(position).catch(e => failed(e.message));
       return;
@@ -2540,6 +2544,8 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     item = full;
     media = (full.Media || []).find(m => (m.Part || []).indexOf(fresh) !== -1) || media;
     part = fresh;
+    if (onTv) onTv.stream = same(streamsOf(part, 2), onTv.stream); // still what's playing
+    drawnHere = same(streamsOf(part, 3), drawnHere);
     audioStream = same(streamsOf(part, 2), audioStream);
     subStream = same(streamsOf(part, 3), subStream);
   }
@@ -2599,16 +2605,23 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       subtitleStreamID: subStream ? subStream.id : 0,
     });
     closePanel();
-    const wanted = decideMode();
-    if (wanted === 'direct' && mode === 'direct' && (applyTracks() || await drawHere())) {
-      syncSidecar();
+    let wanted = decideMode();
+    if (wanted === 'direct' && mode === 'direct') {
+      const pick = subStream, gen = openGen, listed = applyTracks();
+      if (!listed) { player.selectText(null); clearSubs(); } // the last one's lines, while these are read
+      syncSidecar(); // before drawHere: it stops what Velox draws
       syncPicture();
-    } else if (mode === 'hls' && wanted === 'hls' && col === 1 && (isSidecarText(subStream) || isPicture(subStream, media)) && !burned) {
+      if (listed || await drawHere()) return;
+      // Left, opened again or another one picked meanwhile: nothing to do here.
+      if (!alive || gen !== openGen || subStream !== pick) return;
+      cantDraw.add(pick.id);
+      wanted = 'hls';
+    }
+    if (mode === 'hls' && wanted === 'hls' && col === 1 && (isSidecarText(subStream) || isPicture(subStream, media)) && !burned) {
       syncSidecar();
       syncPicture();
     } else {
-      // A subtitle the TV doesn't list (see applyTracks): Plex burns it in.
-      mode = wanted === 'direct' && mode === 'direct' ? 'hls' : wanted;
+      mode = wanted;
       triedFallback = false;
       await open(position).catch(e => failed(e.message));
     }
@@ -2959,11 +2972,13 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     comingBack = true;
     started = false; // no keys for the video until it's there
     toggleClass(spinner, 'on', true);
-    const at = position;
+    const at = position, was = onTv, gen = openGen;
+    let opening = false;
     try {
-      const url = fromShare ? '' : await onTv.again();
+      const url = fromShare ? '' : await was.again();
       const to = fromShare ? await fromShare.renew() : url !== onTv.url;
-      if (!alive) return;
+      // Another track picked meanwhile opened the video itself.
+      if (!alive || gen !== openGen || onTv !== was) return;
       if (!to) {
         if (!document.hidden) player.restore(); // left again meanwhile: next time
         started = true;
@@ -2979,15 +2994,16 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       else { notOnTv.add(dtsKey(onTv.stream)); mode = 'hls'; } // Plex, then
       pictureSubs.stop();
       stopSecond();
+      opening = true;
       await open(at);
       if (!alive) return;
       if (started && !paused) togglePause();
       if (document.hidden) player.suspend();
     } catch (e) {
-      if (alive) failed(e.message);
+      if (alive && (opening || gen === openGen)) failed(e.message);
     } finally {
       comingBack = false;
-      toggleClass(spinner, 'on', false);
+      if (started || gen === openGen) toggleClass(spinner, 'on', false);
     }
   }
 
