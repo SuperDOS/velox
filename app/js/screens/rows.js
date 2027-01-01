@@ -205,7 +205,7 @@ export function RowsScreen(title, load, { tabs: tabSection = null, tab = null, h
           return false; // the Home button
         case 'down': if (rowIndex < rows.length - 1) { if (info) { const d = rows[rowIndex + 1].top - row.top; stepDetails(info, -(d + DETAILS_H), d); } rowIndex++; render(); } return true;
         case 'left': case 'right':
-          if (x && row.index === 0 && libTabs.opens(action)) { settle.cancel(); inTabs = true; render(); return true; }
+          if (x && row.index === 0 && libTabs.opens(action)) { settle.land(); inTabs = true; render(); return true; }
           along = true; row.move(action === 'left' ? -1 : 1); along = false; return true;
         case 'enter': row.select(); return true;
         case 'play': case 'playpause': if (row.current()) row.onPlay(row.current()); return true;

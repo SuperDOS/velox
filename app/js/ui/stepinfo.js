@@ -57,6 +57,7 @@ export function focusSettle(onMoving, onLanded) {
   let last = 0;
   let timer = 0;
   let moving = false;
+  let at = null; // what the focus is on during a run
   return {
     // A move along a row to item: true while in a run (don't show item yet).
     move(item) {
@@ -67,9 +68,17 @@ export function focusSettle(onMoving, onLanded) {
       last = now;
       if (!quick) return false;
       if (!moving) { moving = true; onMoving(); }
+      at = item;
       clearTimeout(timer);
       timer = setTimeout(() => { moving = false; onLanded(item); }, SETTLE_MS);
       return true;
+    },
+    // The focus leaves the rows for the menu: it landed where it was, now, or
+    // that title's picture would stay away.
+    land() {
+      const was = moving;
+      this.cancel();
+      if (was) onLanded(at);
     },
     // Anything else moved the focus (another row, the carousel): no landing.
     cancel() { clearTimeout(timer); moving = false; last = 0; },

@@ -386,7 +386,7 @@ export function HomeScreen() {
   // held arrow stops there first.
   function openSide() {
     if (isFast()) return;
-    settle.cancel();
+    settle.land();
     navFrom = zone;
     navIndex = hasProfile() ? 1 : 0; // the first entry, not the picture
     setZone('nav');
@@ -812,7 +812,7 @@ export function HomeScreen() {
           if (action === 'left' && row.index === 0 && sideMenu()) { openSide(); return true; }
           along = true; row.move(action === 'left' ? -1 : 1); along = false; return true;
         case 'up':
-          if (rowIndex === 0) { settle.cancel(); if (heroOn()) setZone('hero'); else if (!sideMenu()) setZone('nav'); return true; }
+          if (rowIndex === 0) { if (heroOn()) { settle.cancel(); setZone('hero'); } else if (!sideMenu()) { settle.land(); setZone('nav'); } return true; }
           // The old details tuck down behind their row; the new come down with theirs.
           stepDetails(info, rows[rowIndex - 1].height, -(rows[rowIndex - 1].height + DETAILS_H));
           rowIndex--; renderRows(); onFocusItem(rows[rowIndex].shown()); return true;
