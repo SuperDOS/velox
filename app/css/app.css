@@ -327,17 +327,15 @@ html.fast .home .row, html.fast .rows-hero .row, html.no-anim .home .row, html.n
   will-change: transform, opacity;
   transition: opacity 250ms ease;
 }
-.row:not(.active) { opacity: 0.5; }
+/* The rows not in use: a background picture is behind them, and half see-through it showed
+   in the faces and posters. So they're darkened instead, and only the text fades. */
 .row.above { opacity: 0; }
-/* On a title's page the background picture is behind the rows: half see-through, it showed
-   in the faces and posters. There they're darkened instead, and only the text fades. */
-.detail .row:not(.active):not(.above) { opacity: 1; }
-.detail .row:not(.active) .row-title, .detail .row:not(.active) .tile-cap, .detail .row:not(.active) .tile-sub { opacity: 0.5; }
-.detail .row:not(.active) .tile-frame::after {
+.home .row.above, .rows-hero .row.above { opacity: 1; } /* they slide on up and off the top */
+.row:not(.active) .row-title, .row:not(.active) .tile-cap, .row:not(.active) .tile-sub { opacity: 0.5; }
+.row:not(.active) .tile-frame::after {
   content: ''; position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: #000; opacity: 0.5;
   border-radius: inherit; pointer-events: none;
 }
-.home .row.above, .rows-hero .row.above { opacity: 0.5; } /* they slide on up and off the top */
 .row-title {
   height: 52px; margin-left: 96px;
   font: 600 30px/52px var(--display); color: var(--cream);
