@@ -798,8 +798,8 @@ async function matchQuery(item) {
   return { title: name || item.title, year: year || (name ? undefined : item.year) };
 }
 
-export async function fixMatch(item, changed) {
-  showFixMatch(item, await matchQuery(item), changed);
+export async function fixMatch(item, changed, right) {
+  showFixMatch(item, await matchQuery(item), changed, right);
 }
 
 // extra: items for the top of the menu (the detail page's audio and subtitles);

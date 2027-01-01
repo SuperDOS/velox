@@ -12,8 +12,9 @@ import { showPrompt } from './menu.js';
 import * as icons from './icons.js';
 
 // item: the movie or show. query: { title, year } to search for first.
-// changed: runs after a match is applied.
-export function showFixMatch(item, query, changed) {
+// changed(guid): runs after a match is applied. right: runs when the match it
+// has now is picked (Check matches); without it, OK on that one does nothing.
+export function showFixMatch(item, query, changed, right = null) {
   const server = session.server;
   const el = h('div', 'fm', document.body);
   const head = h('div', 'fm-head', el);
@@ -49,7 +50,7 @@ export function showFixMatch(item, query, changed) {
     setText(meta, [r.year, r.type === 'show' ? 'TV show' : 'Movie'].filter(Boolean).join('   ·   '));
     toggleClass(hint, 'current', current);
     setText(summary, r.summary || 'No summary.');
-    setText(hint, current ? 'This is the current match' : 'OK to use this match');
+    setText(hint, current ? (right ? 'The current match  ·  OK if it\'s right' : 'This is the current match') : 'OK to use this match');
   }
 
   function focusZone(z) {
@@ -104,13 +105,14 @@ export function showFixMatch(item, query, changed) {
   }
 
   async function use(r) {
-    if (busy || r.guid === item.guid) return;
+    if (busy) return;
+    if (r.guid === item.guid) { if (right) { close(); right(); } return; }
     busy = true;
     setText(hint, 'Matching…');
     try {
       await server.match(item.ratingKey, r);
       close();
-      changed();
+      changed(r.guid);
     } catch (e) {
       error('fix match failed', e);
       setText(hint, 'That didn\'t work. Try another, or Back to leave it.');

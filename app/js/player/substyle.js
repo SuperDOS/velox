@@ -59,6 +59,7 @@ const DEFAULTS = {
   align: 0,
   inside: 0,         // y counts on the picture, not the screen
   placement: 0,      // 1: lines the file places itself come to y and x too
+  ownColour: 0,      // 1: this colour for lines the file gives one too
   box: 0, boxColour: 0, boxOpacity: 75,
   fadeIn: 0, fadeOut: 0, // tenths of a second
 };
@@ -183,15 +184,15 @@ export function applyLook(l, subs, placed, picture) {
   [['x', p.x], ['y', p.y], ['w', p.w], ['h', p.h]].forEach(([k, v]) => placed.style.setProperty('--pl-' + k, Math.round(v) + 'px'));
 }
 
-// The letters' colour, or a line's own (hex), dimmed as the look says.
+// The letters' colour, or a line's own (hex) unless the look says not to, dimmed as it says.
 export function inkOf(l, own) {
-  return rgba(/^#[0-9a-f]{6}$/i.test(own || '') ? own : lookColour(l), l, 1);
+  return rgba(!l.ownColour && /^#[0-9a-f]{6}$/i.test(own || '') ? own : lookColour(l), l, 1);
 }
 
 // A second subtitle's: by name, or the first one's.
 export function secondInk(l, name) {
   const c = SUB_COLOURS.find(x => x[0] === name);
-  return inkOf(l, c && c[1]);
+  return rgba(c && c[1] || lookColour(l), l, 1);
 }
 
 // One plain line in a block made with applyLook.

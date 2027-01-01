@@ -555,9 +555,10 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       },
     };
   }
+  let lastColour = null; // the last line's own, from the file
   const firstLines = Fading([subsText, subsPlaced], drawCues);
   function showCues(list) {
-    if (editor && !list.length && !pictureSubs.visible) list = [{ text: SAMPLE }];
+    if (editor && !list.length && !pictureSubs.visible) list = [{ text: SAMPLE, colour: lastColour }]; // as this file's lines are
     if (!list.length) shownCues = list;
     firstLines.show(list, !!editor);
   }
@@ -574,6 +575,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     shownKey = key;
     setText(subsText, plain.map(c => c.text).join('\n'));
     const colour = plain.length && plain[0].colour;
+    if (plain.length) lastColour = colour;
     subs.style.color = inkOf(look, colour);
     subsPlaced.innerHTML = '';
     // Lines sharing a spot stack: each moves past the lines of the ones before

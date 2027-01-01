@@ -1091,7 +1091,11 @@ export function SettingsScreen() {
     showMenu({ title: 'Check matches', subtitle: 'The file  →  what Plex says it is', fit: true, center: true, focus,
       items: libs.odd.map((o, i) => ({ icon: o.doubt > 1 ? icons.info : icons.film, label: o.file + (o.year ? ' (' + o.year + ')' : '') + '  →  ' + plexTitle(o.item), run: () => showMenu({
         title: o.file, subtitle: 'Plex says: ' + plexTitle(o.item), onBack: () => again(i), items: [
-          { icon: icons.search, label: 'Fix match…', run: () => fixMatch(o.item, () => { server.invalidate(); gone(o); again(i); }) },
+          { icon: icons.search, label: 'Fix match…', run: () => {
+            // Whichever you pick there is right: not asked about again.
+            const done = guid => { keepMatch(server, { ratingKey: o.item.ratingKey, guid }); server.invalidate(); gone(o); again(i); };
+            fixMatch(o.item, done, () => done(o.item.guid));
+          } },
           { icon: icons.check, label: 'This is right', run: () => { keepMatch(server, o.item); gone(o); again(i); } },
           { icon: icons.film, label: 'Go to details', run: () => openItem(o.item) },
         ] }) })).concat([null, { icon: icons.restart, label: 'Look again', run: () => { libs.odd = null; lookForOdd(server); } }]) });

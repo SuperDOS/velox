@@ -65,7 +65,7 @@ export function SubEditorPanel({ container, scenes, note, onChange, onClose }) {
     const row = choice('Text colour', SUB_COLOURS.map(c => [c[0], c[1] || (l.colour === SUB_CUSTOM ? now : l.customSet ? l.custom : null)]), l.colour,
       // Custom starts as the colour it's picked from, until its sliders have been moved.
       i => set(Object.assign({ colour: i }, i === SUB_CUSTOM && !l.customSet ? { custom: now } : {})),
-      'Subtitles that are pictures, or have colours of their own, keep theirs.');
+      'For subtitles without a colour of their own; File\u2019s colours below changes that. Picture subtitles keep theirs.');
     if (l.colour !== SUB_CUSTOM) return [row];
     const c = hsb && hsb.hex === now ? hsb : toHsb(now);
     const slider = (label, key, top, by, unit) => ({ label, value: c[key] + unit, help: 'The custom text colour.', level: c[key] / top, step: d => {
@@ -92,6 +92,7 @@ export function SubEditorPanel({ container, scenes, note, onChange, onClose }) {
       () => [
         choice('Preset', SUB_PRESETS.map(p => [p[0]]), presetOf(loadLook()), i => set(SUB_PRESETS[i][1]), 'Outline, shadow and box in one go. Change any of them after.'),
         ...colourRows(),
+        keyed('File\u2019s colours', 'ownColour', [['Keep'], ['Use mine']], 'Some files colour their lines, often to tell who speaks. Keep those, or use your text colour for all.'),
         keyed('Outline colour', 'outlineColour', SUB_EDGES, 'The line around the letters.'),
         number('Outline width', 'outline', 0, 15, 1, orNone, 'How thick the line around the letters is.'),
         number('Shadow size', 'shadow', 0, 10, 1, orNone, 'How far the shadow falls, and how soft it is.'),
