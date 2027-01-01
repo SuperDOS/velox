@@ -82,7 +82,14 @@
   // with sky between them at the edge; moonlight on them up to the right.
   function leafy(x, y, h, c, wide, moon) {
     const wood = mix(c, BLACK, 0.35), fx = x + r(-0.02, 0.02) * h, fy = y + h * r(0.2, 0.28);
-    line(wood, Math.max(1.5, h * 0.05), x, y - 6, fx, fy);
+    // Its trunk grown with a bend, thicker at the foot.
+    const thick = Math.max(0.8, h * 0.026), sway = (wave(x * 0.37, 71) - 0.5) * h * 0.07, tall = fy - y + 6;
+    const stem = k => x + (fx - x) * k + sway * Math.sin(Math.PI * k) + (wave(x + k * 3.1, 73) - 0.5) * h * 0.014 * Math.sin(Math.PI * k);
+    const half = k => thick * (0.82 + 0.25 * (1 - k) + 0.75 * Math.exp(-k * 7));
+    g.fillStyle = colour(wood); g.beginPath();
+    for (let i = 0; i <= 12; i++) g.lineTo(stem(i / 12) - half(i / 12), y - 6 + tall * i / 12);
+    for (let i = 12; i >= 0; i--) g.lineTo(stem(i / 12) + half(i / 12), y - 6 + tall * i / 12);
+    g.closePath(); g.fill();
     const lobes = [], n = Math.floor(7 + h / 26);
     for (let i = 0; i < n; i++) {
       // Round the crown, and some in its middle; broad low, narrower at the top.
@@ -258,25 +265,42 @@
     // Trunks to both sides, past the top of the picture.
     [[-905, 74, -150], [-740, 40, -74], [-1010, 60, -90], [862, 58, -112], [985, 88, -170], [745, 30, -58]].forEach(([dx, w, y]) => {
       const x = mid + dx + r(-14, 14), lean = r(-0.03, 0.03);
+      // No trunk grows straight: where its middle is, so far up, and how far out each side goes.
+      const n = dx * 0.013, turn = (wave(n, 61) - 0.5) * 2;
+      const sway = h => (9 + w * 0.5) * (rough(h / 330 + n, 57, 3) - rough(n, 57, 3)) + turn * (13 * Math.sin(h / 260) + 24 * h * h / 1e6);
+      const stem = h => x + lean * h + sway(Math.max(0, h));
+      const edge = (h, side) => w * (0.33 + 0.1 * (1 - h / 1000) + (0.34 + 0.34 * wave(n + side * 3, 63)) * Math.exp(-Math.max(0, h) / (w * (0.6 + 0.5 * wave(n + side * 5, 67))))
+        + 0.15 * (rough(h / 85 + side * 11 + n, 69, 3) - 0.45));
+      // Boughs it lost, broken off short.
+      const stubs = [];
+      for (let i = 0; i < 1 + (wave(n, 83) > 0.6); i++) {
+        const side = wave(n + i * 2.3, 75) < 0.5 ? -1 : 1, h = 250 + 210 * i + 190 * wave(n + i, 77), l = w * (0.16 + 0.3 * wave(n + i * 1.7, 79));
+        stubs.push([side, h]);
+        line([0.009, 0.015, 0.016], w * 0.11, stem(h), y + h - w * 0.12, stem(h) + side * (edge(h, side) + l), y + h + l * 0.5);
+        line([0.03, 0.045, 0.045], w * 0.03, stem(h) + side * edge(h, side), y + h + w * 0.04, stem(h) + side * (edge(h, side) + l * 0.9), y + h + l * 0.5 + w * 0.03, 0.7);
+      }
       g.save();
       g.beginPath();
-      g.moveTo(x - w * 0.95, y - 10); g.quadraticCurveTo(x - w * 0.48, y + w, x - w * 0.42 + lean * 400, y + 400);
-      g.lineTo(x - w * 0.32 + lean * 1000, y + 1000); g.lineTo(x + w * 0.32 + lean * 1000, y + 1000);
-      g.lineTo(x + w * 0.42 + lean * 400, y + 400); g.quadraticCurveTo(x + w * 0.48, y + w, x + w * 0.95, y - 10);
+      for (let h = -10; h <= 1000; h += 6) g.lineTo(stem(h) - edge(h, -1), y + h);
+      for (let h = 1000; h >= -10; h -= 6) g.lineTo(stem(h) + edge(h, 1), y + h);
       g.closePath(); g.clip();
-      rect(x - w * 2, y - 20, w * 4, 1100, [0.007, 0.013, 0.014]);
+      rect(x - w * 4, y - 20, w * 8, 1100, [0.007, 0.013, 0.014]);
       // Bark: long broken ridges, the moon on the side towards it.
       const lit = dx > 0 ? -0.2 : 0.5;
       for (let i = Math.floor(w * 26); i > 0; i--) {
         const u = r(-1, 1), by = y + r(-10, 960), l = r(8, 34), bright = Math.max(0.08, 1 - Math.abs(u - lit) * 1.3) * r(0.1, 1) * (0.4 + 0.6 * moon);
-        const bx = x + u * w * 0.46 + lean * (by - y);
-        line(mix([0.004, 0.008, 0.009], [0.075, 0.105, 0.105], bright), r(0.8, 2.2), bx, by, bx + r(-2.5, 2.5), by + l, 0.8);
+        const at = by - y, bx = stem(at) + u * edge(at, u < 0 ? -1 : 1), on = stem(at + l) + u * edge(at + l, u < 0 ? -1 : 1) - bx;
+        line(mix([0.004, 0.008, 0.009], [0.075, 0.105, 0.105], bright), r(0.8, 2.2), bx, by, bx + on + r(-2.5, 2.5), by + l, 0.8);
       }
+      stubs.forEach(([side, h]) => { // the collar each one grew from
+        const cx = stem(h) + side * edge(h, side) * 0.55;
+        g.fillStyle = colour([0.004, 0.008, 0.009], 0.6); ellipse(cx, y + h - w * 0.06, w * 0.2, w * 0.3);
+      });
       g.restore();
       tufts(x - w * 1.25, x + w * 1.25, dark, light, () => y - 12);
       // Boughs hanging in from above, their leaves in sprays along the twigs.
       for (let i = 0; i < 5; i++) {
-        const side = i % 2 === 0 ? 1 : -1, len = r(130, 300), fx = x + lean * 700, fy = r(660, 860), tx = fx + side * len, ty = fy - len * r(0.05, 0.4);
+        const side = i % 2 === 0 ? 1 : -1, len = r(130, 300), fy = r(660, 860), fx = stem(fy - y), tx = fx + side * len, ty = fy - len * r(0.05, 0.4);
         const along = e => [fx + (tx - fx) * e, fy + (ty - fy) * e * e + 22 * Math.sin(e * Math.PI)], wood = [0.006, 0.011, 0.012];
         stroke(wood, w * 0.07, () => { g.moveTo(fx, fy); for (let q = 1; q <= 10; q++) g.lineTo(...along(q / 10)); });
         for (let k = Math.floor(len / 5); k > 0; k--) {
