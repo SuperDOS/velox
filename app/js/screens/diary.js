@@ -450,26 +450,35 @@ export function DiaryScreen({ mine = false, accountID = null, from = 0, period =
     showMenu({ title: 'Remove ' + (e.item.title || 'it') + '?', subtitle: 'This viewing comes out of your watch history. If it was the only one, the film is marked unwatched.',
       items: [
         { label: 'Remove', run: async () => {
+          // Out of the list at once; plex.tv hears of it behind that (finding
+          // out whether it was the only one reads the whole history).
+          const at = accountPlays.findIndex(x => x.id === e.id);
+          const play = at >= 0 ? accountPlays.splice(at, 1)[0] : null;
+          const show = () => {
+            if (!alive) return;
+            setEntries(accountPlays.filter(x => x.at >= from));
+            index = Math.max(0, Math.min(index, entries.length - 1));
+            setText(note, entries.length ? '' : 'No films watched in this time.');
+            render();
+          };
+          show();
           try {
             await removeActivity(e.id);
-            const at = accountPlays.findIndex(x => x.id === e.id);
-            if (at >= 0) accountPlays.splice(at, 1);
-            // Its only viewing: unwatched too (in plex.tv, and on your server when it's there).
-            const did = discoverId(e.item);
-            const left = did ? await playsOf(did).catch(() => [{}]) : accountPlays.filter(x => x.item === e.item);
-            if (!left.length) {
-              if (did) await markUnwatched(did).catch(err => error('unwatch failed', err));
-              if (e.item.ratingKey) {
-                await serverOf(e.item).unscrobble(e.item.ratingKey).catch(err => error('unwatch failed', err));
-                e.item.viewCount = 0;
-              }
-            }
-          } catch (err) { error('remove viewing failed', err); return; }
-          if (!alive) return;
-          setEntries(accountPlays.filter(x => x.at >= from));
-          index = Math.max(0, Math.min(index, entries.length - 1));
-          if (!entries.length) setText(note, 'No films watched in this time.');
-          render();
+          } catch (err) { // still there: back in its place
+            error('remove viewing failed', err);
+            if (play) { accountPlays.push(play); accountPlays.sort((x, y) => y.at - x.at); }
+            show();
+            return;
+          }
+          // Its only viewing: unwatched too (in plex.tv, and on your server when it's there).
+          const did = discoverId(e.item);
+          const left = did ? (await playsOf(did).catch(() => [{}])).filter(x => x.id !== e.id) : accountPlays.filter(x => x.item === e.item);
+          if (left.length) return;
+          if (did) await markUnwatched(did).catch(err => error('unwatch failed', err));
+          if (e.item.ratingKey) {
+            await serverOf(e.item).unscrobble(e.item.ratingKey).catch(err => error('unwatch failed', err));
+            e.item.viewCount = 0;
+          }
         } },
         { label: 'Cancel', run: () => {} },
       ] });
