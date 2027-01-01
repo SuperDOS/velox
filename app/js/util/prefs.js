@@ -37,7 +37,7 @@ const DEFAULTS = {
   themeVolume: 35,       // theme music volume, percent of the TV's (ui/themeMusic.js THEME_VOLUMES)
   uiSounds: 'off',       // navigation sounds: 'off', 'soft' or 'normal' (ui/sounds.js)
   startupAnimation: true, // Velox logo animation while the app starts
-  startupStyle: 'classic', // ...which one (opening.js): 'classic', 'fly', 'facade', 'dominoes', 'lever', 'tumbleweed', 'fin', 'ufo', 'boulder', 'drift' or 'random'
+  startupStyle: 'classic', // ...'classic', or 'random': one of opening.js's others each time (as is any single one saved before 1.9.1)
   libraryMenu: 'top',    // a library's tabs and buttons: 'top' or 'side' (ui/libtabs.js)
   libraryNames: 'open',  // names in that left menu, as menuNames
   homeMenu: 'top',       // Home's menu: 'top' (a bar along the top) or 'side' (down the left: ui/sidemenu.js)

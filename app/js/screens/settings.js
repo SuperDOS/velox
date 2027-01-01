@@ -67,7 +67,7 @@ const MATRIX_TRAILS = { short: 'Short', normal: 'Normal', long: 'Long' };
 const MENU_NAMES = { open: 'When opened', always: 'Always', never: 'Icons with tooltip', none: 'Icons only' }; // a left menu's
 const LIST_FROM = 5;
 const EXPANDS = { off: 'Off', rest: 'After a moment', move: 'At once' };
-const OPENINGS = { classic: 'Classic', fly: 'Through the V', facade: 'Falling front', dominoes: 'Dominoes', lever: 'Lever', tumbleweed: 'Tumbleweed', fin: 'Shark fin', ufo: 'Abducted', boulder: 'Boulder', drift: 'Drift', random: 'Random', off: 'Off' };
+const OPENINGS = { random: 'Surprise me', classic: 'Classic', off: 'Off' }; // which ones there are isn't told
 // Night sky: Auto names the band the time zone gives.
 const nightSkies = () => Object.assign({ auto: 'Auto (' + SKY_BANDS[zoneBand()].name + ')' },
   ...Object.keys(SKY_BANDS).map(k => ({ [k]: SKY_BANDS[k].name })));
@@ -210,7 +210,7 @@ export function SettingsScreen() {
     { name: 'Home', icon: icons.home, blurb: 'What Velox opens on, its menu, Shuffle, Home\'s rows and carousel.', rows: () => [
       { heading: 'Starting up' },
       tip({ label: 'Start on', value: startLabel(), run: () => pickStart() }, 'What Velox opens at launch: Home, Explore, a library or something pinned. Back from it goes to Home.'),
-      tip(openingRow(), 'How Velox opens. All but the classic one end by opening straight onto Home.'),
+      tip(openingRow(), 'How Velox opens: with the logo, or something different each time.'),
       { heading: 'Menu' },
       tip(cycleRow('Place', 'homeMenu', { top: 'Along the top', side: 'Down the left side' }), 'Where Home\'s menu is. On the left, ◀ from the first poster opens it.'),
       ...(sideMenu() ? [tip(cycleRow('Names in the menu', 'menuNames', MENU_NAMES), 'Names beside the left menu\'s icons. With a tooltip, only the one you\'re on shows its name.')] : []),
@@ -697,7 +697,7 @@ export function SettingsScreen() {
   // Startup animation: which one, or off (a setting of its own from before there were more).
   function openingRow() {
     const keys = Object.keys(OPENINGS);
-    const now = pref('startupAnimation') ? (OPENINGS[pref('startupStyle')] ? pref('startupStyle') : 'classic') : 'off';
+    const now = pref('startupAnimation') ? (pref('startupStyle') === 'classic' ? 'classic' : 'random') : 'off';
     const choose = k => {
       setPref('startupAnimation', k !== 'off');
       if (k !== 'off') setPref('startupStyle', k);

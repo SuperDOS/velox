@@ -45,10 +45,8 @@ Everything, screen by screen. The short version and how to install it are in the
   Home rows, a different few each day (Settings → Home → Rows on Home → Add).
 - **Home's menu** along the top, or down the left side with an icon each: names when it's
   opened, always, or never.
-- **Startup animations:** the classic one, or one that opens straight onto Home: through
-  the V, a falling front, dominoes, a lever, a tumbleweed, a shark
-  fin, a flying saucer, a rolling stone or a race car; or a random one each time
-  (Settings → Home → Starting up).
+- **Startup animations:** the classic one, or a surprise each time that opens straight onto
+  Home (Settings → Home → Starting up).
 - **Your own top bar:** each user can reorder the libraries, pinned items and icons (and the
   pinned ones among themselves), and hide the ones they don't use (Settings stays).
   Home's and the libraries' menus, the letters and Settings go round: past the last you're

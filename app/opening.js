@@ -15,8 +15,15 @@
   if (bg) document.documentElement.style.setProperty('--bg', bg);
   var STYLES = ['fly', 'facade', 'dominoes', 'lever', 'tumbleweed', 'fin', 'ufo', 'boulder', 'drift'];
   var style = saved('pref:startupStyle', 'classic');
-  if (style === 'random') style = ['classic'].concat(STYLES)[Math.floor(Math.random() * (STYLES.length + 1))];
-  if (STYLES.indexOf(style) < 0) return;
+  if (style === 'classic') return;
+  // Which one it'll be is a surprise, and never the one before. (?fin and so
+  // on in the address shows that one, for trying them in a browser.)
+  style = location.search.slice(1);
+  if (STYLES.indexOf(style) < 0) {
+    var before = saved('splashLast', ''), others = STYLES.filter(function (n) { return n !== before; });
+    style = others[Math.floor(Math.random() * others.length)];
+    try { localStorage.setItem('ss.splashLast', JSON.stringify(style)); } catch (e) { /* full: it may come twice */ }
+  }
 
   // Everything that draws, in one function: its source is the worker's too.
   // Sizes are in the logo picture's points (561×260); the screen goes from
@@ -380,7 +387,7 @@
       // In from far off in a curve, and away again the same as it came: small.
       var into = smooth(ramp(0.5, 1.08)), leave = Math.pow(ramp(1.98, 2.42), 2.2);
       var near = (0.12 + 0.88 * into * into) * (1 - 0.8 * leave), hang = into * (1 - leave);
-      var x = 280 + 820 * Math.pow(1 - into, 1.3) + 9 * Math.sin(s * 3.1) * hang + 520 * leave;
+      var x = 280 + 1040 * Math.pow(1 - into, 1.3) + 9 * Math.sin(s * 3.1) * hang + 520 * leave;
       var y = -215 - 105 * Math.sin(Math.PI * (1 - into) * 0.9) + 8 * Math.sin(s * 4.3) * hang - 520 * leave;
       dark();
       warm([SHIP, BEAM, MINT, WARM, HALO]);
@@ -419,7 +426,7 @@
         put(HALO, 280, 190, wide2, wide2 * (0.22 + 0.78 * Math.min(1, open * 3)), ramp(1.84, 1.98));
         ctx.globalCompositeOperation = 'source-over';
       }
-      if (leave >= 1) return;
+      if (leave >= 1 || into <= 0) return; // not in sight while VELOX waits for Home
       ctx.save();
       ctx.translate(x, y); ctx.rotate((-0.3 * Math.sin(Math.PI * into) + 0.03 * Math.sin(s * 3.1) * hang + 0.4 * leave)); ctx.scale(near * 0.42, near * 0.42);
       put(MINT, 0, 110, 900, 300, 0.25 + 0.45 * on);
