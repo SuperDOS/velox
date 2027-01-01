@@ -86,7 +86,7 @@ different VLANs, the TV must reach the server on TCP 32400.
 <table>
   <tr>
     <td width="50%"><img src="docs/media/detail.jpg" alt="Show page with season posters"><br><sub>A show, with the seasons you have and the ones you don't</sub></td>
-    <td width="50%"><img src="docs/media/ratings.jpg" alt="Every episode's rating in a grid, a row per season"><br><sub>Every episode's rating; outlines are the ones you don't have</sub></td>
+    <td width="50%"><img src="docs/media/ratings.jpg" alt="Every episode's rating in a grid, a row per season"><br><sub>Every episode's rating, in a grid or a timeline; the ones you don't have are dark with a coloured edge</sub></td>
   </tr>
   <tr>
     <td><img src="docs/media/subtitle-look.jpg" alt="Subtitle look: the editor over a test picture"><br><sub>How subtitles look, set over a picture</sub></td>
