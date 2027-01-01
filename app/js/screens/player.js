@@ -1012,7 +1012,12 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       takeTvTracks();
       if (audioStream && !playedAudio()) note('The TV can\'t play this file\'s sound (' + codecName(audioStream.codec) + ')');
     }
-    if (mode === 'direct' && !applyTracks()) throw new Error('subtitle is past the TV\'s track limit');
+    if (mode === 'direct' && !applyTracks()) {
+      const own = await drawHere();
+      if (!alive || gen !== openGen) return;
+      if (!own) throw new Error('the TV doesn\'t list the subtitle');
+      step('subtitle read by Velox');
+    }
     if (seekTo > 0) {
       await player.seek(seekTo);
       if (!alive || gen !== openGen) return;
@@ -1068,6 +1073,11 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     if (isEmbeddedText(subStream)) {
       const pos = streamsOf(part, 3).filter(isEmbeddedText).indexOf(subStream);
       const idx = t.text[pos];
+      if (drawnHere === subStream) { // not the TV's first one instead
+        player.selectText(null);
+        if (started) drawOwn(subStream);
+        return true;
+      }
       if (pos < 0 || idx == null) return false;
       if (started && player.current('TEXT') !== idx) {
         player.selectText(idx);
@@ -1078,6 +1088,21 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       clearSubs();
     }
     return true;
+  }
+
+  // A subtitle inside an MKV that AVPlay doesn't list (past its 32 tracks, or
+  // of a kind it leaves out): Velox reads the lines itself, and the file still
+  // plays as it is. False when the file has no index of them (old mkvmerge
+  // made none): then Plex sends them.
+  let drawnHere = null;
+  async function drawHere() {
+    const s = subStream;
+    if (!inFile(s)) return false;
+    const lines = await Promise.race([linesOf(s), new Promise(r => setTimeout(r, 6000))])
+      .catch(e => { warn('subtitle not read by Velox:', e.message); return null; });
+    if (!lines || !alive || subStream !== s) return false;
+    drawnHere = s;
+    return applyTracks();
   }
 
   // An embedded text subtitle while Plex transcodes: the server sends it as
@@ -1474,15 +1499,18 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   // list: Velox reads its lines from the file itself.
   function applyShareTracks() {
     if (applyTracks() || !inFile(subStream)) return;
-    const stream = subStream;
+    drawOwn(subStream);
+  }
+  // Starts once the lines are there, so after a syncSidecar called with it.
+  function drawOwn(stream) {
     linesOf(stream).then(lines => {
       if (!alive || subStream !== stream) return;
       cueFor = stream;
       cueTrack = { cues: [], showing: ms => lines.showing(ms) };
       clearInterval(cueTimer);
       cueTimer = setInterval(() => { if (started && cueTrack) showCues(cueTrack.showing(fileTime() - subDelay)); }, 120);
-      log('share: Velox draws', stream.displayTitle);
-    }).catch(e => { warn('share: subtitle can\'t be read', e.message); note('That subtitle can\'t be read'); });
+      log('Velox draws', stream.displayTitle);
+    }).catch(e => { warn('subtitle can\'t be read', e.message); note('That subtitle can\'t be read'); });
   }
 
   async function start() {
@@ -1713,7 +1741,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     rewind = { until };
     subStream = pick;
     restoreDelay();
-    if (isSidecarText(pick)) syncSidecar(); else if (fromShare) applyShareTracks(); else applyTracks();
+    if (isSidecarText(pick)) syncSidecar(); else if (fromShare) applyShareTracks(); else if (!applyTracks()) drawHere();
     log('subtitles after rewinding', pick.displayTitle, 'until', until);
   }
   // Back where the rewind started (or a track picked meanwhile): off again.
@@ -2572,7 +2600,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     });
     closePanel();
     const wanted = decideMode();
-    if (wanted === 'direct' && mode === 'direct' && applyTracks()) {
+    if (wanted === 'direct' && mode === 'direct' && (applyTracks() || await drawHere())) {
       syncSidecar();
       syncPicture();
     } else if (mode === 'hls' && wanted === 'hls' && col === 1 && (isSidecarText(subStream) || isPicture(subStream, media)) && !burned) {
