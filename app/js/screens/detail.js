@@ -12,9 +12,8 @@ import { clearLogo } from './home.js';
 import { renderRatings } from '../ui/ratings.js';
 import * as icons from '../ui/icons.js';
 import * as router from '../router.js';
-import { playItem, playEpisodes, openPerson, openTitle, notInLibrary, itemMenu, selectEpisode, addToPlaylistMenu, addToCollectionMenu, collectionTarget } from '../nav.js';
+import { playItem, playEpisodes, openPerson, openTitle, notInLibrary, itemMenu, selectEpisode, addToPlaylistMenu, addToCollectionMenu, collectionTarget, openItem } from '../nav.js';
 import { isAdmin } from '../homeUsers.js';
-import { SeasonScreen } from './season.js';
 import { openRatings } from './ratingsgrid.js';
 import { enabled as seerrEnabled } from '../plex/seerr.js';
 import { openRequest, requestLabel } from '../ui/request.js';
@@ -377,7 +376,12 @@ export function DetailScreen(initial, { autoplay = false } = {}) {
     // show with missing seasons or episodes.
     if (wantsRequest()) add(icons.plusCircle, reqLabel || 'Request', () => openRequest(item, refreshRequest));
     if (item.type === 'episode' && item.grandparentRatingKey) {
-      add(icons.tv, 'Go to show', () => router.push(DetailScreen({ ratingKey: item.grandparentRatingKey, type: 'show', title: item.grandparentTitle, $srv: item.$srv })));
+      add(icons.tv, 'Go to show', () => {
+        // Back to the show's page if that's where we came from, else open it.
+        const under = router.below();
+        if (under && under.name === 'detail' && under.ratingKey === item.grandparentRatingKey) router.back();
+        else router.push(DetailScreen({ ratingKey: item.grandparentRatingKey, type: 'show', title: item.grandparentTitle, $srv: item.$srv }));
+      });
     }
     // ⋯: everything else (the same menu as holding OK), with audio and
     // subtitles first.
@@ -490,10 +494,10 @@ export function DetailScreen(initial, { autoplay = false } = {}) {
 
   function moreMenu(focus = null) {
     trackSettings().catch(() => {}); // for "Default (English)"
-    itemMenu(item, { onPage: true, onChange: load, onLater: reloadHere, extra: streamItems().concat(showTrackItems()), focus });
+    itemMenu(item, { onPage: true, onChange: load, onLater: reloadHere, extra: streamItems().concat(showTrackItems()), focus, season: seasonHere() });
   }
 
-  // Season posters, like the official app; OK opens the season's own page. A
+  // Season posters, like the official app; OK opens the season at its next episode. A
   // single season shows its episodes here instead.
   function renderSeasons() {
     seasonsEl.innerHTML = '';
@@ -503,7 +507,7 @@ export function DetailScreen(initial, { autoplay = false } = {}) {
     seasonRow = new Row({
       title: 'Seasons', kind: 'poster', caption: true, items,
       onFocus: (s, row) => { seasonIndex = row.index; },
-      onSelect: s => router.push(SeasonScreen(s)),
+      onSelect: openItem,
     });
     seasonsEl.appendChild(seasonRow.el);
     seasonsEl.style.height = seasonRow.height + 'px'; // rows are absolutely positioned
@@ -784,6 +788,14 @@ export function DetailScreen(initial, { autoplay = false } = {}) {
     };
   }
 
+  // For the menu: the whole season of the episode shown, its watched ones too.
+  let siblings = [];
+  function seasonHere() {
+    if (item.type !== 'episode' || item.missing || !item.parentRatingKey) return null;
+    const mine = siblings.filter(k => !k.missing);
+    return { item: seasonOf(item), seen: mine.length > 0 && mine.every(isWatched), gaps: mine.length < siblings.length };
+  }
+
   async function loadSiblings() {
     const season = seasonOf(item);
     let kids = season.missing || !season.ratingKey ? [] : await srv.children(season.ratingKey);
@@ -798,6 +810,7 @@ export function DetailScreen(initial, { autoplay = false } = {}) {
   }
 
   function showSiblings(all) {
+    siblings = all;
     // Settings → Hide watched → Everywhere: without the watched ones, but
     // always the one opened (from Continue Watching, say).
     const kids = hidesWatched() ? all.filter(k => !isWatched(k) || k.ratingKey === item.ratingKey) : all;
@@ -979,7 +992,7 @@ export function DetailScreen(initial, { autoplay = false } = {}) {
         if (zone === 'episodes') itemMenu(episodes.row.current(), { onChange: load, onLater: reloadHere });
         else if (zone === 'seasons') itemMenu(seasons[seasonIndex], { onChange: load, onLater: reloadHere });
         else if (zone.indexOf('shelf') === 0) itemMenu(shelves[+zone.slice(5)].row.current());
-        else if (zone === 'buttons') itemMenu(item, { onPage: true, onChange: load, onLater: reloadHere });
+        else if (zone === 'buttons') itemMenu(item, { onPage: true, onChange: load, onLater: reloadHere, season: seasonHere() });
         return true;
       }
       // Reveal summary sits above the buttons while the summary is hidden.

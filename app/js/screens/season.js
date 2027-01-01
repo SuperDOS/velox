@@ -1,4 +1,5 @@
-// A season's own page, like the official app: poster, show and season title,
+// The page of a season the library hasn't (the others open at their next episode:
+// openSeason in nav.js), or whose episodes couldn't be read: poster, show and season title,
 // Resume / Play season / Shuffle / Watched, and the episodes in a grid below.
 // ▼ from the buttons slides the grid up.
 import { addClock } from '../ui/clock.js';

@@ -66,7 +66,19 @@ export function openItem(item) {
   if (item.type === 'clip') { playItem(item); return; }
   if (item.type === 'collection') { openCollection(item); return; }
   if (item.type === 'playlist') { openPlaylist(item); return; }
-  router.push(item.type === 'season' ? SeasonScreen(item) : DetailScreen(item));
+  if (item.type === 'season') { openSeason(item); return; }
+  router.push(DetailScreen(item));
+}
+
+// A season opens on its next episode (or its first, all watched), with the others
+// in a row below. One the library hasn't has a page of its own: nothing to play.
+async function openSeason(season) {
+  if (season.missing) { router.push(SeasonScreen(season)); return; }
+  const still = here();
+  const eps = await serverOf(season).children(season.ratingKey).then(all => all.filter(e => e.type === 'episode'), e => { error('season failed', e); return []; });
+  if (!still()) return;
+  const next = eps.find(e => e.viewOffset) || eps.find(e => !e.viewCount) || eps[0];
+  router.push(next ? DetailScreen(next) : SeasonScreen(season));
 }
 
 export function playItem(item, opts) {
@@ -803,7 +815,8 @@ export async function fixMatch(item, changed, right) {
 }
 
 // extra: items for the top of the menu (the detail page's audio and subtitles);
-// focus: the row focused first (one of them, coming back from its list).
+// focus: the row focused first (one of them, coming back from its list);
+// season: on an episode's page, its season { item, seen: all watched, gaps: some missing }.
 // "Details and request" for a title that isn't in the library: its page, as
 // Seerr has it (or Plex's catalogue, without Seerr).
 function requestRows(it) {
@@ -821,7 +834,7 @@ export async function openTitle(it) {
   if (local) openItem(local); else openRequestTitle(it);
 }
 
-export function itemMenu(item, { continueWatching = false, onPage = false, onChange, playlist = null, collection = null, extra = [], focus = null, onLater = onChange } = {}) {
+export function itemMenu(item, { continueWatching = false, onPage = false, onChange, playlist = null, collection = null, extra = [], focus = null, onLater = onChange, season = null } = {}) {
   if (item && (item.type === 'collection' || item.type === 'playlist')) { shelfMenu(item, { onChange }); return; }
   if (item && item.seerr) { openRequest(item); return; }
   // A missing season or episode: its page, and Request… (never
@@ -856,6 +869,12 @@ export function itemMenu(item, { continueWatching = false, onPage = false, onCha
   }
   if (item.type === 'show' && pref('recapButton')) nav.push({ icon: icons.playRect, label: 'Recap…', run: () => recapPicker(item) });
   if (item.type === 'season' && item.index > 1 && pref('recapButton')) nav.push({ icon: icons.playRect, label: 'Recap of season ' + (item.index - 1), run: () => recapBefore(item) });
+  if (season) {
+    nav.push({ icon: icons.play, label: 'Play season', run: () => playEpisodes(season.item) });
+    nav.push({ icon: icons.shuffle, label: 'Shuffle season', run: () => playEpisodes(season.item, { random: true }) });
+    if (season.item.index > 1 && pref('recapButton')) nav.push({ icon: icons.playRect, label: 'Recap of season ' + (season.item.index - 1), run: () => recapBefore(season.item) });
+    if (season.gaps && seerrEnabled()) nav.push({ icon: icons.plusCircle, label: 'Request missing episodes…', run: () => openRequest(season.item, onChange) });
+  }
   if (item.type === 'episode' || item.type === 'season') {
     const show = item.type === 'episode' ? item.grandparentRatingKey : item.parentRatingKey;
     const title = item.type === 'episode' ? item.grandparentTitle : item.parentTitle;
@@ -882,7 +901,8 @@ export function itemMenu(item, { continueWatching = false, onPage = false, onCha
       run: act(() => (seenBefore ? server.scrobble(item.ratingKey) : server.unscrobble(item.ratingKey))) });
   }
   if (item.type === 'episode' && item.parentRatingKey) {
-    state.push({ icon: icons.check, label: 'Mark season as watched', run: act(() => server.scrobble(item.parentRatingKey)) });
+    if (season && season.seen) state.push({ icon: icons.uncheck, label: 'Mark season as unwatched', run: act(() => server.unscrobble(item.parentRatingKey)) });
+    else state.push({ icon: icons.check, label: 'Mark season as watched', run: act(() => server.scrobble(item.parentRatingKey)) });
   }
   if (continueWatching) {
     state.push({ icon: icons.close, label: 'Remove from Continue Watching', run: act(() => {

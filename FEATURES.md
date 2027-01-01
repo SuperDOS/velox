@@ -61,7 +61,7 @@ Everything, screen by screen. The short version and how to install it are in the
 - **Recommended** laid out as Home: the focused title's logo, details, ratings and
   summary over its backdrop, the library's own rows under them.
 - **Hide watched:** off, on Home, or everywhere (Settings → Library): also libraries
-  (they open on Unwatched), Recommended, what's in a collection, season pages and a
+  (they open on Unwatched), Recommended, what's in a collection, and a
   show's episodes; the episode you opened always stays.
 - **Grid or list view**, with adjustable columns and spacing.
 - **A–Z rail:** sorted by title, the letters run down the right edge; ► from the last
@@ -216,7 +216,8 @@ Plex watch history.
 - **Resume** says how much is left ("Resume · 49m left").
 - **Clear progress** in the item menu: a title you only started plays from the start and
   leaves Continue Watching, and stays watched or unwatched as it was.
-- **Season pages** like the official app, with Play all and Shuffle.
+- **A season opens at its next episode**, with the others in a row below; ⋯ there has Play
+  season, Shuffle season, Recap of the season before and Mark season as watched.
 - **Episode stills:** a season whose episodes all show the same picture gets each one's
   own still from Plex Discover.
 - **Missing seasons and episodes:** aired ones that aren't in your library show greyed in
