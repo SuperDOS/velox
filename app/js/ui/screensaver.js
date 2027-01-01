@@ -16,6 +16,7 @@ import { startBeziers } from './beziers.js';
 import { startAurora, startNebula, startPlasma, startLava, startWaves, startPool } from './scenes.js';
 import { startFireflies } from './fireflies.js';
 import { startBlackHole } from './blackhole.js';
+import { startIce } from './ice.js';
 import { startPosterWall } from './posterwall.js';
 import { startPosterSpot } from './posterspot.js';
 import { startPan } from './posterone.js';
@@ -26,7 +27,7 @@ const GL_STYLES = { pipes: startPipes, starfield: startStarfield, matrix: el => 
 
 // Ambient scenes: the one chosen in Settings, or with Random a different one
 // each time, changing every few minutes while the screensaver stays up.
-const SCENES = { aurora: startAurora, nebula: startNebula, plasma: startPlasma, fireflies: startFireflies, lava: startLava, waves: startWaves, pool: startPool, blackhole: startBlackHole };
+const SCENES = { aurora: startAurora, nebula: startNebula, plasma: startPlasma, fireflies: startFireflies, lava: startLava, waves: startWaves, pool: startPool, blackhole: startBlackHole, ice: el => startIce(el) };
 const SCENE_MS = 5 * 60000;
 const SCENE_FADE = 1200; // ms to black, and back (app.css .saver-fade)
 let lastScene = '';
