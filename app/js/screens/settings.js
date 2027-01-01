@@ -370,11 +370,6 @@ export function SettingsScreen() {
       ] : []),
       isAdmin() ? tip({ label: 'Signed in as', value: session.user ? session.user.title : '—', run: confirmSignOut, action: 'Sign out' }, 'OK signs out of Plex on this TV.')
         : tip({ label: 'Signed in as', value: session.user ? session.user.title : '—', run: () => {} }, 'The Plex account Velox uses.'),
-      ...(isAdmin() ? [
-        tip({ label: 'Delete in the item menu', value: pref('allowDelete') ? 'Movies, shows, seasons and episodes' : 'Off',
-          run: () => { setPref('allowDelete', !pref('allowDelete')); build(); } },
-        '“Delete…” in the item menu of movies, episodes, seasons and whole shows. It deletes their files from the server too.'),
-      ] : []),
       ...sharedRows(),
       ...traktRows(),
       { heading: 'Reset' },
@@ -384,7 +379,7 @@ export function SettingsScreen() {
     ] },
     // The server owner's, seldom needed: late in the list.
     ...(isAdmin() ? [{ name: 'File shares', icon: icons.folder, blurb: 'Folders on a NAS or computer, for videos that aren\'t in Plex.', single: true, rows: shareRows }] : []),
-    ...(isAdmin() ? [{ name: 'Manage server', icon: icons.stack, blurb: 'Your libraries: new files, details and names, and films Plex took for another.', single: true, rows: libraryRows }] : []),
+    ...(isAdmin() ? [{ name: 'Manage server', icon: icons.stack, blurb: 'Your libraries: new files, details and names, films Plex took for another, and deleting.', single: true, rows: libraryRows }] : []),
     // Focusing a row with qr shows that link as a code on the left, for a phone to scan.
     { name: 'About', icon: icons.info, blurb: 'The version, the source code and supporting Velox.', single: true, rows: () => [
       tip({ label: 'Version', value: VERSION + (DEV ? ' (dev)' : ''), run: () => {} }, 'Velox for Samsung TV.'),
@@ -1026,11 +1021,14 @@ export function SettingsScreen() {
   function libraryRows() {
     const server = session.server;
     libs.redraw = build; // the Settings that's open now
+    // The libraries come in above the focused row: it goes to the first of them,
+    // or stays on the row it had been moved to.
+    libs.filled = n => { if (level === 'rows' && CATEGORIES[catIndex].name === 'Manage server') index = index <= 2 ? 0 : index + n; };
     if (!libs.of || libs.of !== server) Object.assign(libs, { of: server, list: [], state: {}, odd: null, checking: '', failed: '', asked: 0 });
     // Asked again now and then: for a library added since, or when it didn't answer.
     if (server && Date.now() - libs.asked > 60000) {
       libs.asked = Date.now();
-      server.sections().then(list => { if (libs.of === server) { libs.list = list; libs.unread = false; libs.redraw(); } },
+      server.sections().then(list => { if (libs.of === server) { if (!libs.list.length) libs.filled(list.length); libs.list = list; libs.unread = false; libs.redraw(); } },
         e => { error('libraries not read', e); if (libs.of === server) { libs.unread = true; libs.redraw(); } });
     }
     return [{ heading: 'Libraries', sub: true }]
@@ -1041,6 +1039,10 @@ export function SettingsScreen() {
         { heading: 'Wrong titles', sub: true },
         tip({ label: 'Check matches', value: libs.checking || (libs.odd ? (libs.odd.length ? libs.odd.length + ' to look at' : 'All look right') : libs.failed || 'Movies'), run: () => (libs.odd && libs.odd.length ? oddList() : lookForOdd(server)) },
           'Compares each movie\'s file name with the title Plex gave it, and lists those that don\'t go together. Nothing changes until you choose a match.'),
+        { heading: 'Deleting', sub: true },
+        tip({ label: 'Delete in the item menu', value: pref('allowDelete') ? 'Movies, shows, seasons and episodes' : 'Off',
+          run: () => { setPref('allowDelete', !pref('allowDelete')); build(); } },
+        '“Delete…” in the item menu of movies, episodes, seasons and whole shows. It deletes their files from the server too.'),
       ]);
   }
   function libraryMenu(server, s, focus = 0) {

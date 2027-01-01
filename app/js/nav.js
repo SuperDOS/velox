@@ -945,7 +945,7 @@ export function itemMenu(item, { continueWatching = false, onPage = false, onCha
   }
   // A show's episode order (aired, DVD, absolute…), for everyone: the admin only.
   if (item.type === 'show' && admin) state.push({ icon: icons.list, label: 'Episode order…', run: () => episodeOrderMenu(item, changed) });
-  // Deleting the files: the admin, with Settings → Account → Delete in the
+  // Deleting the files: the admin, with Settings → Manage server → Delete in the
   // item menu on (off by default), and only if the server allows it.
   if (admin && pref('allowDelete') && ['movie', 'episode', 'season', 'show'].indexOf(item.type) >= 0) {
     state.push({ icon: icons.close, label: 'Delete ' + item.type + '…', run: () => deleteMenu(item, { onPage, changed }) });

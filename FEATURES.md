@@ -241,7 +241,7 @@ Plex watch history.
 - **For the server's owner:** change a title's poster or background (from what Plex has,
   and your own files; an episode's menu changes its own picture, its show's poster and background and its
   season's poster), a show's episode order (aired, DVD, absolute…), and, when turned on
-  in Settings → Account, delete a title and its files.
+  in Settings → Manage server, delete a title and its files.
 - **Theme music** plays quietly on a show's pages, at the volume you choose.
 
 ## Playback
