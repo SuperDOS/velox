@@ -75,9 +75,9 @@
       ctx.globalCompositeOperation = 'source-over';
     }
     function dark(x) { ctx.fillStyle = bg; ctx.fillRect(X0 + (x || 0), Y0, W, H); }
-    function letter(i, alpha) {
+    function letter(i, alpha, ink) {
       ctx.globalAlpha = alpha == null ? come(i) : alpha;
-      ctx.fillStyle = i ? CREAM : ORANGE;
+      ctx.fillStyle = i ? ink || CREAM : ORANGE;
       ctx.beginPath(); trace(LETTERS[i]);
       if (i === 3) trace(HOLE);
       ctx.fill('evenodd');
@@ -343,41 +343,80 @@
       ctx.drawImage(pic, x - w / 2, y - h / 2, w, h);
       ctx.globalAlpha = 1;
     }
-    var STARS = [], SHIP, BEAM, WARM, MINT, HALO;
+    var STARS = [], SHIP, BEAM, MINT, HALO, SKY;
     for (var n = 0; n < 70; n++) STARS.push([X0 + (n * 733 % 1920), Y0 + (n * 421 % 1080), 1 + (n % 3) * 0.7]);
     if (style === 'ufo') {
-      MINT = spot('190,255,225', 0); WARM = spot('255,205,120', 0.1); HALO = spot('0,0,0', 0.72);
-      SHIP = picture(600, 280, function (g) {
+      MINT = spot('215,242,228', 0); HALO = spot('0,0,0', 0.72);
+      // An old photograph on an office wall: a saucer over the treetops.
+      // Seen a little from below against the day: dark, with a dull shine here and there.
+      SHIP = picture(600, 250, function (g) {
         g.scale(0.5, 0.5);
-        function oval(x, y, a, b, colour) { g.fillStyle = colour; g.beginPath(); g.ellipse(x, y, a, b, 0, 0, 7); g.fill(); }
-        function down(y0, y1, stops) { var f = g.createLinearGradient(0, y0, 0, y1); stops.forEach(function (c, k) { f.addColorStop(k / (stops.length - 1), c); }); return f; }
-        // The glass, and who's in it.
-        g.save();
-        g.beginPath(); g.ellipse(600, 220, 190, 178, 0, Math.PI, 0); g.closePath(); g.clip();
-        g.fillStyle = down(40, 225, ['#2C6F78', '#143A44', '#0A2028']); g.fillRect(400, 30, 400, 200);
-        oval(600, 232, 74, 52, '#5FA882'); oval(600, 142, 52, 60, '#79C79B'); oval(600, 176, 30, 32, '#79C79B');
-        [-1, 1].forEach(function (k) { g.save(); g.translate(600 + k * 23, 146); g.rotate(k * -0.5); oval(0, 0, 13, 22, '#071A14'); oval(-3, -8, 4, 5, '#D8FFEE'); g.restore(); });
-        g.restore();
-        g.strokeStyle = 'rgba(190,240,245,0.55)'; g.lineWidth = 5;
-        g.beginPath(); g.ellipse(600, 220, 190, 178, 0, Math.PI, 0); g.stroke();
-        g.strokeStyle = 'rgba(255,255,255,0.6)'; g.lineWidth = 11; g.lineCap = 'round';
-        g.beginPath(); g.ellipse(600, 220, 162, 150, 0, Math.PI * 1.1, Math.PI * 1.32); g.stroke();
-        // The hull: the underside, the wide rim, the collar round the glass.
-        oval(600, 318, 400, 92, down(250, 410, ['#3A434F', '#1B2129', '#0D1116']));
-        oval(600, 278, 560, 82, down(196, 360, ['#F3F6F9', '#AAB4C0', '#59636F', '#2A313A']));
-        oval(600, 268, 540, 66, down(204, 332, ['#DDE3E9', '#98A3AF', '#6A7480']));
-        g.strokeStyle = 'rgba(40,48,58,0.35)'; g.lineWidth = 3;
-        for (var k = -6; k <= 6; k++) { g.beginPath(); g.moveTo(600 + k * 36, 232); g.lineTo(600 + k * 86, 268 + 64 * Math.sqrt(Math.max(0, 1 - Math.pow(k * 86 / 540, 2)))); g.stroke(); }
-        oval(600, 232, 236, 40, down(192, 272, ['#FFFFFF', '#A3AEBA', '#4D5763']));
-        oval(600, 224, 200, 27, '#1A2530');
-        g.globalCompositeOperation = 'destination-over'; oval(600, 222, 190, 30, '#0A2028'); g.globalCompositeOperation = 'source-over';
-        oval(600, 384, 168, 28, '#0B0F13'); oval(600, 384, 146, 20, '#D9FFEC');
+        function grade(x0, y0, x1, y1, stops) { var f = g.createLinearGradient(x0, y0, x1, y1); stops.forEach(function (c, k) { f.addColorStop(k / (stops.length - 1), c); }); return f; }
+        function oval(x, y, a, b, colour, turn) { g.fillStyle = colour; g.beginPath(); g.ellipse(x, y, a, b, turn || 0, 0, 7); g.fill(); }
+        // A low cabin with a cap on it.
+        g.fillStyle = grade(440, 0, 760, 0, ['#1B1D1D', '#4B4F4D', '#6E726E', '#33373A', '#141718']);
+        g.beginPath(); g.moveTo(436, 236); g.bezierCurveTo(452, 168, 486, 146, 520, 142); g.lineTo(530, 120); g.quadraticCurveTo(600, 104, 670, 120); g.lineTo(680, 142); g.bezierCurveTo(714, 146, 748, 168, 764, 236); g.closePath(); g.fill();
+        g.strokeStyle = 'rgba(12,14,15,0.7)'; g.lineWidth = 5;
+        g.beginPath(); g.moveTo(520, 143); g.quadraticCurveTo(600, 158, 680, 143); g.stroke();
+        // The disc: its top slopes to a thin rim, all underneath is in shadow.
+        g.fillStyle = grade(0, 205, 0, 318, ['#686C68', '#414645', '#232728']);
+        g.beginPath(); g.moveTo(34, 300); g.quadraticCurveTo(290, 226, 436, 216); g.quadraticCurveTo(600, 204, 764, 216); g.quadraticCurveTo(910, 226, 1166, 300); g.quadraticCurveTo(600, 356, 34, 300); g.fill();
+        g.fillStyle = grade(0, 285, 0, 410, ['#2B2724', '#1A1817', '#0E0F10']);
+        g.beginPath(); g.moveTo(34, 300); g.quadraticCurveTo(600, 316, 1166, 300); g.quadraticCurveTo(960, 382, 742, 400); g.quadraticCurveTo(600, 412, 458, 400); g.quadraticCurveTo(240, 382, 34, 300); g.fill();
+        oval(330, 336, 92, 7, 'rgba(176,134,98,0.55)', 0.13); oval(470, 356, 40, 6, 'rgba(206,170,134,0.6)', 0.08);
+        oval(790, 346, 110, 7, 'rgba(160,122,92,0.5)', -0.12); oval(930, 320, 60, 5, 'rgba(206,176,146,0.45)', -0.16);
+        g.strokeStyle = 'rgba(190,196,190,0.5)'; g.lineWidth = 3;
+        g.beginPath(); g.moveTo(60, 297); g.quadraticCurveTo(290, 230, 436, 219); g.stroke();
+        oval(600, 392, 128, 15, '#090A0B'); oval(600, 393, 104, 10, '#F4F6EE');
+      });
+      SKY = picture(W, H, function (g) {
+        var seed = 11, chance = function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+        // Half the size, so it's as soft as the photograph.
+        var photo = picture(W / 2, H / 2, function (d, w, h) {
+          var f = d.createLinearGradient(0, 0, 0, h);
+          [[0, '#8499A3'], [0.35, '#A3B3B8'], [0.75, '#C9D0CC'], [1, '#C9D0CC']].forEach(function (c) { f.addColorStop(c[0], c[1]); });
+          d.fillStyle = f; d.fillRect(0, 0, w, h);
+          // The trees: up high to the left, lower to the right, a gap between. Each
+          // is boughs of leaves about its stem, ragged, with sky through its edges.
+          var height = function (x) { var l = Math.max(0, 1 - x / 250), t = Math.max(0, (x - 690) / 270); return 172 + 215 * Math.pow(l, 0.8) + 95 * Math.pow(t, 0.9); };
+          [['#1F2A2B', 1], ['#0E1415', 0.9]].forEach(function (rank, n) {
+            d.fillStyle = rank[0]; d.beginPath();
+            for (var x = -20 + 17 * n; x < w + 20; x += 24 + 26 * chance()) {
+              var tall = height(x) * rank[1] * (0.78 + 0.34 * chance()), wide = 26 + 0.13 * tall;
+              d.rect(x - 1.5, h - tall, 3, tall);
+              for (var k = Math.floor(tall * 0.17); k > 0; k--) {
+                // One bough: out from the stem, longer the lower it is.
+                var up = Math.pow(chance(), 0.8), side = chance() < 0.5 ? -1 : 1, len = wide * (0.22 + 0.95 * (1 - up)) * (0.45 + 0.75 * chance()), by = h - tall * up;
+                for (var q = 0; q < 11; q++) {
+                  var e = (q + chance()) / 11, lx = x + side * len * e, ly = by - len * 0.28 * e + 9 * (chance() - 0.5) * (1 + e), z = (2.2 + 4.6 * chance()) * (1.15 - 0.5 * e), turn = chance() * 3;
+                  for (var c = 0; c < 4; c++) { var a = turn + c * 1.571, far = z * (c % 2 ? 0.55 : 1); if (c) d.lineTo(lx + far * Math.cos(a), ly + far * Math.sin(a)); else d.moveTo(lx + far * Math.cos(a), ly + far * Math.sin(a)); }
+                  d.closePath();
+                }
+              }
+            }
+            d.fill('nonzero');
+            var deep = d.createLinearGradient(0, h - 120, 0, h - 40);
+            deep.addColorStop(0, rank[0] + '00'); deep.addColorStop(1, rank[0]);
+            d.fillStyle = deep; d.fillRect(0, h - 120, w, 120);
+          });
+        });
+        g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+        g.drawImage(photo, 0, 0, W, H);
+        var v = g.createRadialGradient(W / 2, H * 0.45, 500, W / 2, H * 0.45, 1200);
+        v.addColorStop(0, 'rgba(20,28,30,0)'); v.addColorStop(1, 'rgba(20,28,30,0.5)');
+        g.fillStyle = v; g.fillRect(0, 0, W, H);
+        var grain = picture(200, 200, function (d) {
+          for (var i = 0; i < 5000; i++) { d.fillStyle = i % 2 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)'; d.fillRect(Math.floor(chance() * 200), Math.floor(chance() * 200), 2, 2); }
+        });
+        g.fillStyle = g.createPattern(grain, 'repeat'); g.fillRect(0, 0, W, H);
+        g.fillStyle = '#F7F8F3'; g.font = '900 124px "Helvetica Neue", Arial, sans-serif'; g.textAlign = 'center';
+        g.fillText('I WANT TO', W / 2, H - 158); g.fillText('BELIEVE', W / 2, H - 44);
       });
       // The light: bright in the middle and up by the ship, soft at the sides.
       BEAM = picture(512, 512, function (g) {
         for (var k = 0; k < 24; k++) {
           var w = 1 - k / 24;
-          g.fillStyle = 'rgba(200,255,228,0.034)';
+          g.fillStyle = 'rgba(255,255,246,0.05)';
           g.beginPath(); g.moveTo(256 - 58 * w, 0); g.lineTo(256 + 58 * w, 0); g.lineTo(256 + 250 * w, 512); g.lineTo(256 - 250 * w, 512); g.fill();
         }
         var f = g.createLinearGradient(0, 0, 0, 512);
@@ -391,22 +430,14 @@
       var near = (0.12 + 0.88 * into * into) * (1 - 0.8 * leave), hang = into * (1 - leave);
       var x = 280 + 1040 * Math.pow(1 - into, 1.3) + 9 * Math.sin(s * 3.1) * hang + 520 * leave;
       var y = -215 - 105 * Math.sin(Math.PI * (1 - into) * 0.9) + 8 * Math.sin(s * 4.3) * hang - 520 * leave;
-      dark();
-      warm([SHIP, BEAM, MINT, WARM, HALO]);
-      ctx.fillStyle = '#FFFFFF';
-      STARS.forEach(function (t, i) { ctx.globalAlpha = ramp(0, 0.4) * (0.35 + 0.25 * Math.sin(i * 2 + s * 3)); ctx.fillRect(t[0], t[1], t[2] * 2, t[2] * 2); });
-      ctx.globalAlpha = 1;
-      var on = smooth(ramp(1.02, 1.2)) * (1 - ramp(1.95, 2.1)), long = 490 * smooth(ramp(1.02, 1.2));
+      var seen = smooth(ramp(0, 0.4)); // the picture, out of the dark
+      if (seen < 1) dark();
+      ctx.globalAlpha = seen; ctx.drawImage(SKY, X0, Y0); ctx.globalAlpha = 1;
+      warm([SHIP, BEAM, MINT, HALO]);
+      var on = smooth(ramp(1.02, 1.2)) * (1 - ramp(1.95, 2.1)), long = 660 * smooth(ramp(1.02, 1.2));
       if (on) {
-        put(MINT, x, 236, 900, 130, 0.55 * on * ramp(1.14, 1.24));
+        put(MINT, x, 440, 1150, 150, 0.55 * on * ramp(1.14, 1.24));
         ctx.globalAlpha = on; ctx.drawImage(BEAM, x - 400, y + 42, 800, long); ctx.globalAlpha = 1;
-        // Rings of light going up it.
-        ctx.strokeStyle = '#D9FFEC'; ctx.lineWidth = 3;
-        for (var k = 0; k < 4; k++) {
-          var u = (s * 1.15 + k / 4) % 1, ry = y + 42 + long * (1 - u), wide = 82 + 275 * (1 - u);
-          ctx.globalAlpha = 0.3 * on * Math.sin(Math.PI * u); ctx.beginPath(); ctx.ellipse(x, ry, wide, wide * 0.13, 0, 0, 7); ctx.stroke();
-        }
-        ctx.globalAlpha = 1;
       }
       // They lose their weight first, then go up one by one, the middle first.
       [2, 1, 0, 1, 2].forEach(function (from, i) {
@@ -416,27 +447,25 @@
         ctx.save();
         ctx.translate(mx + (x - mx) * smooth(up), 130 + (y + 40 - 130) * up - 16 * afloat + 5 * Math.sin(s * 6 + i * 1.7) * afloat);
         ctx.rotate(((i % 2 ? 1 : -1) * (0.08 * afloat + 1.1 * up)) + 0.05 * Math.sin(s * 5 + i) * afloat); ctx.scale(k, k); ctx.translate(-mx, -130);
-        letter(i);
+        letter(i, come(i), '#12181A'); // dark, against the day
         ctx.restore();
       });
       // Home comes up in the pool of light they left, and spreads.
       var open = Math.pow(ramp(1.84, 2.6), 2.3);
       if (open > 0) {
-        var wide2 = 380 + 4200 * open;
-        put(MINT, 280, 190, wide2 * 1.25, wide2 * (0.3 + 0.95 * Math.min(1, open * 3)), 0.5 * (1 - open));
+        var wide2 = 380 + 4200 * open, mid = 190 + 240 * (1 - smooth(Math.min(1, open * 3))); // from the treetops up
+        put(MINT, 280, mid, wide2 * 1.25, wide2 * (0.3 + 0.95 * Math.min(1, open * 3)), 0.5 * (1 - open));
         ctx.globalCompositeOperation = 'destination-out';
-        put(HALO, 280, 190, wide2, wide2 * (0.22 + 0.78 * Math.min(1, open * 3)), ramp(1.84, 1.98));
+        put(HALO, 280, mid, wide2, wide2 * (0.22 + 0.78 * Math.min(1, open * 3)), ramp(1.84, 1.98));
         ctx.globalCompositeOperation = 'source-over';
       }
       if (leave >= 1 || into <= 0) return; // not in sight while VELOX waits for Home
       ctx.save();
-      ctx.translate(x, y); ctx.rotate((-0.3 * Math.sin(Math.PI * into) + 0.03 * Math.sin(s * 3.1) * hang + 0.4 * leave)); ctx.scale(near * 0.42, near * 0.42);
-      put(MINT, 0, 110, 900, 300, 0.25 + 0.45 * on);
-      ctx.drawImage(SHIP, -600, -280, 1200, 560);
-      for (var n1 = -4; n1 <= 4; n1++) {
-        var lit = 0.5 + 0.5 * Math.cos(s * 9 - n1 * 1.4), lx = n1 * 118, ly = -2 + 62 * Math.sqrt(1 - Math.pow(lx / 560, 2));
-        put(WARM, lx, ly, 110, 92, 0.25 + 0.75 * lit);
-      }
+      ctx.translate(x, y); ctx.rotate((-0.3 * Math.sin(Math.PI * into) + 0.03 * Math.sin(s * 3.1) * hang + 0.4 * leave)); ctx.rotate(-0.07); ctx.scale(near * 0.56, near * 0.56);
+      put(MINT, 0, 110, 700, 200, 0.5 * on);
+      ctx.globalAlpha = 0.55 + 0.45 * smooth(Math.min(1, near)); // paler far off, in the haze
+      ctx.drawImage(SHIP, -600, -290, 1200, 500);
+      ctx.globalAlpha = 1;
       ctx.restore();
     }
 
