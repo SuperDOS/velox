@@ -29,7 +29,7 @@
   // Everything that draws, in one function: its source is the worker's too.
   // Sizes are in the logo picture's points (561×260); the screen goes from
   // (-679.5, -410) to (1240.5, 670) around it, and the letters stand on 213.
-  function drawer(ctx, style, bg) {
+  function drawer(ctx, style, bg, gl) {
     var W = 1920, H = 1080, LW = 561, LH = 260, X0 = -679.5, Y0 = -410;
     var ORANGE = '#D95F0E', CREAM = '#FFF7E6';
     var s = 0;
@@ -1142,7 +1142,7 @@ var dice = 5, any01 = function () { dice = (dice * 16807) % 2147483647; return d
     var DIGITS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
     // Each depth: a column's width, a row's height, rows a second, how bright,
     // from when to when the streams set out, the signs standing, and the light.
-    var DEEP = [{ w: 20, h: 27, speed: 42, light: 0.5, from: 0.5, over: 0.95 }, { w: 30, h: 40, speed: 25, light: 1, from: 0.72, over: 0.62 }], FALL = [], GLEAM, WORD;
+    var DEEP = [{ w: 20, h: 27, speed: 42, light: 0.5, from: 0.5, over: 0.95 }, { w: 30, h: 40, speed: 25, light: 1, from: 0.72, over: 0.62 }], WORD, LOGO;
     if (style === 'code') {
       var luck = 23, chance = function () { luck = (luck * 16807) % 2147483647; return luck / 2147483647; };
       var sign = function (g, k, x, y, w, h) { // in the middle of its cell, slimmer, as on the film's screens
@@ -1155,14 +1155,20 @@ var dice = 5, any01 = function () { dice = (dice * 16807) % 2147483647; return d
       };
       DEEP.forEach(function (D) {
         D.cols = Math.ceil(W / D.w); D.rows = Math.ceil(H / D.h);
-        D.signs = picture(W, H, function () {}); D.white = picture(W, H, function () {});
+        D.signs = picture(W, H, function (g) { g.fillStyle = '#FFF'; });
         D.streams = [];
         for (var c = 0; c < D.cols; c++) D.streams.push([D.from + D.over * chance(), D.speed * (0.8 + 0.45 * chance())]);
         for (var r = 0; r < D.rows; r++) JOBS.push((function (r) {
-          return function () { var g = D.signs.getContext('2d'); h = D.white.getContext('2d'); g.fillStyle = '#22F56C'; h.fillStyle = '#E4FFEC'; for (var c = 0; c < D.cols; c++) { var k = Math.floor(chance() * SIGNS.length); sign(g, k, c * D.w, r * D.h, D.w, D.h); sign(h, k, c * D.w, r * D.h, D.w, D.h); } };
+          return function () {
+            var g = D.signs.getContext('2d');
+            for (var c = 0; c < D.cols; c++) sign(g, Math.floor(chance() * SIGNS.length), c * D.w, r * D.h, D.w, D.h);
+          };
         })(r));
       });
-      GLEAM = spot('40,255,110', 0);
+      LOGO = picture(1122, 520, function (g) {
+        g.scale(2, 2);
+        LETTERS.forEach(function (l, i) { g.fillStyle = i ? CREAM : ORANGE; g.beginPath(); l.concat([null], i === 3 ? HOLE : []).forEach(function (p, k, all) { if (!p) g.closePath(); else if (!k || !all[k - 1]) g.moveTo(p[0], p[1]); else g.lineTo(p[0], p[1]); }); g.closePath(); g.fill('evenodd'); });
+      });
       WORD = picture(1122, 520, function () {});
       JOBS.push(function () {
         var g = WORD.getContext('2d'), whole = ctx;
@@ -1171,64 +1177,129 @@ var dice = 5, any01 = function () { dice = (dice * 16807) % 2147483647; return d
         for (var y = 0; y < 13; y++) for (var x = 0; x < 45; x++) { g.fillStyle = chance() < 0.12 ? '#DCFFE8' : chance() < 0.4 ? '#37F57C' : '#1FC75A'; sign(g, Math.floor(chance() * SIGNS.length), 40 + x * 10.8, 44 + y * 13.2, 10.8, 13.2); }
       });
     }
-    function code() {
-      var turn = smooth(ramp(0.52, 0.85)), end = 1 - ramp(2.35, 2.6);
-      dark();
-      if (s <= 0.5) { if (!JOBS.length) warm([DEEP[0].signs, DEEP[1].signs, DEEP[0].white, DEEP[1].white, GLEAM, WORD]); for (var i = 0; i < 5; i++) letter(i); return; }
-      if (turn < 1) for (var j = 0; j < 5; j++) letter(j, 1 - turn);
-      put(GLEAM, 280, 130, 900, 420, 0.16 * turn);
-      ctx.globalAlpha = turn; ctx.drawImage(WORD, 0, 0, LW, LH); ctx.globalAlpha = 1;
-      // Where a stream of the nearer ones is: its head's row.
-      var head = function (D, c) { var t = s - D.streams[c][0]; return t <= 0 ? -1 : Math.floor(t * D.streams[c][1] * (1 + 0.45 * t)); };
-      // Home comes up behind each of them, more the longer since it passed.
-      var near = DEEP[1];
-      ctx.globalCompositeOperation = 'destination-out';
-      near.streams.forEach(function (t, c) {
-        var r = head(near, c);
-        if (r < 2) return;
-        var x = X0 + c * near.w, clear = Math.max(0, r - 15) * near.h;
-        ctx.fillStyle = '#000';
-        if (clear > 0) ctx.fillRect(x, Y0, near.w, clear);
-        for (var k = r - 15; k < r - 1; k += 2) { // two rows at a time: half the work
-          var a = Math.max(0, k), b = Math.min(near.rows, k + 2, r - 1);
-          if (b > a) { ctx.globalAlpha = Math.pow((r - k) / 16, 1.2); ctx.fillRect(x, Y0 + a * near.h, near.w, (b - a) * near.h); }
+    // The graphics chip draws it, from lists of four-sided pieces of pictures: as
+    // a canvas's own pieces, over a thousand a frame, a TV kept losing frames.
+    function rain() {
+      var prog = gl.createProgram(), list = new Float32Array(6 * 8 * 3000), n = 0, done = 0, layers = [], ground = [0, 0, 0], shown = 0;
+      [[gl.VERTEX_SHADER, 'attribute vec4 a; attribute vec4 b; varying vec2 uv; varying vec4 c; void main() { uv = a.zw; c = b; gl_Position = vec4(a.x / 960.0 - 1.0, 1.0 - a.y / 540.0, 0.0, 1.0); }'],
+        [gl.FRAGMENT_SHADER, 'precision mediump float; uniform sampler2D t; varying highp vec2 uv; varying vec4 c; void main() { gl_FragColor = texture2D(t, uv) * c; }']].forEach(function (k) {
+        var sh = gl.createShader(k[0]); gl.shaderSource(sh, k[1]); gl.compileShader(sh); gl.attachShader(prog, sh);
+      });
+      gl.bindAttribLocation(prog, 0, 'a'); gl.bindAttribLocation(prog, 1, 'b');
+      gl.linkProgram(prog); gl.useProgram(prog);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ARRAY_BUFFER, list.byteLength, gl.STREAM_DRAW);
+      [0, 1].forEach(function (i) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 32, i * 16); });
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+      function texture(pic) {
+        var t = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, t);
+        [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach(function (k) { gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE); });
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pic);
+        return t;
+      }
+      var plain = texture(picture(1, 1, function (g) { g.fillStyle = '#FFF'; g.fillRect(0, 0, 1, 1); })), glow = texture(spot('255,255,255', 0)), logo = texture(LOGO), word = null;
+      JOBS.push(function () { DEEP.forEach(function (D) { D.lit = texture(D.signs); }); }, function () { word = texture(WORD); });
+
+      // A piece from (x, y) to (X, Y), its part of the picture, and how strong it is at the top and at the bottom.
+      function piece(x, y, X, Y, u, v, U, V, c, top, low) {
+        for (var k = 0; k < 6; k++) {
+          var right = k === 1 || k === 2 || k === 4, down = k === 2 || k === 4 || k === 5, a = down ? low : top;
+          list[n++] = right ? X : x; list[n++] = down ? Y : y; list[n++] = right ? U : u; list[n++] = down ? V : v;
+          list[n++] = c[0] * a; list[n++] = c[1] * a; list[n++] = c[2] * a; list[n++] = a;
         }
-        ctx.globalAlpha = 1;
-      });
-      ctx.globalCompositeOperation = 'source-over';
-      // The light: rows cut from the picture of all the signs, dimmer upwards.
-      DEEP.forEach(function (D, deep) {
-        var light = D.light * (deep ? 1 : 1 - ramp(1.3, 1.9)) * end, band = deep ? 2 : 4;
-        if (light <= 0) return;
-        D.streams.forEach(function (t, c) {
-          var r = head(D, c), x = c * D.w;
-          if (r < 0 || r >= D.rows + 16) return;
-          for (var k = r - 16; k < r; k += band) {
-            var a = Math.max(0, k), b = Math.min(D.rows, k + band);
-            if (b <= a) continue;
-            ctx.globalAlpha = light * Math.pow((k + band - r + 16) / 16, 1.3);
-            ctx.drawImage(D.signs, x, a * D.h, D.w, (b - a) * D.h, X0 + x, Y0 + a * D.h, D.w, (b - a) * D.h);
+      }
+      // The pieces since the last one are of this picture. All of a frame's go to the chip at once.
+      function paint(t) { if (n > done) layers.push([t, done / 8, (n - done) / 8]); done = n; }
+      function send() {
+        gl.bufferData(gl.ARRAY_BUFFER, list.byteLength, gl.STREAM_DRAW); // a fresh one: the last may still be in use
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, list.subarray(0, n));
+        layers.forEach(function (l) { gl.bindTexture(gl.TEXTURE_2D, l[0]); gl.drawArrays(gl.TRIANGLES, l[1], l[2]); });
+        n = done = 0; layers = [];
+      }
+      // Where a stream is: its head's row.
+      function head(D, c) { var t = s - D.streams[c][0]; return t <= 0 ? -1 : Math.floor(t * D.streams[c][1] * (1 + 0.45 * t)); }
+      var near = DEEP[1];
+      // A picture, gone column by column where the near streams have been: Home comes up
+      // behind each of them, more the longer since it passed.
+      var THERE = [[-15, 0.075], [-8, 0.565], [-1, 0.964]];
+      function veiled(x, y, w, h, c, alpha) {
+        for (var k = Math.max(0, Math.floor(x / near.w)); k < near.cols && k * near.w < x + w; k++) {
+          var l = Math.max(x, k * near.w), e = Math.min(x + w, (k + 1) * near.w), r = head(near, k), u = (l - x) / w, U = (e - x) / w;
+          if (r < 2) { piece(l, y, e, y + h, u, 0, U, 1, c, alpha, alpha); continue; }
+          for (var i = 0; i < 3; i++) {
+            var from = (r + THERE[i][0]) * near.h, to = i < 2 ? (r + THERE[i + 1][0]) * near.h : Math.max(from, y + h), a = i < 2 ? THERE[i][1] : 1, b = i < 2 ? THERE[i + 1][1] : 1;
+            var f = Math.max(from, y), g = Math.min(to, y + h);
+            if (g > f) piece(l, f, e, g, u, (f - y) / h, U, (g - y) / h, c, alpha * (a + (b - a) * (f - from) / (to - from)), alpha * (a + (b - a) * (g - from) / (to - from)));
           }
-        });
-        D.streams.forEach(function (t, c) { // and its head
-          var r = head(D, c), x = c * D.w;
-          if (r < 0 || r >= D.rows) return;
-          ctx.globalAlpha = light; ctx.drawImage(D.white, x, r * D.h, D.w, D.h, X0 + x, Y0 + r * D.h, D.w, D.h);
-        });
-        ctx.globalAlpha = 1;
-        if (deep) D.streams.forEach(function (t, c) { var r = head(D, c); if (r >= 0 && r < D.rows) put(GLEAM, X0 + (c + 0.5) * D.w, Y0 + (r + 0.5) * D.h, 110, 120, 0.4); });
-      });
+        }
+      }
+      var WHITE = [1, 1, 1], GREEN = [0.133, 0.961, 0.424], PALE = [0.894, 1, 0.925], GLOW = [0.157, 1, 0.431], PARTS = [0, 137, 230, 320, 418, 561];
+      var TRAIL = [[16, 0], [11, 0.22], [5, 0.614], [0, 1]]; // how the light dies away, rows behind the head
+      function ink(c) { ground = [].slice.call(picture(1, 1, function (g) { g.fillStyle = c; g.fillRect(0, 0, 1, 1); }).getContext('2d').getImageData(0, 0, 1, 1).data, 0, 3).map(function (v) { return v / 255; }); }
+      ink(bg);
+      return {
+        bg: ink,
+        hold: 0.5,
+        end: 2.6,
+        ready: function (ms) {
+          if (JOBS.length) { work(ms); return false; }
+          if (shown > 7) return true;
+          // Each picture's first time holds a TV up: a few moments of it out of sight
+          // (what's drawn next covers them), and the chip is waited for each time.
+          if (shown < 5) { this.frame(0.9 + 0.3 * shown); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); }
+          shown++;
+          return false;
+        },
+        frame: function (now) {
+          s = now;
+          if (s > this.hold) work(Infinity);
+          var turn = smooth(ramp(0.52, 0.85)), end = 1 - ramp(2.35, 2.6);
+          gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+          veiled(0, 0, W, H, ground, 1); paint(plain);
+          if (turn < 1) {
+            for (var i = 0; i < 5; i++) piece(PARTS[i] - X0, -Y0, PARTS[i + 1] - X0, LH - Y0, PARTS[i] / LW, 0, PARTS[i + 1] / LW, 1, WHITE, come(i) * (1 - turn), come(i) * (1 - turn));
+            paint(logo);
+          }
+          if (s <= 0.5) { send(); return; }
+          veiled(280 - 450 - X0, 130 - 210 - Y0, 900, 420, GLOW, 0.16 * turn); paint(glow);
+          veiled(-X0, -Y0, LW, LH, WHITE, turn); paint(word);
+          DEEP.forEach(function (D, deep) { // the light falls over signs that stand still
+            var light = D.light * (deep ? 1 : 1 - ramp(1.3, 1.9)) * end;
+            if (light <= 0) return;
+            D.streams.forEach(function (w, c) {
+              var r = head(D, c), x = c * D.w, X = x + D.w;
+              if (r < 0 || r >= D.rows + 16) return;
+              for (var k = 0; k < 3; k++) {
+                var y = (r - TRAIL[k][0]) * D.h, Y = (r - TRAIL[k + 1][0]) * D.h;
+                if (Y > 0 && y < H) piece(x, y, X, Y, x / W, y / H, X / W, Y / H, GREEN, light * TRAIL[k][1], light * TRAIL[k + 1][1]);
+              }
+              if (r < D.rows) piece(x, r * D.h, X, (r + 1) * D.h, x / W, r * D.h / H, X / W, (r + 1) * D.h / H, PALE, light, light);
+            });
+            paint(D.lit);
+          });
+          near.streams.forEach(function (w, c) {
+            var r = head(near, c), x = (c + 0.5) * near.w, y = (r + 0.5) * near.h;
+            if (r >= 0 && r < near.rows) piece(x - 50, y - 55, x + 50, y + 55, 0, 0, 1, 1, GLOW, 0.4, 0.4);
+          });
+          paint(glow);
+          send();
+        },
+      };
     }
+    if (gl) return rain();
 
     var draw = { fly: fly, facade: facade, dominoes: dominoes, lever: lever, tumbleweed: tumbleweed, fin: fin, ufo: ufo, boulder: boulder, drift: drift, ring: ring, warp: warp, axe: axe,
-      steps: steps, barrel: barrel, moon: moon, code: code }[style];
+      steps: steps, barrel: barrel, moon: moon }[style];
     var hold = { fly: 0.58, facade: 0.4, dominoes: 0.55, lever: 0.6, tumbleweed: 1.2, fin: 1.2, ufo: 0.5, boulder: 0.5, drift: 0.5, ring: 0.5, warp: 0.5, axe: 0.5 }[style] || 0.5;
     var stage = null, next = hold + 0.01;
     return {
       bg: function (c) { bg = c; },
       // VELOX stands (hold) until Home is there; then on to the end.
       hold: hold,
-      end: { fly: 2, fin: 2.37, ufo: 2.6, boulder: 2.35, drift: 2.45, ring: 2.4, warp: 2.4, axe: 2.5, steps: 2.5, barrel: 2.85, moon: 2.45, code: 2.6 }[style] || 2.2,
+      end: { fly: 2, fin: 2.37, ufo: 2.6, boulder: 2.35, drift: 2.45, ring: 2.4, warp: 2.4, axe: 2.5, steps: 2.5, barrel: 2.85, moon: 2.45 }[style] || 2.2,
       // Whether all it needs is drawn; until then VELOX stands. Standing, it
       // also goes through the rest once out of sight, a moment a frame: a TV
       // stops for a tenth of a second at each sort of shape it hasn't drawn yet.
@@ -1260,8 +1331,11 @@ var dice = 5, any01 = function () { dice = (dice * 16807) % 2147483647; return d
   // Runs one: at the end, says how it went: [frames since Home was there, how
   // many of them late, the longest in ms].
   // Returns what app.js's word that Home is there calls.
-  function run(ctx, style, bg, say, drawer) {
-    var d = drawer(ctx, style, bg), at = 0, last = 0, shown = -1, going = false, was = true, went = [0, 0, 0];
+  function run(canvas, style, bg, say, drawer) {
+    // The one the graphics chip draws whole; where it can't, another.
+    var gl = style === 'code' ? canvas.getContext('webgl', { antialias: false, depth: false }) : null;
+    if (style === 'code' && !gl) style = 'moon';
+    var d = drawer(gl ? null : canvas.getContext('2d'), style, bg, gl), at = 0, last = 0, shown = -1, going = false, was = true, went = [0, 0, 0];
     var next = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : function (f) { setTimeout(function () { f(performance.now()); }, 16); };
     function tick(now) {
       // A stall holds it up for a moment instead of skipping a piece of it.
@@ -1271,7 +1345,7 @@ var dice = 5, any01 = function () { dice = (dice * 16807) % 2147483647; return d
       var ready = d.ready(9, at >= d.hold);
       if (!going || !ready) at = Math.min(at, d.hold);
       // (Once more when it's all there, for its pictures to have been shown.)
-      if (at !== shown || ready !== was) d.frame(at);
+      if (at !== shown || ready !== was || (gl && !ready)) d.frame(at);
       was = ready;
       shown = at;
       if (at >= d.end) say(went); else next(tick);
@@ -1291,7 +1365,7 @@ var dice = 5, any01 = function () { dice = (dice * 16807) % 2147483647; return d
     var source = '(' + function (run, drawer) {
       var go = null;
       onmessage = function (e) {
-        if (e.data.canvas) go = run(e.data.canvas.getContext('2d'), e.data.style, e.data.bg, postMessage.bind(self), drawer);
+        if (e.data.canvas) go = run(e.data.canvas, e.data.style, e.data.bg, postMessage.bind(self), drawer);
         else go(e.data.go);
       };
     } + ')(' + run + ',' + drawer + ')';
@@ -1312,7 +1386,7 @@ var dice = 5, any01 = function () { dice = (dice * 16807) % 2147483647; return d
     here(canvas);
   }
   function here(c) {
-    go = run(c.getContext('2d'), style, colour(), hear, drawer);
+    go = run(c, style, colour(), hear, drawer);
     if (asked) go(asked);
   }
   function colour() { return getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#0B0D12'; }
