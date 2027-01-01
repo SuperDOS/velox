@@ -790,6 +790,8 @@ export function openSettings() {
 // row, so it can be removed from it. onChange runs after anything that
 // changes watched state or lists, so the screen can refresh.
 // onPage: opened from the item's own detail page (no "Go to details").
+// shown: a tile whose page this already is (an episode page's row of episodes): no "Go to episode".
+// ofShow: the page is the show's: no "Go to show".
 function rateMenu(item, act) {
   showRating({ title: 'Rate', subtitle: item.title, value: item.userRating,
     onSave: r => act(() => serverOf(item).rate(item.ratingKey, r))() });
@@ -834,7 +836,7 @@ export async function openTitle(it) {
   if (local) openItem(local); else openRequestTitle(it);
 }
 
-export function itemMenu(item, { continueWatching = false, onPage = false, onChange, playlist = null, collection = null, extra = [], focus = null, onLater = onChange, season = null } = {}) {
+export function itemMenu(item, { continueWatching = false, onPage = false, shown = onPage, ofShow = false, onChange, playlist = null, collection = null, extra = [], focus = null, onLater = onChange, season = null } = {}) {
   if (item && (item.type === 'collection' || item.type === 'playlist')) { shelfMenu(item, { onChange }); return; }
   if (item && item.seerr) { openRequest(item); return; }
   // A missing season or episode: its page, and Request… (never
@@ -842,9 +844,9 @@ export function itemMenu(item, { continueWatching = false, onPage = false, onCha
   if (item && item.missing && seerrEnabled() && (item.type === 'episode' || item.type === 'season')) {
     const sub = item.type === 'episode' ? episodeLabel(item) + '  ' + episodeTitle(item) : item.title || '';
     showMenu({ title: item.type === 'episode' ? item.grandparentTitle || '' : item.parentTitle || '', subtitle: sub + '  ·  not in your library', items: [
-      { icon: icons.info, label: item.type === 'episode' ? 'Go to episode' : 'Go to season', run: () => openItem(item) },
+      shown ? null : { icon: icons.info, label: item.type === 'episode' ? 'Go to episode' : 'Go to season', run: () => openItem(item) },
       { icon: icons.plusCircle, label: 'Request…', run: () => openRequest(item, onChange) },
-    ] });
+    ].filter(Boolean) });
     return;
   }
   if (!item || item.remote || item.missing || item.type === 'person' || item.type === 'review') return;
@@ -861,7 +863,7 @@ export function itemMenu(item, { continueWatching = false, onPage = false, onCha
   if (playable) nav.push({ icon: icons.restart, label: 'Play from start', run: () => playItem(item, { offset: 0 }) });
   if (playlist && playable) nav.push({ icon: icons.play, label: 'Play playlist from here', run: () => playPlaylist(playlist, { from: item }) });
   if (playable) nav.push({ icon: icons.film, label: 'File info', run: () => showFileInfo(item) });
-  if (!onPage) nav.push({ icon: icons.info, label: item.type === 'episode' ? 'Go to episode' : item.type === 'season' ? 'Go to season' : 'Go to details', run: () => openItem(item) });
+  if (!shown) nav.push({ icon: icons.info, label: item.type === 'episode' ? 'Go to episode' : item.type === 'season' ? 'Go to season' : 'Go to details', run: () => openItem(item) });
   if (item.type === 'show' || item.type === 'season') {
     const what = item.type === 'show' ? 'all' : 'season';
     nav.push({ icon: icons.play, label: 'Play ' + what, run: () => playEpisodes(item) });
@@ -878,7 +880,7 @@ export function itemMenu(item, { continueWatching = false, onPage = false, onCha
   if (item.type === 'episode' || item.type === 'season') {
     const show = item.type === 'episode' ? item.grandparentRatingKey : item.parentRatingKey;
     const title = item.type === 'episode' ? item.grandparentTitle : item.parentTitle;
-    if (show) nav.push({ icon: icons.tv, label: 'Go to show', run: () => router.push(DetailScreen({ ratingKey: show, type: 'show', title, $srv: item.$srv })) });
+    if (show && !ofShow) nav.push({ icon: icons.tv, label: 'Go to show', run: () => router.push(DetailScreen({ ratingKey: show, type: 'show', title, $srv: item.$srv })) });
   }
 
   const showLike = item.type === 'show' || item.type === 'season';

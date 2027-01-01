@@ -989,8 +989,8 @@ export function DetailScreen(initial, { autoplay = false } = {}) {
         return true;
       }
       if (action === 'menu') {
-        if (zone === 'episodes') itemMenu(episodes.row.current(), { onChange: load, onLater: reloadHere });
-        else if (zone === 'seasons') itemMenu(seasons[seasonIndex], { onChange: load, onLater: reloadHere });
+        if (zone === 'episodes') itemMenu(episodes.row.current(), { shown: item.type === 'episode', ofShow: item.type === 'show', onChange: load, onLater: reloadHere });
+        else if (zone === 'seasons') itemMenu(seasons[seasonIndex], { ofShow: item.type === 'show', onChange: load, onLater: reloadHere });
         else if (zone.indexOf('shelf') === 0) itemMenu(shelves[+zone.slice(5)].row.current());
         else if (zone === 'buttons') itemMenu(item, { onPage: true, onChange: load, onLater: reloadHere, season: seasonHere() });
         return true;
