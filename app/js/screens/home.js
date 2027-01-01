@@ -34,6 +34,7 @@ import { error, log } from '../util/log.js';
 import { onLibraryChange, onTitleChange } from '../plex/events.js';
 import { cachedHomeUsers, isAdmin, loadHomeUsers } from '../homeUsers.js';
 import { publishPreview } from '../platform/preview.js';
+import { afterOpening } from '../util/opening.js';
 import { showMenu } from '../ui/menu.js';
 import { SideMenu, sideMenu, sideEdge, sideContent } from '../ui/sidemenu.js';
 import { userAvatar } from '../ui/avatar.js';
@@ -543,6 +544,9 @@ export function HomeScreen() {
       const [sections, hubs, lists, shelfHubs] = await Promise.all([
         server.sections(), server.hubs(), server.playlists().catch(() => null), loadShelfHubs(server),
       ]);
+      // Its last rows are up already: the new ones, and what comes with them
+      // (the TV's home bar, Seerr), once the startup animation is over.
+      if (rows.length) await afterOpening();
       if (!current()) return;
       builtShelves = shelvesVersion();
       const me = (session.user && session.user.uuid) || '';

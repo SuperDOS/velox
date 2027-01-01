@@ -5,6 +5,8 @@
 //  - one that fails is tried twice more,
 //  - decode() runs off the main thread before the image is attached, so
 //    attaching never stalls a frame.
+import { openingUp, afterOpening } from '../util/opening.js';
+
 const MAX_ACTIVE = 6;
 const LOADED_MAX = 800;
 const RETRIES = 2;     // a failed image is tried this many more times
@@ -76,7 +78,28 @@ function attach(img, url, instant) {
   }
 }
 
-function pump() {
+// While the startup animation is up, only the pictures on the screen are
+// fetched: the rest (rows further down, tiles past the edge) come after it.
+const held = [];
+let looking = false;
+function onScreen(img) {
+  if (!img.getBoundingClientRect) return false;
+  const r = img.getBoundingClientRect();
+  return r.width > 0 && r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight;
+}
+function sortOut() {
+  looking = false;
+  if (openingUp()) queue.splice(0).forEach(job => (onScreen(job.img) ? queue : held).push(job));
+  pump(true);
+}
+afterOpening().then(() => { queue.unshift(...held.splice(0)); pump(); });
+
+function pump(sorted) {
+  // A frame on, when the rows just built are in the page.
+  if (openingUp() && sorted !== true) {
+    if (!looking && queue.length) { looking = true; requestAnimationFrame(sortOut); }
+    return;
+  }
   while (active < MAX_ACTIVE && queue.length) {
     const job = queue.pop();
     if (job.img._want !== job.url) continue;

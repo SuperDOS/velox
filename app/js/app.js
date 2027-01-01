@@ -1,4 +1,5 @@
 // Boot: restore the session and go straight to Home when we can; otherwise sign in.
+import { openingOver } from './util/opening.js';
 import { askService } from './shares.js';
 import { trackSettings } from './plex/tracklangs.js';
 import { cachedHomeUsers, loadHomeUsers } from './homeUsers.js';
@@ -218,8 +219,9 @@ export function boot() {
   const splash = document.getElementById('splash');
   const remove = () => {
     if (splash.parentNode) splash.parentNode.removeChild(splash);
+    openingOver();
     const went = window.veloxOpening && window.veloxOpening.went;
-    if (went) log('startup animation: ' + went[1] + ' of ' + went[0] + ' frames late, the longest ' + went[2] + ' ms');
+    if (went) log('startup animation: ' + went[1] + ' of ' + went[0] + ' frames late, the longest ' + went[2] + ' ms' + (went[3].length ? ', at ' + went[3].join(' ') : ''));
   };
   // The background now, for the next start's first moments (opening.js).
   store.set('splashBg', getComputedStyle(document.documentElement).getPropertyValue('--bg').trim());

@@ -1795,18 +1795,18 @@ var dice = 5, any01 = function () { dice = (dice * 16807) % 2147483647; return d
   }
 
   // Runs one: at the end, says how it went: [frames since Home was there, how
-  // many of them late, the longest in ms].
+  // many of them late, the longest in ms, and when they came].
   // Returns what app.js's word that Home is there calls.
   function run(canvas, style, bg, say, drawer) {
     // The one the graphics chip draws whole; where it can't, another.
     var gl = style === 'code' ? canvas.getContext('webgl', { antialias: false, depth: false }) : null;
     if (style === 'code' && !gl) style = 'moon';
-    var d = drawer(gl ? null : canvas.getContext('2d'), style, bg, gl), at = 0, last = 0, shown = -1, going = false, was = true, went = [0, 0, 0];
+    var d = drawer(gl ? null : canvas.getContext('2d'), style, bg, gl), at = 0, last = 0, shown = -1, going = false, was = true, went = [0, 0, 0, []];
     var next = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : function (f) { setTimeout(function () { f(performance.now()); }, 16); };
     function tick(now) {
       // A stall holds it up for a moment instead of skipping a piece of it.
       if (last) at += Math.min(0.1, Math.max(0, (now - last) / 1000));
-      if (shown > d.hold) { went[0]++; if (now - last > 25) went[1]++; went[2] = Math.max(went[2], Math.round(now - last)); }
+      if (shown > d.hold) { went[0]++; if (now - last > 25) { went[1]++; went[3].push(at.toFixed(2)); } went[2] = Math.max(went[2], Math.round(now - last)); }
       last = now;
       var ready = d.ready(9, at >= d.hold);
       if (!going || !ready) at = Math.min(at, d.hold);
