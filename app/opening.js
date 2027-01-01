@@ -13,7 +13,8 @@
   // The theme's background as it was last time: the theme itself comes later.
   var bg = saved('splashBg', '');
   if (bg) document.documentElement.style.setProperty('--bg', bg);
-  var STYLES = ['fly', 'facade', 'dominoes', 'lever', 'tumbleweed', 'fin', 'ufo', 'boulder', 'drift', 'ring', 'warp', 'axe'];
+  var STYLES = ['fly', 'facade', 'dominoes', 'lever', 'tumbleweed', 'fin', 'ufo', 'boulder', 'drift', 'ring', 'warp', 'axe',
+    'steps', 'barrel', 'moon', 'code'];
   var style = saved('pref:startupStyle', 'classic');
   if (style === 'classic') return;
   // Which one it'll be is a surprise, and never the one before. (?fin and so
@@ -770,40 +771,67 @@ var dice = 5, any01 = function () { dice = (dice * 16807) % 2147483647; return d
 
     // An axe comes through the door VELOX is on, blow by blow, until the door
     // gives way: behind it is Home.
-    // Each blow: when, where, half as wide and high as the hole, how the blade leans.
-    var BLOWS = [[0.84, 650, 10, 74, 230, 0.1], [1.14, -105, 190, 80, 250, -0.12], [1.42, 600, 370, 105, 230, 0.16], [1.68, 262, 60, 125, 400, -0.06]];
-    var DOOR, BLADE, CHIP;
+    // Each blow: when, where, half as wide and high as the hole, how the blade
+    // leans. The right-hand panel first.
+    var BLOWS = [[0.84, 560, -190, 78, 165, 0.1], [1.12, 455, -205, 84, 160, -0.1], [1.4, 62, -195, 112, 168, 0.14], [1.68, 268, 70, 120, 400, -0.06]];
+    var DOOR, ROOM, BLADE, CHIP, HALVES = null, DL = -240, DR = 800; // the door's sides
     if (style === 'axe') {
-      DOOR = picture(1280, 720, function () {});
+      DOOR = picture(780, 840, function () {});
+      ROOM = picture(960, 540, function () {});
       JOBS.push(function () {
         var g = DOOR.getContext('2d'), seed = 11;
         function any() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
-        function wood(x, y, w, h, base, along) { // a board, with its grain
+        g.scale(0.75, 0.75); g.translate(-DL, 430);
+        g.fillStyle = '#CFC8B6'; g.fillRect(DL, -430, 1040, 1120);
+        // Brush strokes in the paint: up and down, and along the rail.
+        function brushed(x, y, w, h, along) {
           g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip();
-          g.fillStyle = base; g.fillRect(x, y, w, h);
-          for (var k = 0, wide = along ? h : w; k < wide / 2.2; k++) {
-            var p = any() * wide, bend = 10 * (any() - 0.5), q = 0.05 + 0.13 * any();
-            g.strokeStyle = any() < 0.62 ? 'rgba(25,10,2,' + q + ')' : 'rgba(255,205,150,' + q * 0.6 + ')'; g.lineWidth = 0.6 + 1.7 * any();
-            g.beginPath();
-            if (along) { g.moveTo(x, y + p); g.bezierCurveTo(x + w * 0.3, y + p + bend, x + w * 0.7, y + p - bend, x + w, y + p + bend); }
-            else { g.moveTo(x + p, y); g.bezierCurveTo(x + p + bend, y + h * 0.3, x + p - bend, y + h * 0.7, x + p + bend, y + h); }
-            g.stroke();
+          for (var k = 0; k < (along ? h : w) / 3; k++) {
+            g.fillStyle = any() < 0.5 ? 'rgba(90,78,58,' + 0.07 * any() + ')' : 'rgba(255,255,248,' + 0.13 * any() + ')';
+            if (along) g.fillRect(x, y + any() * h, w, 1 + 2 * any()); else g.fillRect(x + any() * w, y, 1 + 2 * any(), h);
           }
           g.restore();
         }
-        [0, 1, 2, 3].forEach(function (k) { wood(k * 320, 0, 320, 720, ['#5E3A20', '#64401F', '#5A371D', '#623D22'][k]); });
-        // Panels let into it, their edges catching the light from above.
-        [[60, 40, 500, 150], [720, 40, 500, 150], [60, 500, 500, 180], [720, 500, 500, 180]].forEach(function (b) {
-          g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(b[0] - 12, b[1] - 12, b[2] + 24, b[3] + 24);
-          g.fillStyle = 'rgba(255,200,140,0.28)'; g.fillRect(b[0] - 12, b[1] + b[3] + 8, b[2] + 24, 4);
-          wood(b[0], b[1], b[2], b[3], '#6B4425');
-          g.strokeStyle = 'rgba(255,205,150,0.25)'; g.lineWidth = 3; g.strokeRect(b[0] + 22, b[1] + 22, b[2] - 44, b[3] - 44);
-          g.strokeStyle = 'rgba(0,0,0,0.35)'; g.strokeRect(b[0] + 19, b[1] + 19, b[2] - 38, b[3] - 38);
+        brushed(DL, -430, 1040, 1120); brushed(DL + 95, 5, 850, 250, true);
+        g.fillStyle = 'rgba(70,58,40,0.28)'; g.fillRect(DL + 95, 4, 850, 2); g.fillRect(DL + 95, 255, 850, 2);
+        // The panels: let in, with a moulding round them, raised in the middle.
+        [[-145, -520, 385, 510], [320, -520, 385, 510], [-145, 272, 385, 520], [320, 272, 385, 520]].forEach(function (b) {
+          [[0, '#8F8774', '#F1ECDC'], [9, '#B9B19D', '#DDD6C4'], [18, '#7E7663', '#E6E0CF']].forEach(function (m) {
+            var x = b[0] + m[0], y = b[1] + m[0], w = b[2] - 2 * m[0], h = b[3] - 2 * m[0], t = 9;
+            fillIn([[x, y], [x + w, y], [x + w - t, y + t], [x + t, y + t], [x + t, y + h - t], [x, y + h]], m[1]);
+            fillIn([[x + w, y], [x + w, y + h], [x, y + h], [x + t, y + h - t], [x + w - t, y + h - t], [x + w - t, y + t]], m[2]);
+          });
+          g.fillStyle = '#C6BFAC'; g.fillRect(b[0] + 27, b[1] + 27, b[2] - 54, b[3] - 54);
+          brushed(b[0] + 27, b[1] + 27, b[2] - 54, b[3] - 54);
+          g.fillStyle = '#D3CCBA'; g.fillRect(b[0] + 58, b[1] + 58, b[2] - 116, b[3] - 116);
+          brushed(b[0] + 58, b[1] + 58, b[2] - 116, b[3] - 116);
+          g.strokeStyle = 'rgba(80,68,48,0.35)'; g.lineWidth = 2; g.strokeRect(b[0] + 58, b[1] + 58, b[2] - 116, b[3] - 116);
         });
-        wood(0, 232, 1280, 228, '#573419', true);
-        g.fillStyle = 'rgba(0,0,0,0.45)'; g.fillRect(0, 228, 1280, 5); g.fillRect(0, 459, 1280, 5);
-        var f = g.createRadialGradient(640, 330, 150, 640, 360, 800);
-        f.addColorStop(0, 'rgba(0,0,0,0)'); f.addColorStop(1, 'rgba(0,0,0,0.78)'); g.fillStyle = f; g.fillRect(0, 0, 1280, 720);
+        function fillIn(points, colour) { g.fillStyle = colour; g.beginPath(); points.forEach(function (p) { g.lineTo(p[0], p[1]); }); g.fill(); }
+        // The knob and its plate.
+        g.fillStyle = '#6E5524'; g.fillRect(736, 70, 38, 150);
+        var k = g.createRadialGradient(746, 122, 3, 755, 132, 30);
+        k.addColorStop(0, '#FFF3C4'); k.addColorStop(0.35, '#C79A3B'); k.addColorStop(1, '#4E3810');
+        g.fillStyle = k; g.beginPath(); g.arc(755, 132, 27, 0, 7); g.fill();
+        // A lamp somewhere above; the rest in shade.
+        var f = g.createRadialGradient(280, 30, 180, 280, 130, 800);
+        f.addColorStop(0, 'rgba(40,22,8,0.05)'); f.addColorStop(1, 'rgba(22,12,6,0.72)'); g.fillStyle = f; g.fillRect(DL, -430, 1040, 1120);
+      });
+      // The wall round the door, and its frame; where the door is, nothing.
+      JOBS.push(function () {
+        var g = ROOM.getContext('2d');
+        g.scale(0.5, 0.5); g.translate(-X0, -Y0);
+        g.fillStyle = '#4A4136'; g.fillRect(X0, Y0, W, H);
+        for (var x = X0; x < X0 + W; x += 48) { g.fillStyle = 'rgba(0,0,0,0.13)'; g.fillRect(x, Y0, 24, H); }
+        [[DL - 62, 62], [DR, 62]].forEach(function (b, i) {
+          g.fillStyle = '#A9A18E'; g.fillRect(b[0], Y0, b[1], H);
+          g.fillStyle = 'rgba(255,250,235,0.35)'; g.fillRect(b[0] + 8, Y0, 5, H);
+          g.fillStyle = 'rgba(0,0,0,0.4)'; g.fillRect(b[0] + 44, Y0, 4, H); g.fillRect(i ? b[0] : b[0] + 56, Y0, 6, H);
+        });
+        var f = g.createRadialGradient(280, 60, 300, 280, 130, 1120);
+        f.addColorStop(0, 'rgba(12,7,4,0.25)'); f.addColorStop(1, 'rgba(8,5,3,0.9)'); g.fillStyle = f; g.fillRect(X0, Y0, W, H);
+        g.fillStyle = '#0C0906'; g.fillRect(DL - 4, Y0, DR - DL + 8, H);
+        g.clearRect(DL + 14, Y0, DR - DL - 28, H); // a little in over the door's edges
       });
       // The head of the axe, its edge towards the left.
       BLADE = picture(300, 420, function (g) {
@@ -812,7 +840,8 @@ var dice = 5, any01 = function () { dice = (dice * 16807) % 2147483647; return d
         g.fillStyle = f; g.beginPath(); g.moveTo(62, 8); g.quadraticCurveTo(-34, 210, 62, 412); g.quadraticCurveTo(140, 292, 290, 276); g.lineTo(290, 144); g.quadraticCurveTo(140, 128, 62, 8); g.fill();
         g.strokeStyle = 'rgba(255,255,255,0.7)'; g.lineWidth = 3; g.beginPath(); g.moveTo(62, 12); g.quadraticCurveTo(-30, 210, 62, 408); g.stroke();
       });
-      CHIP = picture(64, 20, function (g) { g.fillStyle = '#DDB47C'; g.beginPath(); g.moveTo(0, 9); g.lineTo(40, 1); g.lineTo(64, 8); g.lineTo(44, 17); g.lineTo(12, 15); g.fill(); g.fillStyle = '#9C6A38'; g.fillRect(12, 11, 32, 3); });
+      // A splinter: bare wood, paint still on one side.
+      CHIP = picture(64, 20, function (g) { g.fillStyle = '#C08A4E'; g.beginPath(); g.moveTo(0, 9); g.lineTo(40, 1); g.lineTo(64, 8); g.lineTo(44, 17); g.lineTo(12, 15); g.fill(); g.fillStyle = '#E4DDCB'; g.beginPath(); g.moveTo(2, 9); g.lineTo(40, 2); g.lineTo(62, 8); g.lineTo(30, 9); g.fill(); });
     }
     // Torn along the grain: splinters up and down, each its own length.
     function torn(b, k, more) {
@@ -825,38 +854,53 @@ var dice = 5, any01 = function () { dice = (dice * 16807) % 2147483647; return d
       }
       return up.concat(down);
     }
-    var CRACK = [[262, -520], [240, -330], [275, -190], [238, -60], [285, 60], [245, 190], [280, 330], [250, 470], [270, 800]];
+    var CRACK = [[262, -430], [240, -330], [275, -190], [238, -60], [285, 60], [245, 190], [280, 330], [250, 470], [270, 690]];
     function axe() {
-      var fall = Math.pow(ramp(1.84, 2.5), 2), shake = 0;
-      BLOWS.forEach(function (b) { if (s > b[0]) shake += 15 * Math.sin((s - b[0]) * 75) * Math.exp(-(s - b[0]) * 15); });
-      if (s <= 0.5 && !JOBS.length) warm([DOOR, BLADE, CHIP]);
+      var fall = Math.pow(ramp(1.84, 2.5), 2), shake = 0, light = smooth(ramp(0.5, 0.78)), blows = BLOWS.filter(function (b) { return s >= b[0]; });
+      BLOWS.forEach(function (b) { if (s > b[0]) shake += 13 * Math.sin((s - b[0]) * 75) * Math.exp(-(s - b[0]) * 15); });
+      if (s <= 0.5) { dark(); if (!JOBS.length) warm([DOOR, ROOM, BLADE, CHIP]); for (var n = 0; n < 5; n++) letter(n); return; }
       var door = function () {
-        dark();
-        ctx.globalAlpha = smooth(ramp(0.5, 0.78)); ctx.drawImage(DOOR, X0 - 20, Y0 - 20, W + 40, H + 40); ctx.globalAlpha = 1;
-        for (var i = 0; i < 5; i++) letter(i);
-        BLOWS.forEach(function (b, k) { if (s >= b[0]) { fill(torn(b, k, 13), '#3A210F'); fill(torn(b, k, 9), '#D8AC72'); } });
-        BLOWS.forEach(function (b, k) { if (s >= b[0]) cut(torn(b, k, 0)); });
+        ctx.globalAlpha = light; ctx.drawImage(DOOR, DL, -430, 1040, 1120); ctx.globalAlpha = 1;
+        LETTERS.forEach(function (l, i) { // painted on it: dark, now that what's behind is pale
+          ctx.fillStyle = i ? mixed([255, 247, 230], [44, 28, 20], light) : ORANGE;
+          ctx.beginPath(); trace(l); if (i === 3) trace(HOLE); ctx.fill('evenodd');
+        });
+        blows.forEach(function (b) { var k = BLOWS.indexOf(b); fill(torn(b, k, 15), '#8D8571'); fill(torn(b, k, 11), '#7A4A20'); fill(torn(b, k, 8), '#D6A264'); });
+        blows.forEach(function (b) { cut(torn(b, BLOWS.indexOf(b), 0)); });
       };
       ctx.save(); ctx.translate(shake, shake * 0.4);
-      if (!fall) door();
-      else if (fall < 1) [-1, 1].forEach(function (way) { // in two, each half off to its side
-        ctx.save();
-        ctx.translate(way * 1500 * fall, 420 * fall); ctx.translate(262, 700); ctx.rotate(way * 0.75 * fall); ctx.translate(-262, -700);
-        ctx.beginPath(); ctx.moveTo(way < 0 ? X0 - 40 : X0 + W + 40, -520); CRACK.forEach(function (p) { ctx.lineTo(p[0], p[1]); }); ctx.lineTo(way < 0 ? X0 - 40 : X0 + W + 40, 800); ctx.clip();
-        door();
-        ctx.restore();
-      });
-      BLOWS.forEach(function (b, k) {
-        var t = s - b[0];
-        if (t < 0 || t > 0.75) return;
+      // In through the doorway at the end.
+      ctx.translate(280, 130); ctx.scale(1 + 1.5 * fall, 1 + 1.5 * fall); ctx.translate(-280, -130);
+      if (light < 1) dark();
+      if (s < 1.84) door();
+      ctx.globalAlpha = light; ctx.drawImage(ROOM, X0 - 20, Y0 - 11, W + 40, H + 22); ctx.globalAlpha = 1;
+      if (s >= 1.84 && fall < 1) {
+        // The door in two, each half a picture of its own: drawn the once.
+        if (!HALVES) HALVES = [-1, 1].map(function (way) {
+          return picture(780, 840, function (g) {
+            var whole = ctx;
+            ctx = g; g.scale(0.75, 0.75); g.translate(-DL, 430);
+            g.beginPath(); g.moveTo(way < 0 ? DL : DR, -430); CRACK.forEach(function (p) { g.lineTo(p[0], p[1]); }); g.lineTo(way < 0 ? DL : DR, 690); g.clip();
+            door(); ctx = whole;
+          });
+        });
+        HALVES.forEach(function (half, i) {
+          var way = i ? 1 : -1;
+          ctx.save(); ctx.translate(262 + way * 900 * fall, 700 + 420 * fall); ctx.rotate(way * 0.8 * fall); ctx.translate(-262, -700);
+          ctx.drawImage(half, DL, -430, 1040, 1120); ctx.restore();
+        });
+      }
+      blows.forEach(function (b) {
+        var k = BLOWS.indexOf(b), t = s - b[0], off = t + 0.09;
+        if (t > 0.75) return;
         // Through it comes, sticks a moment, and is pulled back.
         var out = 1 - smooth(ramp(b[0] + 0.1, b[0] + 0.2));
         if (out > 0) {
           ctx.save(); ctx.translate(b[1], b[2]); ctx.rotate(b[5]); ctx.scale(k % 2 ? -1 : 1, 1);
-          put(BLADE, 30 * (1 - out), 0, 250 * (0.4 + 0.6 * out), 350 * (0.55 + 0.45 * out), Math.min(1, out * 2)); ctx.restore();
+          put(BLADE, 30 * (1 - out), 0, 235 * (0.4 + 0.6 * out), 330 * (0.55 + 0.45 * out), Math.min(1, out * 2)); ctx.restore();
         }
         for (var c = 0; c < 12; c++) {
-          var a = c * 2.4 + k, v = 320 + 110 * (c % 5), off = t + 0.09;
+          var a = c * 2.4 + k, v = 320 + 110 * (c % 5);
           ctx.save(); ctx.translate(b[1] + Math.cos(a) * v * off * 1.9, b[2] + Math.sin(a) * v * off * 1.5 - 120 * t + 1500 * t * t); ctx.rotate(a + t * (9 - c % 7 * 3));
           put(CHIP, 0, 0, 34 + 8 * (c % 6), 11 + 2 * (c % 4), 1 - ramp(b[0] + 0.5, b[0] + 0.75)); ctx.restore();
         }
@@ -864,14 +908,271 @@ var dice = 5, any01 = function () { dice = (dice * 16807) % 2147483647; return d
       ctx.restore();
     }
 
-    var draw = { fly: fly, facade: facade, dominoes: dominoes, lever: lever, tumbleweed: tumbleweed, fin: fin, ufo: ufo, boulder: boulder, drift: drift, ring: ring, warp: warp, axe: axe }[style];
-    var hold = { fly: 0.58, facade: 0.4, dominoes: 0.55, lever: 0.6, tumbleweed: 1.2, fin: 1.2, ufo: 0.5, boulder: 0.5, drift: 0.5, ring: 0.5, warp: 0.5, axe: 0.5 }[style];
+    // Something heavy comes this way: at each step the picture shivers in
+    // rings, like water in a glass. The last one comes down right here.
+    var STEPS = [0.58, 0.98, 1.38], PRINT = [], SHARDS = [], FINE = [];
+    if (style === 'steps') {
+      // The foot: three thick toes, a claw's mark off the end of each, and a heel.
+      // Each: where it starts, which way, how long, how wide.
+      [[280, 330, -90, 440, 80], [262, 330, -130, 380, 70], [298, 330, -50, 380, 70], [280, 230, 90, 215, 108]].forEach(function (t, k) {
+        var a = t[2] * Math.PI / 180, at = function (along, side) { return [t[0] + along * Math.cos(a) - side * Math.sin(a), t[1] + along * Math.sin(a) + side * Math.cos(a)]; }, l = [], back = [];
+        for (var i = 0; i <= 16; i++) { var q = i / 16, w = t[4] * (k === 3 ? 1 : 0.8 + 0.28 * Math.sin(Math.PI * Math.pow(q, 1.3))) * Math.sqrt(1 - Math.pow(q, k === 3 ? 3 : 4)); l.push(at(t[3] * q, w)); back.unshift(at(t[3] * q, -w)); }
+        PRINT.push(l.concat(back));
+        if (k < 3) PRINT.push([at(t[3] + 8, 30), at(t[3] + 84, 5), at(t[3] + 8, -30)]);
+      });
+      // The dark in pieces round it: rings of corners, shifted a little each.
+      var RINGS = [0, 190, 430, 780, 1500], corner = function (r, a) { a = (a + 13) % 13; var j = ((a * 7 + r * 5) % 9) / 9 - 0.5; var t = (a + 0.75 * j) * Math.PI / 6.5, f = RINGS[r] * (1 + 0.5 * j); return [280 + f * Math.cos(t), 130 + f * Math.sin(t)]; };
+      for (var r = 0; r < 4; r++) for (n = 0; n < 13; n++) SHARDS.push(r ? [corner(r, n), corner(r + 1, n), corner(r + 1, n + 1), corner(r, n + 1)] : [[280, 130], corner(1, n), corner(1, n + 1)]);
+      // The letters with points all along their sides, so they can ripple.
+      FINE = LETTERS.concat([HOLE]).map(function (l) {
+        var out = [];
+        l.forEach(function (p, i) {
+          var q = l[(i + 1) % l.length], m = Math.max(1, Math.round(Math.sqrt(Math.pow(q[0] - p[0], 2) + Math.pow(q[1] - p[1], 2)) / 14));
+          for (var k = 0; k < m; k++) out.push([p[0] + (q[0] - p[0]) * k / m, p[1] + (q[1] - p[1]) * k / m]);
+        });
+        return out;
+      });
+    }
+    function steps() {
+      var shake = 0, down = ramp(1.62, 1.67), fall = ramp(1.86, 2.5);
+      STEPS.concat([1.64]).forEach(function (t, i) { if (s > t) shake += (5 + 5 * i) * Math.sin((s - t) * 62) * Math.exp(-(s - t) * 11); });
+      ctx.save(); ctx.translate(shake * 0.3, shake);
+      // How far a point is pushed out from the middle by the rings going by.
+      var push = function (p) {
+        var dx = p[0] - 280, dy = p[1] - 130, d = Math.sqrt(dx * dx + dy * dy) || 1, o = 0;
+        STEPS.forEach(function (t, i) { var q = s - t; if (q > 0 && q < 0.8) o += (7 + 4 * i) * Math.sin((d - q * 900) / 26) * Math.exp(-Math.pow((d - q * 620) / 170, 2)) * (1 - q / 0.8); });
+        return [p[0] + dx / d * o, p[1] + dy / d * o];
+      };
+      var word = function () {
+        LETTERS.forEach(function (l, i) {
+          ctx.globalAlpha = come(i); ctx.fillStyle = i ? CREAM : ORANGE;
+          ctx.beginPath(); trace(FINE[i].map(push)); if (i === 3) trace(FINE[5].map(push)); ctx.fill('evenodd');
+        });
+        ctx.globalAlpha = 1;
+      };
+      if (!fall) { ctx.fillStyle = bg; ctx.fillRect(X0 - 30, Y0 - 30, W + 60, H + 60); word(); }
+      else SHARDS.forEach(function (shard, k) { // the nearest go first
+        var wait = 0.36 * Math.floor(k / 13) / 3 + 0.1 * ((k * 5) % 7) / 7, p = Math.max(0, (fall - wait) / (1 - wait)), far = 1500 * p * p;
+        if (far > 1400) return;
+        var mx = 0, my = 0; shard.forEach(function (c) { mx += c[0] / shard.length; my += c[1] / shard.length; });
+        turned((k % 2 ? 1 : -1) * 70 * p * p, mx, my, (mx - 280) * 0.3 * p, far, function () {
+          fill(shard, bg);
+          ctx.strokeStyle = 'rgba(190,215,230,0.45)'; ctx.lineWidth = 2; ctx.beginPath(); trace(shard); ctx.stroke();
+        });
+      });
+      if (fall > 0) LETTERS.forEach(function (l, i) { // the letters go with the pieces
+        var p = Math.max(0, fall - 0.05 * ((i * 3) % 5)); if (p < 0.8) turned((i % 2 ? 80 : -70) * p, l[0][0] + 30, 130, (i - 2) * 160 * p, 1700 * p * p, function () { letter(i); });
+      });
+      // The rings themselves, as light on water.
+      ctx.lineWidth = 3;
+      STEPS.forEach(function (t, i) {
+        var q = s - t;
+        if (q < 0 || q > 0.8) return;
+        for (var k = 0; k < 4; k++) {
+          var rr = q * 900 - k * 82;
+          if (rr < 20) continue;
+          ctx.strokeStyle = 'rgba(190,222,240,' + (0.62 * (1 - q / 0.8) * (1 - k / 5)).toFixed(3) + ')';
+          ctx.beginPath(); ctx.ellipse(280, 130, rr, rr, 0, 0, 7); ctx.stroke();
+        }
+      });
+      if (down > 0 && !fall) {
+        // The foot comes down: cracks run from it, and there's light in the print.
+        var run = ramp(1.64, 1.84);
+        ctx.strokeStyle = 'rgba(200,222,235,0.75)'; ctx.lineWidth = 3; ctx.beginPath();
+        SHARDS.forEach(function (c, k) { if (Math.floor(k / 13) >= 4 * run) return; ctx.moveTo(c[0][0], c[0][1]); ctx.lineTo(c[1][0], c[1][1]); if (k > 12 && (k * 7) % 5 < 2) ctx.lineTo(c[2][0], c[2][1]); });
+        ctx.stroke();
+      }
+      if (down > 0) {
+        var big = 1.5 - 0.5 * down, seen = function (p) { return [280 + (p[0] - 280) * big, 130 + (p[1] - 130) * big]; };
+        ctx.globalCompositeOperation = 'destination-out'; ctx.globalAlpha = down; ctx.fillStyle = '#000';
+        PRINT.forEach(function (part) { ctx.beginPath(); trace(part.map(seen)); ctx.fill(); });
+        ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+      }
+      ctx.restore();
+    }
+
+    // A white dot goes along the screen to the O and opens into the barrel of
+    // a gun. Red runs down over it, and Home is at the other end.
+    var BARREL, INNER = 0.17;
+    if (style === 'barrel') {
+      BARREL = picture(1200, 1200, function (g) {
+        g.translate(600, 600); g.fillStyle = '#0A0A0B'; g.beginPath(); g.arc(0, 0, 600, 0, 7); g.fill();
+        // Grooves going round as they go out.
+        for (var k = 0; k < 14; k++) {
+          for (var part = 0; part < 2; part++) {
+            var from = (k + part * 0.5) * Math.PI / 7, pts = [], back = [];
+            for (var i = 0; i <= 24; i++) {
+              var t = i / 24, rr = 600 * (INNER + (1 - INNER) * t), tw = 1.5 * Math.pow(t, 0.7);
+              pts.push([rr * Math.cos(from + tw), rr * Math.sin(from + tw)]);
+              back.unshift([rr * Math.cos(from + tw + Math.PI / 14), rr * Math.sin(from + tw + Math.PI / 14)]);
+            }
+            var f = g.createRadialGradient(0, 0, 600 * INNER, 0, 0, 600);
+            (part ? ['#8C9196', '#4B4F54', '#1C1E21', '#08090A'] : ['#F2F4F6', '#8B9096', '#3A3D42', '#101113']).forEach(function (c, j) { f.addColorStop(j / 3, c); });
+            g.fillStyle = f; g.beginPath(); pts.concat(back).forEach(function (p) { g.lineTo(p[0], p[1]); }); g.fill();
+          }
+        }
+        g.strokeStyle = 'rgba(0,0,0,0.55)'; g.lineWidth = 7; g.beginPath(); g.arc(0, 0, 600 * INNER + 3, 0, 7); g.stroke();
+        g.globalCompositeOperation = 'destination-out'; g.beginPath(); g.arc(0, 0, 600 * INNER, 0, 7); g.fill();
+      });
+    }
+    function barrel() {
+      var at = 0.52, go = ramp(1.8, 2.45), wide = smooth(ramp(1.02, 1.3)), x = 369.5 - 89.5 * smooth(ramp(1.1, 1.5)) + 16 * Math.sin((s - 1.1) * 4) * wide * (1 - go), y = 130;
+      var hole = (24 + 191 * wide) * Math.exp(2 * go * go);
+      dark();
+      if (s <= 0.5) warm([BARREL]);
+      [0, 1, 2, 4].forEach(function (i) { letter(i, come(i) * (1 - ramp(0.8, 1.05))); });
+      if (s < 1.02) {
+        letter(3);
+        // It goes in leaps, each one left behind for a moment.
+        for (var k = 0; k < 5; k++) {
+          var t = at + 0.1 * k, px = k === 4 ? 369.5 : X0 + 130 + k * 232;
+          if (s >= t) { ctx.globalAlpha = k === 4 ? 1 : 1 - ramp(t + 0.06, t + 0.26); ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc(px, y, 24, 0, 7); ctx.fill(); }
+        }
+        ctx.globalAlpha = 1;
+        return;
+      }
+      ctx.fillStyle = '#F4F4F1'; ctx.beginPath(); ctx.arc(x, y, hole + 2, 0, 7); ctx.fill();
+      turned(0, 369.5, 130, x - 369.5, 0, function () { ctx.globalAlpha = 1 - ramp(1.75, 1.9); ctx.fillStyle = '#111214'; ctx.beginPath(); trace(LETTERS[3]); trace(HOLE); ctx.fill('evenodd'); ctx.globalAlpha = 1; });
+      var size = hole / INNER * 2;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(0.5 * (s - 1.02)); put(BARREL, 0, 0, size, size, ramp(1.02, 1.16)); ctx.restore();
+      var red = ramp(1.46, 1.92);
+      if (red > 0) { // uneven at its lower edge, as it runs
+        ctx.globalAlpha = 0.86; ctx.fillStyle = '#A80E12'; ctx.beginPath(); ctx.moveTo(X0, Y0);
+        for (var c = 0; c <= 120; c++) ctx.lineTo(X0 + c * 16, Y0 - 250 + 1480 * Math.pow(red, 1.5) + (70 * Math.sin(c * 0.19) + 46 * Math.sin(c * 0.43 + 1) + 130 * Math.pow(Math.abs(Math.sin(c * 0.21 + 2)), 7)) * (0.5 + 0.5 * red));
+        ctx.lineTo(X0 + W, Y0); ctx.fill(); ctx.globalAlpha = 1;
+      }
+      var open = smooth(ramp(1.76, 1.98));
+      if (open > 0) { ctx.globalCompositeOperation = 'destination-out'; ctx.globalAlpha = open; ctx.beginPath(); ctx.arc(x, y, hole, 0, 7); ctx.fill(); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; }
+    }
+
+    // A great moon comes up behind VELOX, a bicycle flies over it, and the
+    // moon grows into Home.
+    var MOON, BIKE, TREES, SHEEN;
+    if (style === 'moon') {
+      SHEEN = spot('190,210,255', 0.3);
+      MOON = picture(720, 720, function (g) {
+        g.beginPath(); g.arc(360, 360, 358, 0, 7); g.clip();
+        var f = g.createRadialGradient(300, 280, 60, 360, 360, 370);
+        f.addColorStop(0, '#FFFDF0'); f.addColorStop(0.7, '#EFE9D2'); f.addColorStop(1, '#BDB79F'); g.fillStyle = f; g.fillRect(0, 0, 720, 720);
+        // Its seas, soft at the edges, and some craters.
+        [[250, 210, 120], [330, 170, 90], [180, 320, 100], [420, 250, 84], [500, 340, 70], [300, 400, 60], [230, 470, 74], [540, 220, 52]].forEach(function (m) {
+          var t = g.createRadialGradient(m[0], m[1], m[2] * 0.35, m[0], m[1], m[2]); t.addColorStop(0, 'rgba(146,142,128,0.5)'); t.addColorStop(1, 'rgba(146,142,128,0)'); g.fillStyle = t; g.fillRect(0, 0, 720, 720);
+        });
+        for (var k = 0; k < 34; k++) {
+          var a = k * 2.4, d = 330 * Math.sqrt(k / 34), x = 360 + d * Math.cos(a), y = 360 + d * Math.sin(a), rr = 4 + (k * 7) % 15;
+          g.fillStyle = 'rgba(120,114,98,0.22)'; g.beginPath(); g.arc(x, y, rr, 0, 7); g.fill();
+          g.strokeStyle = 'rgba(255,255,245,0.5)'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, rr, 0.4, 2.6); g.stroke();
+        }
+      });
+      // Someone in a hood on a bicycle, with someone small in the basket.
+      BIKE = picture(420, 320, function (g) {
+        g.fillStyle = g.strokeStyle = '#060A14'; g.lineCap = g.lineJoin = 'round';
+        function line(w, points) { g.lineWidth = w; g.beginPath(); points.forEach(function (p) { g.lineTo(p[0], p[1]); }); g.stroke(); }
+        [[100, 238], [310, 238]].forEach(function (c) {
+          g.lineWidth = 8; g.beginPath(); g.arc(c[0], c[1], 62, 0, 7); g.stroke();
+          g.lineWidth = 1.5; for (var k = 0; k < 9; k++) { g.beginPath(); g.moveTo(c[0], c[1]); g.lineTo(c[0] + 60 * Math.cos(k * 0.698), c[1] + 60 * Math.sin(k * 0.698)); g.stroke(); }
+        });
+        line(8, [[100, 238], [150, 160], [270, 158], [192, 240], [100, 238]]); line(8, [[192, 240], [144, 142]]); line(8, [[310, 238], [266, 128], [286, 116]]); line(11, [[124, 140], [164, 138]]);
+        // Legs, back, arms and the hood.
+        line(25, [[150, 130], [216, 168], [196, 226]]); line(13, [[196, 232], [220, 236]]);
+        line(42, [[152, 118], [184, 66]]); line(17, [[190, 76], [232, 118], [280, 116]]);
+        g.beginPath(); g.ellipse(202, 36, 29, 32, 0.25, 0, 7); g.fill(); g.beginPath(); g.moveTo(176, 24); g.lineTo(160, 62); g.lineTo(196, 70); g.fill();
+        // The basket, and a wide head under a cloth.
+        g.beginPath(); g.moveTo(286, 112); g.lineTo(366, 112); g.lineTo(354, 166); g.lineTo(296, 166); g.fill();
+        g.beginPath(); g.ellipse(326, 84, 34, 22, -0.1, 0, 7); g.fill(); g.beginPath(); g.moveTo(294, 88); g.lineTo(290, 118); g.lineTo(364, 118); g.lineTo(358, 84); g.fill();
+      });
+      TREES = picture(960, 190, function (g) {
+        g.fillStyle = '#04070F';
+        for (var k = 0; k < 46; k++) {
+          var x = k * 21.5, h = 62 + (k * 37) % 74 + 34 * Math.abs(k - 23) / 23, w = h * 0.24;
+          for (var t = 0; t < 4; t++) { g.beginPath(); g.moveTo(x, 190 - h + t * h * 0.2); g.lineTo(x + w * (0.45 + 0.2 * t), 190 - h + (t + 1.5) * h * 0.22); g.lineTo(x - w * (0.45 + 0.2 * t), 190 - h + (t + 1.5) * h * 0.22); g.fill(); }
+          g.fillRect(x - 14, 190 - h * 0.25, 28, h);
+        }
+      });
+    }
+    function moon() {
+      var up = 1 - Math.pow(1 - ramp(0.5, 1.15), 2.4), go = ramp(1.78, 2.45), big = 430 * Math.exp(1.7 * go * go), y = 1140 - 1010 * up, night = smooth(ramp(0.5, 1));
+      dark();
+      if (s <= 0.5) warm([MOON, BIKE, TREES, SHEEN]);
+      ctx.fillStyle = '#FFFFFF';
+      STARS.forEach(function (t, i) { ctx.globalAlpha = ramp(0, 0.4) * (0.35 + 0.25 * Math.sin(i * 2 + s * 3)); ctx.fillRect(t[0], t[1], t[2] * 2, t[2] * 2); });
+      ctx.globalAlpha = 1;
+      if (s > 0.5) { put(SHEEN, 280, y, big * 3.4, big * 3.4, 0.34 * night); put(MOON, 280, y, big * 2, big * 2); }
+      var left = 1 - ramp(1.8, 2.05);
+      LETTERS.forEach(function (l, i) { // dark against the moon as it comes up behind them
+        if (left <= 0) return;
+        ctx.globalAlpha = come(i) * left; ctx.fillStyle = mixed(i ? [255, 247, 230] : [217, 95, 14], i ? [16, 24, 46] : [217, 95, 14], smooth(ramp(0.66, 0.84)));
+        ctx.beginPath(); trace(l); if (i === 3) trace(HOLE); ctx.fill('evenodd');
+      });
+      ctx.globalAlpha = 1;
+      var open = smooth(ramp(1.84, 2.15));
+      if (open > 0) { ctx.globalCompositeOperation = 'destination-out'; ctx.globalAlpha = open; ctx.beginPath(); ctx.arc(280, y, big * 0.995, 0, 7); ctx.fill(); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; }
+      // Up over the trees and across, and out the other side.
+      var p = ramp(0.86, 2.05);
+      if (p > 0 && p < 1) turned(-16 + 26 * p, 0, 0, -620 + 1850 * p, 225 - 340 * Math.sin(Math.PI * (0.12 + 0.72 * p)), function () { ctx.drawImage(BIKE, -150, -114, 300, 229); });
+      if (go < 1 && s > 0.5) ctx.drawImage(TREES, X0, Y0 + H - 300 * night + 700 * go * go, W, 320);
+    }
+
+    // VELOX turns into code and runs off down the screen with the rest of it;
+    // behind the rain is Home.
+    var RAIN = [], WORD, FADE, LATE = [];
+    if (style === 'code') {
+      // Signs of our own: a few strokes each on a grid of nine points.
+      var sign = function (g, k, x, y, size) {
+        var at = function (q) { return [x + (q % 3) * size * 0.42, y + Math.floor(q / 3) * size * 0.43]; };
+        g.beginPath();
+        for (var i = 0; i < 3; i++) { var a = at((k * (i + 2) + i * 5) % 9), b = at((k * (i + 3) + i * 2 + 4) % 9); if (a[0] === b[0] && a[1] === b[1]) b = at((k + 5) % 9); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); }
+        g.stroke();
+      };
+      var luck = 23;
+      for (n = 0; n < 48; n++) { luck = (luck * 16807) % 2147483647; LATE.push([luck / 2147483647, 0.8 + 0.5 * ((luck >> 8) % 100) / 100]); }
+      FADE = picture(8, 256, function (g) { var f = g.createLinearGradient(0, 0, 0, 256); f.addColorStop(0, 'rgba(0,0,0,1)'); f.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = f; g.fillRect(0, 0, 8, 256); });
+      for (n = 0; n < 6; n++) RAIN.push(picture(40, 1120, function (g) {
+        g.lineCap = 'round'; g.lineWidth = 3.6;
+        for (var i = 0; i < 28; i++) {
+          var t = i / 27;
+          g.strokeStyle = i === 27 ? '#E9FFF0' : i > 24 ? '#8BFFAE' : 'rgba(' + Math.round(20 + 30 * t) + ',' + Math.round(120 + 120 * t) + ',' + Math.round(50 + 50 * t) + ',' + (0.15 + 0.85 * t).toFixed(2) + ')';
+          sign(g, n * 31 + i * i * 3 + i * 7 + 1, 7, i * 40 + 6, 31);
+        }
+      }));
+      WORD = picture(1122, 520, function (g) {
+        var whole = ctx;
+        ctx = g; g.scale(2, 2); LETTERS.forEach(function (l, i) { ctx.fillStyle = '#0B3A1C'; ctx.beginPath(); trace(l); if (i === 3) trace(HOLE); ctx.fill('evenodd'); }); ctx = whole;
+        g.globalCompositeOperation = 'source-atop'; g.lineCap = 'round'; g.lineWidth = 1.5;
+        for (var i = 0; i < 44; i++) for (var j = 0; j < 16; j++) { g.strokeStyle = (i * 7 + j * 3) % 11 ? '#3DF07A' : '#DFFFE9'; sign(g, i * 13 + j * 29 + 3, i * 13, j * 15 + 20, 12); }
+      });
+    }
+    function code() {
+      var turn = ramp(0.52, 0.8);
+      // Each strip of the screen: how soon, and how fast.
+      var strips = [];
+      for (var k = 0; k < 48; k++) { var t = s - 0.6 - 0.42 * LATE[k][0]; strips.push(t <= 0 ? -1 : (900 * t + 950 * t * t) * LATE[k][1]); }
+      dark();
+      if (s <= 0.5) warm(RAIN.concat([WORD, FADE]));
+      if (turn < 1) for (var i = 0; i < 5; i++) letter(i, come(i) * (1 - turn));
+      // The word comes apart in strips, each off when its rain has got there.
+      for (var c = 0; c < 28; c++) {
+        var go = Math.max(0, s - 1.0 - 0.32 * ((c * 11) % 28) / 28), down = 1700 * go * go;
+        if (turn <= 0 || down > 620) continue;
+        ctx.globalAlpha = turn; ctx.drawImage(WORD, c * 40, 0, 40, 520, c * 20, down, 20, 260 + down * 0.4);
+      }
+      ctx.globalAlpha = 1;
+      // Home where it has rained; then the rain itself.
+      ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = '#000';
+      strips.forEach(function (d, k) { var clear = Math.round(d - 980); if (clear <= 0) return; ctx.fillRect(X0 + k * 40, Y0, 40, clear); ctx.drawImage(FADE, X0 + k * 40, Y0 + clear, 40, 420); });
+      ctx.globalCompositeOperation = 'source-over';
+      strips.forEach(function (d, k) { if (d > 0 && d < 2250) ctx.drawImage(RAIN[k % 6], X0 + k * 40, Y0 + Math.floor((d - 1120) / 20) * 20, 40, 1120); });
+    }
+
+    var draw = { fly: fly, facade: facade, dominoes: dominoes, lever: lever, tumbleweed: tumbleweed, fin: fin, ufo: ufo, boulder: boulder, drift: drift, ring: ring, warp: warp, axe: axe,
+      steps: steps, barrel: barrel, moon: moon, code: code }[style];
+    var hold = { fly: 0.58, facade: 0.4, dominoes: 0.55, lever: 0.6, tumbleweed: 1.2, fin: 1.2, ufo: 0.5, boulder: 0.5, drift: 0.5, ring: 0.5, warp: 0.5, axe: 0.5 }[style] || 0.5;
     var stage = null, next = hold + 0.01;
     return {
       bg: function (c) { bg = c; },
       // VELOX stands (hold) until Home is there; then on to the end.
       hold: hold,
-      end: { fly: 2, fin: 2.37, ufo: 2.6, boulder: 2.35, drift: 2.45, ring: 2.4, warp: 2.4, axe: 2.5 }[style] || 2.2,
+      end: { fly: 2, fin: 2.37, ufo: 2.6, boulder: 2.35, drift: 2.45, ring: 2.4, warp: 2.4, axe: 2.5, steps: 2.5, barrel: 2.45, moon: 2.45, code: 2.4 }[style] || 2.2,
       // Whether all it needs is drawn; until then VELOX stands. Standing, it
       // also goes through the rest once out of sight, a moment a frame: a TV
       // stops for a tenth of a second at each sort of shape it hasn't drawn yet.
