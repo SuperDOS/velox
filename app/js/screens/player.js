@@ -20,7 +20,7 @@ import { clearLogo } from './home.js';
 import * as router from '../router.js';
 import { log, warn, error } from '../util/log.js';
 import { parseSubtitles, decodeText, AssReader, assTags, CueTrack, cleanSubtitle } from '../player/subtitles.js';
-import { loadLook, applyLook, inkOf, lookSummary, fitted } from '../player/substyle.js';
+import { loadLook, applyLook, inkOf, secondInk, lookSummary, fitted, SECOND_COLOURS, SECOND_SIZES } from '../player/substyle.js';
 import { SubEditorPanel } from './subeditor.js';
 import * as store from '../util/store.js';
 import { pref, setPref, overChannelLimit, AUDIO_CHANNELS } from '../util/prefs.js';
@@ -508,10 +508,12 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     const aspect = pref('displayMode') === 'stretch' ? 0 : displayAspect() || (v && v.width && v.height ? v.width / v.height : 0);
     applyLook(look, subs, subsPlaced, fitted(aspect));
     pictureSubs.setBrightness(look.brightness / 100);
-    // The second one, three quarters as big; apart, on the other side.
+    // The second one, smaller and with its own colour if you like; apart, on the other side.
+    const part2 = (+pref('secondSize') || 75) / 100;
+    secondText.parentNode.style.fontSize = part2 + 'em';
     ['textShadow', 'letterSpacing'].forEach(k => { secondText.style[k] = subs.style[k]; });
-    applyLook(Object.assign({}, look, { size: look.size * 0.75, x: 0, y: look.y < 50 ? 94 : 6 }), apart, null, fitted(aspect));
-    [secondText, apartText].forEach(e => { e.style.color = inkOf(look); });
+    applyLook(Object.assign({}, look, { size: look.size * part2, x: 0, y: look.y < 50 ? 94 : 6 }), apart, null, fitted(aspect));
+    [secondText, apartText].forEach(e => { e.style.color = secondInk(look, pref('secondColour')); });
     if (firstLines.leaving) return; // drawn afresh with the next one
     shownKey = null;
     drawCues(shownCues);
@@ -2212,11 +2214,18 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   function secondRows() {
     if (!secondChoices().length) return [];
     const s = second && second.stream;
+    const change = (key, map) => dir => {
+      const keys = Object.keys(map), i = Math.max(0, keys.indexOf(String(pref(key))));
+      setPref(key, keys[(i + dir + keys.length) % keys.length]);
+      applySubStyle();
+    };
     const moveSecond = ms => { secondDelay = ms; saveDelay(ms, delayByShow(s), s); };
     return [{ label: 'Second subtitle', value: !s ? 'Off' : second.failed ? 'Can\'t be read' : s.language || subtitleLabel(s), pick: chooseSecond }]
       .concat(!s || second.failed ? [] : [
         ...(mustPart() ? [] : [{ label: 'Second one\'s place', value: pref('secondApart') ? 'Other side' : 'Under the first',
           step: () => { setPref('secondApart', !pref('secondApart')); if (secondShown) secondLines.show(secondShown); } }]),
+        { label: 'Second one\'s colour', value: SECOND_COLOURS[pref('secondColour')] || SECOND_COLOURS.same, step: change('secondColour', SECOND_COLOURS) },
+        { label: 'Second one\'s size', value: SECOND_SIZES[pref('secondSize')] || SECOND_SIZES[75], step: change('secondSize', SECOND_SIZES) },
         { label: 'Second one\'s sync', value: syncLabel(secondDelay), step: dir => moveSecond(secondDelay + dir * SYNC_STEP), reset: () => moveSecond(0) },
       ]);
   }

@@ -1094,7 +1094,7 @@ html.no-anim .rgrid-track { transition: none; }
 .subs-boxed .subs-text { padding: 6px 18px; border-radius: 8px; background: var(--sub-box); }
 .subs-soft .subs-text { padding: 6px 1.6em; border-radius: 0; }
 .subs-text:empty { display: none; }
-.subs-second { margin-top: 6px; font-size: 0.75em; } /* the second subtitle, under the first */
+.subs-second { margin-top: 6px; } /* the second subtitle, under the first; its size: applySubStyle in player.js */
 /* The chapter or queue strip, or a panel on the right: subtitles keep clear of it. */
 .next-on .subs { bottom: var(--sub-next, 370px); }
 .next-on.osd-on .subs { bottom: var(--sub-next-osd, 550px); }

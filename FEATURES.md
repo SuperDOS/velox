@@ -262,7 +262,7 @@ Plex watch history.
 - **Sync to a line you hear:** press OK the moment someone starts to speak, choose which line
   it was, and the subtitles move to fit.
 - **Two subtitles at once:** another language under the first, or across the picture from it,
-  with its own sync. Remembered for the film or show; Plex converts nothing for it.
+  with its own sync, colour and size. Remembered for the film or show; Plex converts nothing for it.
 - **Picture subtitles** (PGS from Blu-ray, VobSub from DVD) inside MKV files are drawn by
   Velox, so Plex doesn't have to re-encode the video to burn them in.
 - **Subtitles after rewinding:** with subtitles off, a rewind shows them in the language

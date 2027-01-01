@@ -13,6 +13,10 @@ export const SUB_COLOURS = [['White', '#FFFFFF'],
   ['Yellow', '#FFE14D'], ['Cyan', '#7FE7FF'], ['Green', '#8CFF8C'],
   ['Custom', null]]; // the look's own 'custom', from its sliders
 export const SUB_CUSTOM = SUB_COLOURS.length - 1;
+// A second subtitle's, next to the first one's.
+export const SECOND_COLOURS = { same: 'As the first' };
+SUB_COLOURS.forEach(c => { if (c[1]) SECOND_COLOURS[c[0]] = c[0]; });
+export const SECOND_SIZES = { 60: '60%', 75: '75%', 90: '90%', 100: 'As the first' };
 // The outline's and the box's.
 export const SUB_EDGES = [['Black', '#000000'], ['Charcoal', '#2B2B2B'], ['Grey', '#6E6E6E'], ['White', '#FFFFFF'],
   ['Navy', '#0C1A3D'], ['Dark green', '#0C2E1A'], ['Dark red', '#4A0D12'], ['Purple', '#2A1145']];
@@ -182,6 +186,12 @@ export function applyLook(l, subs, placed, picture) {
 // The letters' colour, or a line's own (hex), dimmed as the look says.
 export function inkOf(l, own) {
   return rgba(/^#[0-9a-f]{6}$/i.test(own || '') ? own : lookColour(l), l, 1);
+}
+
+// A second subtitle's: by name, or the first one's.
+export function secondInk(l, name) {
+  const c = SUB_COLOURS.find(x => x[0] === name);
+  return inkOf(l, c && c[1]);
 }
 
 // One plain line in a block made with applyLook.

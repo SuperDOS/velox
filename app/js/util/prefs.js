@@ -69,6 +69,8 @@ const DEFAULTS = {
   preferredLanguage: 'eng', // your Plex account's subtitle language (plex/tracklangs.js), for subtitles while rewinding and recap captions
   cinemaTrailers: 0,    // trailers before a movie played from the start (Plex's Cinema Trailers, with the server's pre-roll video): 0–5
   secondApart: false,   // player: the second subtitle across the picture from the first, not under it
+  secondColour: 'same', // player: the second subtitle's colour, by its name in SUB_COLOURS, or 'same' as the first
+  secondSize: '75',     // player: its size, percent of the first one's
   rewindSubs: true,     // player: with subtitles off, a rewind shows them until it's back where it was
   allowDelete: false,   // the admin's item menu: Delete…, files and all (nav.js)
   smartRows: true,      // Home: Velox's own rows (plex/smartrows.js)

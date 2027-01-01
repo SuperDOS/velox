@@ -30,7 +30,7 @@ import { FOCUS_STYLES } from '../ui/focusfx.js';
 import { CAROUSEL_SOURCES, MIN_SCORES, RELEASED, hiddenCount, clearHidden } from '../ui/carousel.js';
 import { shelves, barShelves, homeRows, setHomeRows, setShelfOnHome, moveShelf, unpinShelf } from '../util/shelves.js';
 import * as icons from '../ui/icons.js';
-import { loadLook, applyLook, drawLine, lookSummary, fitted } from '../player/substyle.js';
+import { loadLook, applyLook, drawLine, lookSummary, fitted, SECOND_COLOURS, SECOND_SIZES } from '../player/substyle.js';
 import { fresh } from '../input.js';
 import { SubEditorScreen } from './subeditor.js';
 import { TvCheckScreen } from './tvcheck.js';
@@ -163,6 +163,8 @@ export function SettingsScreen() {
       tip({ label: 'Second subtitle', value: pref('secondApart') ? 'Other side of the picture' : 'Under the first',
         run: () => { setPref('secondApart', !pref('secondApart')); build(); } },
       'Where a second subtitle goes, in another language with the first. Turn one on in the player: Options → Second subtitle.'),
+      tip(cycleRow('Second subtitle\'s colour', 'secondColour', SECOND_COLOURS), 'A colour of its own tells the two languages apart. The player\u2019s Options has it too.'),
+      tip(cycleRow('Second subtitle\'s size', 'secondSize', SECOND_SIZES), 'Next to the first one\u2019s. The rest of its look is the first one\u2019s.'),
       tip({ label: 'After rewinding', value: pref('rewindSubs') ? 'Show them until it\'s back where it was' : 'Off',
         run: () => { setPref('rewindSubs', !pref('rewindSubs')); build(); } },
       'With subtitles off, rewinding shows them until the video is back where it was, for “what did they say?”.'),
