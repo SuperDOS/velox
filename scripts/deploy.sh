@@ -43,7 +43,7 @@ EOF
       var x = new XMLHttpRequest();
       x.open('POST', 'http://${DEV_HOST:-}/log');
       x.setRequestHeader('Content-Type', 'text/plain');
-      x.send(JSON.stringify([{ t: Date.now(), level: 'error', msg: '[early] ' + msg }]));
+      x.send(JSON.stringify([{ t: Date.now(), level: 'error', msg: '[early] ' + String(msg).replace(/(token=)[^&\\s]+/gi, '\$1…') }]));
     } catch (e) {}
   }
   window.addEventListener('error', function (e) {
