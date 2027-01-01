@@ -314,6 +314,7 @@
     function work(ms) {
       var until = performance.now() + ms, job, out = [0, 0, 0, 0];
       while ((job = JOBS[0]) && performance.now() < until) {
+        if (typeof job === 'function') { job(); JOBS.shift(); continue; }
         var w = job.img.width, px = job.img.data, o = job.y * w * 4;
         for (var x = 0; x < w; x++, o += 4) {
           out[3] = 0;
@@ -478,13 +479,60 @@
         out[3] = 255 * Math.max(0, Math.min(1, (edge - far) * w / 2));
       });
       // The passage it comes down: rock walls in torchlight, and a worn floor.
-      CAVE = slowly(320, 180, function (x, y, out) {
+      var WALLS = slowly(320, 180, function (x, y, out) {
         x *= 1.5; y *= 1.5;
-        var u = x / 60, v = y / 60, tall = 0.5 * rough(u * 1.3 + 2, v * 2.1 + 7) + 0.3 * rough(u * 4 + 22, v * 6 + 3) + 0.2 * rough(u * 13, v * 15 + 41);
-        var floor = 212 + 14 * rough(u * 2 + 11, 5), roof = 34 + 46 * rough(u * 1.7 + 3, 9);
-        var light = y > floor ? 0.62 + 0.5 * tall - (y - floor) / 130 : (0.16 + 0.62 * tall) * (y < roof ? 0.35 : 1);
-        light *= 0.55 + 0.6 * Math.exp(-(Math.pow((x - 300) / 170, 2) + Math.pow((y - 110) / 110, 2)));
+        var u = x / 60, v = y / 60, tall = 0.62 * rough(u * 1.3 + 2, v * 2.1 + 7) + 0.38 * rough(u * 3.4 + 22, v * 5 + 3);
+        var light = (0.16 + 0.62 * tall) * (0.55 + 0.6 * Math.exp(-(Math.pow((x - 300) / 170, 2) + Math.pow((y - 110) / 110, 2))));
         out[0] = 150 * light; out[1] = 98 * light; out[2] = 54 * light; out[3] = 255;
+      });
+      // Grain, at the screen's own fineness: light and dark specks in a tile that repeats.
+      var GRAIN = slowly(256, 256, function (x, y, out) {
+        var t = 0.4 * rough(x / 8, y / 8) + 0.3 * rough(x / 4, y / 4) + 0.3 * rough(x / 2, y / 2) - 0.5;
+        out[0] = t > 0 ? 255 : 0; out[1] = t > 0 ? 225 : 0; out[2] = t > 0 ? 180 : 0;
+        out[3] = Math.min(255, Math.abs(t) * (t > 0 ? 400 : 700));
+      });
+      // Put together at full size, with the roof's and the floor's edges drawn sharp.
+      CAVE = picture(1440, 810, function () {});
+      JOBS.push(function () {
+        var g = CAVE.getContext('2d'), grain = g.createPattern(GRAIN, 'repeat');
+        function ridge(from, to, f, colours) { // the rock from that height to the edge, along a broken line
+          var fade = g.createLinearGradient(0, from, 0, to);
+          colours.forEach(function (c, k) { fade.addColorStop(k / (colours.length - 1), c); });
+          g.fillStyle = fade; g.beginPath(); g.moveTo(-10, to);
+          for (var x = -10; x <= 1450; x += 10) g.lineTo(x, f(x));
+          g.lineTo(1450, to); g.fill();
+        }
+        g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+        g.drawImage(WALLS, 0, 0, 1440, 810);
+        var roof = function (deep) { return function (x) { var u = x / 180 + deep; return 95 + 150 * rough(u * 1.7 + 3, 9) + 26 * rough(u * 9, 21) - 70 * deep; }; };
+        ridge(0, 260, function () { return 0; }, ['rgba(0,0,0,0.75)', 'rgba(0,0,0,0)']);
+        ridge(250, 0, roof(0), ['#24160B', '#0D0804']);
+        ridge(190, 0, roof(1), ['#150C06', '#070402']);
+        ridge(630, 810, function (x) { return 640 + 34 * rough(x / 90 + 11, 5) + 9 * rough(x / 22, 31); }, ['#6B4526', '#3A2413', '#1C1008']);
+        // Twice, each askew its own way, or the tile shows as a weave.
+        g.globalAlpha = 0.09; g.fillStyle = grain;
+        [0.5, -0.9].forEach(function (a) { g.save(); g.translate(720, 405); g.rotate(a); g.fillRect(-850, -850, 1700, 1700); g.restore(); });
+        g.globalAlpha = 1;
+      });
+      var CHIPS = [0, 1, 2, 3, 4, 5].map(function (k) {
+        return picture(24, 24, function (g) {
+          g.fillStyle = '#6E5232'; g.beginPath();
+          for (var n = 0; n < 5; n++) {
+            var far = 11 * (0.6 + 0.4 * ((k * 7 + n * 3) % 5) / 4);
+            g.lineTo(12 + far * Math.cos(k + n * 1.257), 12 + far * Math.sin(k + n * 1.257));
+          }
+          g.fill();
+        });
+      });
+      var STONES = ROCK;
+      ROCK = picture(900, 900, function () {});
+      JOBS.push(function () {
+        var g = ROCK.getContext('2d');
+        g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+        g.drawImage(STONES, 0, 0, 900, 900);
+        g.globalCompositeOperation = 'source-atop'; g.globalAlpha = 0.2;
+        g.fillStyle = g.createPattern(GRAIN, 'repeat');
+        g.translate(450, 450); g.rotate(0.6); g.fillRect(-650, -650, 1300, 1300);
       });
       // What doesn't turn with it: torchlight from ahead, and its own dark side.
       SHADE = picture(400, 400, function (g) {
@@ -509,13 +557,15 @@
         ctx.drawImage(CAVE, X0 - 12, Y0 - 12, W + 24, H + 24);
         ctx.restore();
       }
-      if (!JOBS.length) warm([ROCK, SHADE, CAVE, DUST]);
+      if (!JOBS.length) warm([ROCK, SHADE, CAVE, DUST].concat(CHIPS));
       // Grit from the roof, shaken loose before it's seen.
       if (fear > 0 && s < 1.7) {
-        ctx.fillStyle = '#6E5232';
         for (var d = 0; d < 26; d++) {
           var drop = ((s - 0.5) * (0.9 + (d % 5) * 0.16) + d * 0.137) % 1, gx = X0 + (d * 577 % 1920);
-          if (gx > front) { ctx.globalAlpha = 0.7 * fear; ctx.fillRect(gx, Y0 + 1100 * drop * drop, 5 + d % 7, 6 + d % 8); }
+          if (gx > front) { // a chip of stone: five uneven corners, tumbling
+            var big = 8 + d % 4 * 2;
+            put(CHIPS[(d + Math.floor(s * (9 + d % 5))) % 6], gx, Y0 + 1100 * drop * drop, big, big, 0.7 * fear);
+          }
         }
         ctx.globalAlpha = 1;
       }
@@ -559,31 +609,31 @@
       var a = TRACK[i - 1], b = TRACK[i], t = (d - a[2]) / (b[2] - a[2]);
       return [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), Math.atan2(b[1] - a[1], b[0] - a[0])];
     }
-    var SET_OFF = 0.55, GONE = 2.05;
+    var SET_OFF = 0.55, GONE = 2.05, SMOKE, CLEAR, FOG, HOLES;
+    if (style === 'drift') { SMOKE = spot('201,204,210', 0.45); CLEAR = spot('0,0,0', 0.55); FOG = picture(W / 4, H / 4, function () {}); HOLES = picture(W / 4, H / 4, function () {}); }
     function drift() {
       var d = ROUND * ramp(SET_OFF, GONE), here = onTrack(d), puffs = [];
       var left = 1 - smooth(ramp(2.1, 2.45));
       ctx.globalAlpha = left; dark(); ctx.globalAlpha = 1;
       for (var i = 0; i < 5; i++) letter(i, come(i) * left);
-      for (var at = 60, k = 0; at < d - 70; at += 105, k++) {
+      for (var at = 60, k = 0; at < d - 70; at += 125, k++) {
         var age = s - (SET_OFF + (GONE - SET_OFF) * (at + 70) / ROUND), p = onTrack(at);
         puffs.push([p[0] + 26 * Math.sin(k * 2.4), p[1] + 26 * Math.cos(k * 3.1) - 40 * age, 42 + 330 * (1 - Math.exp(-1.9 * age)), age]);
       }
-      var blow = function (size, alpha) {
-        puffs.forEach(function (p) {
-          var a = alpha(p[3]);
-          if (a <= 0) return;
-          ctx.globalAlpha = a; ctx.beginPath(); ctx.arc(p[0], p[1], p[2] * size, 0, 7); ctx.fill();
-        });
-      };
-      ctx.fillStyle = '#C9CCD2';
-      blow(1, function (a) { return 0.34 * (1 - a / 1.1); });
-      blow(0.7, function (a) { return 0.4 * (1 - a / 0.8); });
+      // Worked out at a quarter of the size: so many big soft pictures on top of
+      // one another are more than a TV has time for, and nobody sees it on smoke.
+      var whole = ctx;
+      [[FOG, SMOKE, 2.1, function (p) { return 0.62 * (1 - p[3] / 1.1); }], [HOLES, CLEAR, 1.9, function (p) { return p[3] * 1.9; }]].forEach(function (t) {
+        ctx = t[0].getContext('2d');
+        ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, W / 4, H / 4);
+        ctx.setTransform(0.25, 0, 0, 0.25, -X0 / 4, -Y0 / 4);
+        puffs.forEach(function (p) { put(t[1], p[0], p[1], p[2] * t[2], p[2] * t[2], t[3](p)); });
+      });
+      ctx = whole;
+      ctx.drawImage(FOG, X0, Y0, W, H);
       ctx.globalCompositeOperation = 'destination-out';
-      blow(0.98, function (a) { return Math.min(0.3, a * 0.7); });
-      blow(0.84, function (a) { return Math.min(0.6, a * 1.2); });
-      blow(0.68, function (a) { return Math.min(1, a * 1.8); });
-      ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+      ctx.drawImage(HOLES, X0, Y0, W, H);
+      ctx.globalCompositeOperation = 'source-over';
       if (d <= 0 || d >= ROUND) return;
       // Its nose points into the bend, more than it goes: that's the slide.
       var on = onTrack(Math.min(ROUND, d + 260)), turn = Math.atan2(Math.sin(on[2] - here[2]), Math.cos(on[2] - here[2]));
@@ -606,13 +656,30 @@
     }
 
     var draw = { fly: fly, facade: facade, dominoes: dominoes, lever: lever, tumbleweed: tumbleweed, fin: fin, ufo: ufo, boulder: boulder, drift: drift }[style];
+    var hold = { fly: 0.58, facade: 0.4, dominoes: 0.55, lever: 0.6, tumbleweed: 1.2, fin: 1.2, ufo: 0.5, boulder: 0.5, drift: 0.5 }[style];
+    var stage = null, next = hold + 0.01;
     return {
       bg: function (c) { bg = c; },
       // VELOX stands (hold) until Home is there; then on to the end.
-      hold: { fly: 0.58, facade: 0.4, dominoes: 0.55, lever: 0.6, tumbleweed: 1.2, fin: 1.2, ufo: 0.5, boulder: 0.5, drift: 0.5 }[style],
+      hold: hold,
       end: { fly: 2, fin: 2.37, ufo: 2.6, boulder: 2.35, drift: 2.45 }[style] || 2.2,
-      // Whether all it needs is drawn; until then VELOX stands.
-      ready: function (ms) { if (JOBS.length) work(ms); return !JOBS.length; },
+      // Whether all it needs is drawn; until then VELOX stands. Standing, it
+      // also goes through the rest once out of sight, a moment a frame: a TV
+      // stops for a tenth of a second at each sort of shape it hasn't drawn yet.
+      ready: function (ms, standing) {
+        if (JOBS.length) { work(ms); return false; }
+        if (!standing || next > this.end) return next > this.end;
+        var shown = ctx, was = s;
+        if (!stage) stage = picture(W, H, function () {});
+        ctx = stage.getContext('2d');
+        this.frame(next);
+        ctx = shown; s = was;
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.globalAlpha = 0.004; ctx.drawImage(stage, 0, 0, 8, 8); ctx.globalAlpha = 1; // or it's never really drawn
+        next += 0.07;
+        if (next > this.end) stage = null;
+        return false;
+      },
       frame: function (at) {
         s = at;
         if (s > this.hold) work(Infinity);
@@ -624,22 +691,24 @@
     };
   }
 
-  // Runs one: say('done') at the end.
+  // Runs one: at the end, says how it went: [frames since Home was there, how
+  // many of them late, the longest in ms].
   // Returns what app.js's word that Home is there calls.
   function run(ctx, style, bg, say, drawer) {
-    var d = drawer(ctx, style, bg), at = 0, last = 0, shown = -1, going = false, was = true;
+    var d = drawer(ctx, style, bg), at = 0, last = 0, shown = -1, going = false, was = true, went = [0, 0, 0];
     var next = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : function (f) { setTimeout(function () { f(performance.now()); }, 16); };
     function tick(now) {
       // A stall holds it up for a moment instead of skipping a piece of it.
       if (last) at += Math.min(0.1, Math.max(0, (now - last) / 1000));
+      if (shown > d.hold) { went[0]++; if (now - last > 25) went[1]++; went[2] = Math.max(went[2], Math.round(now - last)); }
       last = now;
-      var ready = d.ready(9);
+      var ready = d.ready(9, at >= d.hold);
       if (!going || !ready) at = Math.min(at, d.hold);
       // (Once more when it's all there, for its pictures to have been shown.)
       if (at !== shown || ready !== was) d.frame(at);
       was = ready;
       shown = at;
-      if (at >= d.end) say('done'); else next(tick);
+      if (at >= d.end) say(went); else next(tick);
     }
     next(tick);
     return function (colour) { d.bg(colour); shown = -2; going = true; };
@@ -650,7 +719,7 @@
   splash.appendChild(canvas);
   splash.className = 'drawn-one';
   var go = null, finish = null, asked = null, done = false;
-  function hear() { done = true; if (finish) finish(); }
+  function hear(e) { done = true; window.veloxOpening.went = e.data || e; if (finish) finish(); }
   try {
     var off = canvas.transferControlToOffscreen();
     var source = '(' + function (run, drawer) {
