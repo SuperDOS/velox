@@ -90,6 +90,7 @@ export const code = line('<path d="M8.5 7.5L4 12l4.5 4.5M15.5 7.5L20 12l-4.5 4.5
 export const folder = line('<path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2.3 2.5h8.2A1.5 1.5 0 0 1 21 9v8.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/>');
 export const pin = line('<path d="M12 16v5M8.5 3.5h7M9.5 3.5v6L6.5 13v3h11v-3l-3-3.5v-6"/>');
 export const chevronRight = line('<path d="M9 5.5l6.5 6.5L9 18.5"/>');
+export const chevronDown = line('<path d="M5.5 9l6.5 6.5L18.5 9"/>');
 export const chevronLeft = line('<path d="M15 5.5L8.5 12l6.5 6.5"/>');
 // Requests (ui/request.js): ask for it, on its way, waiting, didn't work.
 export const plusCircle = line('<circle cx="12" cy="12" r="8.6"/><path d="M12 8v8M8 12h8"/>');

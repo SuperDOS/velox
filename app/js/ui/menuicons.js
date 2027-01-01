@@ -85,7 +85,41 @@ export const MENU_ICONS = [
   ['video', 'Home video', line('<rect x="2.8" y="6.5" width="12.7" height="11" rx="2"/><path d="M15.5 11l5.7-3.5v9L15.5 13z"/>')],
   ['clock', 'Clock', icons.clockIcon],
   ['4k', '4K', line('<rect x="2.8" y="5" width="18.4" height="14" rx="2"/><path d="M9.7 15.2V8.8l-3.6 4.4h4.9M14 8.8v6.4M18 8.8l-4 3.7M15.3 11.5l2.9 3.7"/>')],
+  ['retrotv', 'Classic TV', line('<rect x="3" y="8" width="18" height="11.5" rx="2.5"/><rect x="5.5" y="10.5" width="9.5" height="6.5" rx="1.8"/><path d="M12 8L7.5 2.8M12 8l4.5-5.2M6.5 19.5v1.7M17.5 19.5v1.7"/>' + dot(18, 12) + dot(18, 15.3))],
+  ['reel', 'Film reel', line('<circle cx="12" cy="12" r="9.2"/><circle cx="12" cy="7" r="1.7"/><circle cx="16.8" cy="10.5" r="1.7"/><circle cx="14.9" cy="16.1" r="1.7"/><circle cx="9.1" cy="16.1" r="1.7"/><circle cx="7.2" cy="10.5" r="1.7"/>' + dot(12, 12))],
+  ['camera', 'Film camera', line('<rect x="3" y="11" width="12.5" height="8.5" rx="1.5"/><circle cx="6.2" cy="6.8" r="2.8"/><circle cx="12.3" cy="6.8" r="2.8"/><path d="M15.5 14l5.5-3v8.5l-5.5-3z"/>')],
+  ['tape', 'Video tape', line('<rect x="2.5" y="5.5" width="19" height="13" rx="1.5"/><path d="M5.5 9h13v6h-13z"/><circle cx="8.7" cy="12" r="1.5"/><circle cx="15.3" cy="12" r="1.5"/>')],
+  ['glasses', '3D glasses', line('<path d="M2.8 7.5h18.4v7.2a1.8 1.8 0 0 1-1.8 1.8h-3.7L13.3 13a1.8 1.8 0 0 0-2.6 0l-2.4 3.5H4.6a1.8 1.8 0 0 1-1.8-1.8zM6 10.3h3.3V13H6zM14.7 10.3H18V13h-3.3z"/>')],
+  ['ufo', 'Aliens', line('<path d="M7.5 9.8a4.5 4.5 0 0 1 9 0M8 17.5l-1.5 3M12 18v3M16 17.5l1.5 3"/><ellipse cx="12" cy="12.3" rx="9.3" ry="3.2"/>')],
+  ['bomb', 'Action', line('<circle cx="10.5" cy="14" r="6.7"/><path d="M15.3 9.2l2-2M17.3 7.2c0-2.3 2.6-2.2 2.9-4.4M7 14a3.5 3.5 0 0 1 3.5-3.5"/>')],
+  ['pumpkin', 'Halloween', line('<path d="M12 7c-5.5-2-9 1-9 6.2s3.8 7.6 9 6.3c5.2 1.3 9-1.1 9-6.3S17.5 5 12 7zM12 7c0-1.8.6-3 2.2-3.7M7.3 12.3l1.4-2.1 1.4 2.1zM13.9 12.3l1.4-2.1 1.4 2.1zM7.5 15.3c2.6 1.7 6.4 1.7 9 0"/>')],
+  ['egg', 'Easter', line('<path d="M12 3c3.5 0 6.8 6 6.8 10.5a6.8 6.8 0 0 1-13.6 0C5.2 9 8.5 3 12 3zM5.6 11l3.2 2 3.2-2 3.2 2 3.2-2M5.8 16.2h12.4"/>')],
+  ['flower', 'Flower', line('<circle cx="12" cy="4.7" r="2.1"/><circle cx="15.6" cy="7.3" r="2.1"/><circle cx="14.2" cy="11.5" r="2.1"/><circle cx="9.8" cy="11.5" r="2.1"/><circle cx="8.4" cy="7.3" r="2.1"/><path d="M12 13v8M12 18.3c2.5 0 4-1 4.5-2.8M12 20c-2.5 0-4-1-4.5-2.8"/>' + dot(12, 8.5))],
+  ['cat', 'Cat', line('<path d="M5 10.5V4l4 2.7a9 9 0 0 1 6 0L19 4v6.5a7.6 7.6 0 1 1-14 0zM10.7 15.5h2.6L12 16.8zM12 16.8v1"/>' + dot(9, 12.3) + dot(15, 12.3))],
+  ['fish', 'Fish', line('<path d="M3 12c3-5 9.5-6.3 14-1.5l4-3v9l-4-3C12.5 18.3 6 17 3 12zM10.5 9.5c1.2 1.6 1.2 3.4 0 5"/>' + dot(7.3, 11.4))],
+  ['train', 'Train', line('<rect x="5.5" y="3.5" width="13" height="13.5" rx="3"/><path d="M5.5 11h13M12 3.5V11M8 17l-2.5 4M16 17l2.5 4"/>' + dot(9, 14) + dot(15, 14))],
+  ['anchor', 'Anchor', line('<circle cx="12" cy="5" r="2.2"/><path d="M12 7.2v13.6M8 10.8h8M4 13.5c.5 4.5 3.5 7.3 8 7.3s7.5-2.8 8-7.3"/>')],
+  ['tent', 'Camping', line('<path d="M12 4.5L2.8 19.5h18.4zM12 4.5l-1-1.7M12 4.5l1-1.7M12 11.5l-4.3 8M12 11.5l4.3 8"/>')],
+  ['dice', 'Dice', line('<rect x="4" y="4" width="16" height="16" rx="3"/>' + dot(8.5, 8.5) + dot(15.5, 8.5) + dot(12, 12) + dot(8.5, 15.5) + dot(15.5, 15.5))],
+  ['headphones', 'Headphones', line('<path d="M4.5 15v-2.5a7.5 7.5 0 0 1 15 0V15"/><rect x="3" y="14.5" width="4" height="6" rx="1.5"/><rect x="17" y="14.5" width="4" height="6" rx="1.5"/>')],
+  ['learning', 'Learning', line('<path d="M12 5L2.5 9.5 12 14l9.5-4.5zM6.5 11.5v4.7c3 2.6 8 2.6 11 0v-4.7M21.5 9.5v5.5"/>')],
+  ['news', 'News', line('<path d="M4 4.5h13v15H6a2 2 0 0 1-2-2zM17 9h3.2v8.5a2 2 0 0 1-2 2H17M7 8h7M7 11.5h3v4H7zM12.3 11.5H14M12.3 15.5H14"/>')],
+  ['medical', 'Medical', line('<rect x="3" y="7.5" width="18" height="12" rx="2"/><path d="M8.5 7.5V5A1.5 1.5 0 0 1 10 3.5h4A1.5 1.5 0 0 1 15.5 5v2.5M12 10.5v6M9 13.5h6"/>')],
+  ['gem', 'Gem', line('<path d="M7 4.5h10l4.5 5L12 20.5 2.5 9.5zM2.5 9.5h19M12 20.5L8 9.5l2.2-5M12 20.5l4-11-2.2-5"/>')],
+  ['flag', 'Flag', line('<path d="M5.5 21V3.5M5.5 4.5c4-2.2 7 2.2 13 0v9c-6 2.2-9-2.2-13 0"/>')],
+  ['archive', 'Archive', line('<path d="M3 4.5h18V9H3zM4.5 9v10.5h15V9M9.5 12.5h5"/>')],
 ];
+
+// The list's groups, folded out one at a time. Each icon is in one of them.
+export const ICON_GROUPS = [
+  ['Film and TV', 'film tv retrotv clapper reel camera tape glasses popcorn ticket theatre video photo 4k'],
+  ['Genres', 'comedy bomb sword castle rocket ufo robot ghost skull spider eye mystery handcuffs shield hat medal history rings binoculars torii'],
+  ['Family and animals', 'kite bear family people balloons cake paw cat fish'],
+  ['Seasons and holidays', 'gift tree snow pumpkin egg flower sun leaf rain night'],
+  ['Places and travel', 'world travel train car sea anchor mountains tent cabin'],
+  ['Hobbies and learning', 'sport games dice music concert headphones food cosy book learning language science tech news medical'],
+  ['Symbols', 'star heart trophy crown gem flag flame bolt sparkles magic pin collection playlist archive clock'],
+].map(([name, ids]) => ({ name, list: ids.split(' ').map(id => MENU_ICONS.find(x => x[0] === id)) }));
 
 const storeKey = () => 'menuIcons:' + ((session.user && session.user.uuid) || '');
 const chosen = () => store.get(storeKey(), {});
@@ -113,13 +147,19 @@ export function resetIcons() {
   touchTopBar();
 }
 
-// The list to choose from. done: after choosing; back: when Back closed it.
+// The list to choose from: OK on a group folds it out, and the one before it
+// in. done: after choosing; back: when Back closed it.
 export function pickIcon({ key, title, usual, done, back }) {
   const now = chosen()[key];
-  const row = (id, name, icon) => ({ icon, label: name, on: now === id, run: () => { give(key, id); if (done) done(); } });
-  showMenu({ title, subtitle: 'Its icon in the ' + menuPlace(), oneLine: true, onBack: back,
-    items: [{ icon: usual, label: sideMenu() ? 'The usual one' : 'None, just the name', on: !now, run: () => { give(key, null); if (done) done(); } }, null]
-      .concat(MENU_ICONS.map(([id, name, icon]) => row(id, name, icon))) });
+  const pick = id => { give(key, id); if (done) done(); };
+  let open = ICON_GROUPS.findIndex(g => g.list.some(x => x[0] === now));
+  let menu = null;
+  const rows = () => [{ icon: usual, label: sideMenu() ? 'The usual one' : 'None, just the name', on: !now, run: () => pick(null) }, null]
+    .concat(...ICON_GROUPS.map((g, i) => [{ icon: g.list[0][2], label: g.name, end: i === open ? icons.chevronDown : icons.chevronRight, stay: true, run: () => {
+      open = open === i ? -1 : i;
+      menu.replace(rows(), 1 + i);
+    } }].concat(i !== open ? [] : g.list.map(([id, name, icon]) => ({ icon, label: name, className: 'menu-nested', on: now === id, run: () => pick(id) })))));
+  menu = showMenu({ title, subtitle: 'Its icon in the ' + menuPlace(), oneLine: true, onBack: back, items: rows() });
 }
 
 // Settings → Home → Menu icons: each library and pinned one, with its icon.

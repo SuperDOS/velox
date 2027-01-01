@@ -89,8 +89,10 @@ export function showMenu({ title, subtitle, items, onClose, onBack, start = 0, f
       render();
     },
   });
-  // For what's only known later: setSubtitle a line (a count), add rows at the end.
-  return { close, setSubtitle: text => { if (subEl) subEl.textContent = text; }, add: more => { more.forEach(addRow); render(); } };
+  // For what's only known later: setSubtitle a line (a count), add rows at the end,
+  // replace them all (groups that fold out), with that one focused.
+  return { close, setSubtitle: text => { if (subEl) subEl.textContent = text; }, add: more => { more.forEach(addRow); render(); },
+    replace: (list, at) => { track.innerHTML = ''; rows.length = 0; list.forEach(addRow); index = at; render(); } };
 }
 
 // Top just below the anchor, lined up with its left edge (on the left half
