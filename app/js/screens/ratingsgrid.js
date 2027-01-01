@@ -1,8 +1,9 @@
 // A show's episode ratings on one page (Ratings on its page): a row per
 // season, a square per episode with its score, the seasons and episodes the
-// library hasn't as outlines (plex.tv knows them; OK offers Request). Beside
-// them the episode the focus is on, and under a short show a line of its
-// scores. One source for the whole show, IMDb or TMDB: whichever knows enough.
+// library hasn't as grey with a coloured edge (plex.tv knows them; OK offers
+// Request). Beside them the episode the focus is on, and under a short show a
+// line of its scores. Or as a timeline (the switch above the legend): a dot per
+// episode, first to last, and how the show went through them. One source for the whole show, IMDb or TMDB: whichever knows enough.
 import { h, setText, setTransform, toggleClass, fitText } from '../util/dom.js';
 import { useAmbience } from '../ui/backdrop.js';
 import { W, H } from '../util/screen.js';
@@ -13,6 +14,7 @@ import { playItem, itemMenu, openItem } from '../nav.js';
 import { missing as missingIn, listed } from '../plex/discover.js';
 import { enabled as seerrEnabled } from '../plex/seerr.js';
 import { requestLabel } from '../ui/request.js';
+import { holdJump } from '../input.js';
 import * as router from '../router.js';
 import { error, log } from '../util/log.js';
 import * as store from '../util/store.js';
@@ -27,8 +29,11 @@ const GAP = 4;
 const RING = 4;                       // room around the squares for the focus
 const FEW = 8;                        // up to this many seasons: the line of scores under them
 const KEPT = 20;                      // shows whose page is kept, about 10 KB for the longest
+const TIME_LEFT = LABELS + 40;       // the timeline's left edge
+const TIME_TOP = 220;
 const LOOK_MS = 8000;                 // plex.tv gets this long for what the library hasn't
 const BANDS = [[9, 'r9', '9+'], [8, 'r8', '8'], [7, 'r7', '7'], [6, 'r6', '6'], [5, 'r5', '5'], [0, 'r0', '<5']];
+const VIEWS = [['grid', 'Grid'], ['time', 'Timeline']];
 const NAMES = { imdb: 'IMDb', themoviedb: 'TMDB' };
 
 const clamp = (min, v, max) => Math.max(min, Math.min(max, v));
@@ -76,6 +81,9 @@ export function RatingsScreen(show) {
   const sides = box('', LABELS, TOP, LEFT - LABELS - 12, VIEW_H);
   const cells = box('', LEFT, TOP, VIEW_W, VIEW_H);
   const chart = h('div', 'rgrid-chart', el);
+  const time = h('div', 'rgrid-chart rgrid-time', el);
+  const views = h('div', 'rgrid-views', el);
+  const tabs = VIEWS.map(v => { const t = h('b', '', views); t.textContent = v[1]; return t; });
 
   const panel = h('div', 'rgrid-panel', el);
   const still = h('img', 'rgrid-still', panel);
@@ -93,6 +101,9 @@ export function RatingsScreen(show) {
   let row = 0;
   let col = 0;   // -1: the season's name
   let want = 0;  // the column ▲▼ go for
+  let onViews = false; // the focus is on the switch
+  let view = store.get('ratingsView', 'grid') === 'time' ? 'time' : 'grid';
+  let spots = [];      // every episode, first to last: { row, col, x }
   let cellW = 0;
   let cellH = 0;
   let wide = 0;
@@ -201,7 +212,7 @@ export function RatingsScreen(show) {
       return;
     }
     const was = moved && rows[row] ? { index: rows[row].index, col } : null;
-    [cells, sides, numbers, chart].forEach(t => { t.innerHTML = ''; });
+    [cells, sides, numbers, chart, time].forEach(t => { t.innerHTML = ''; });
     focused = lit = null;
     drawn = looks;
     rows = next;
@@ -233,7 +244,7 @@ export function RatingsScreen(show) {
         const out = x.ep.missing;
         if (out) gone++;
         x.el = h('div', 'rgrid-cell ' + (x.score ? band(x.score) : 'none') + (out ? ' out' : ''), cells);
-        Object.assign(x.el.style, { left: c * cellW + 'px', top: i * cellH + 'px', width: cellW - GAP + 'px', height: cellH - GAP + 'px', lineHeight: cellH - GAP - (out ? 4 : 0) + 'px' });
+        Object.assign(x.el.style, { left: c * cellW + 'px', top: i * cellH + 'px', width: cellW - GAP + 'px', height: cellH - GAP + 'px', lineHeight: cellH - GAP - (out ? 8 : 0) + 'px' });
         x.el.textContent = x.score ? text(x.score) : '–';
       });
       rated.push(...got);
@@ -250,11 +261,15 @@ export function RatingsScreen(show) {
     } else setText(line, 'Plex has no ratings for these episodes.');
     toggleClass(legendMissing, 'on', gone > 0);
     if (few && rated.length >= 4) drawChart(TOP + rows.length * cellH + 28);
+    spots = [].concat(...rows.map((r, i) => r.cols.map(c => ({ row: i, col: c, x: r.cells[c] }))));
+    drawTime(rated.map(x => x.score));
+    toggleClass(views, 'on', rated.length > 0);
+    if (!rated.length) { view = 'grid'; onViews = false; }
 
     const same = was ? rows.findIndex(r => r.index === was.index) : -1;
     if (same >= 0) {
       row = same;
-      col = was.col < 0 ? -1 : nearest(rows[row]);
+      col = was.col < 0 && view === 'grid' ? -1 : nearest(rows[row]);
     } else begin();
     render();
     if (fresh) keep(from);
@@ -262,10 +277,10 @@ export function RatingsScreen(show) {
 
   // From the one after the last watched.
   function begin() {
-    const spots = [].concat(...rows.map((r, i) => r.cols.map(c => ({ i, c, ep: r.cells[c].ep }))));
-    const have = spots.filter(s => !s.ep.missing);
+    const all = [].concat(...rows.map((r, i) => r.cols.map(c => ({ i, c, ep: r.cells[c].ep }))));
+    const have = all.filter(s => !s.ep.missing);
     const seen = have.map(s => !!s.ep.viewCount).lastIndexOf(true);
-    const start = have[Math.min(seen + 1, have.length - 1)] || spots[0];
+    const start = have[Math.min(seen + 1, have.length - 1)] || all[0];
     row = start.i;
     col = want = start.c;
   }
@@ -315,6 +330,62 @@ export function RatingsScreen(show) {
     chart.innerHTML = '<svg width="' + width + '" height="' + height + '">' + out.join('') + '<path class="line" d="' + d + '"/>' + dots.join('') + '</svg><i></i>';
   }
 
+  // Every episode as a dot, season after season, and the show's course through
+  // them: each point of it the scores around it, the nearest counting most.
+  function drawTime(scored) {
+    if (!scored.length) return;
+    const width = W - TIME_LEFT - 96 - PANEL - 48;
+    const height = H - 48 - TIME_TOP;
+    const foot = height - 44;
+    const n = spots.length;
+    const each = width / n;
+    const low = Math.max(0, Math.min(8, Math.floor(Math.min(...scored))));
+    const high = Math.min(10, Math.max(low + 2, Math.ceil(Math.max(...scored))));
+    const X = i => Math.round((i + 0.5) * each * 10) / 10;
+    const Y = v => Math.round((12 + (foot - 24) * (1 - (v - low) / (high - low))) * 10) / 10;
+    const out = [];
+    let free = 0; // where the next season's name has room
+    let at = 0;
+    rows.forEach((r, k) => {
+      const from = at * each;
+      const to = (at += r.cols.length) * each;
+      if (k % 2 === 0 && rows.length > 1) out.push('<rect x="' + from.toFixed(1) + '" y="0" width="' + (to - from).toFixed(1) + '" height="' + foot + '"/>');
+      const mid = (from + to) / 2;
+      if (mid - 22 < free && k) return;
+      free = mid + 24;
+      out.push('<text x="' + mid.toFixed(1) + '" y="' + (height - 10) + '" text-anchor="middle">S' + r.index + '</text>');
+    });
+    for (let v = low; v <= high; v++) out.push('<path class="grid" d="M0 ' + Y(v) + 'H' + width + '"/><text x="-16" y="' + (Y(v) + 7) + '" text-anchor="end">' + v + '</text>');
+    const size = each > 24 ? 8 : each > 10 ? 6 : each > 4 ? 5 : 4;
+    const known = [];
+    const dots = [];
+    spots.forEach(({ x }, i) => {
+      x.tx = X(i);
+      if (!x.score) return;
+      x.ty = Y(x.score);
+      known.push({ i, v: x.score });
+      dots.push('<circle class="' + band(x.score) + (x.ep.missing ? ' out' : '') + '" cx="' + x.tx + '" cy="' + x.ty + '" r="' + (x.ep.missing ? size : size + 1) + '"/>');
+    });
+    if (known.length >= 8) {
+      const near = clamp(2, n / 30, 20);
+      const first = known[0].i;
+      const last = known[known.length - 1].i;
+      const points = 120;
+      let d = '';
+      for (let k = 0; k <= points; k++) {
+        const i = first + (last - first) * k / points;
+        let sum = 0;
+        let weight = 0;
+        known.forEach(p => { const w = Math.exp(-((p.i - i) * (p.i - i)) / (2 * near * near)); sum += w * p.v; weight += w; });
+        if (weight > 1e-6) d += (d ? 'L' : 'M') + X(i) + ' ' + Y(sum / weight);
+      }
+      // Over the dots where they're a crowd, else behind them.
+      dots[each > 10 ? 'unshift' : 'push']('<path class="under" d="' + d + '"/><path class="trend" d="' + d + '"/>');
+    }
+    Object.assign(time.style, { left: TIME_LEFT + 'px', top: TIME_TOP + 'px', width: width + 'px', height: height + 'px' });
+    time.innerHTML = '<svg width="' + width + '" height="' + height + '">' + out.join('') + dots.join('') + '</svg><s style="height:' + foot + 'px"></s><i></i>';
+  }
+
   // Scrolled no further than keeps the focus in view, with its neighbours showing.
   const shift = (i, size, view, total) => clamp(0, i * size - Math.floor(view / size / 2) * size, Math.max(0, total * size - view));
 
@@ -326,8 +397,13 @@ export function RatingsScreen(show) {
     if (lit) toggleClass(lit, 'on', false);
     focused = x ? x.el : r.side;
     lit = r.side;
-    toggleClass(focused, 'focus', true);
+    toggleClass(focused, 'focus', !onViews);
     toggleClass(lit, 'on', true);
+    toggleClass(el, 'timeline', view === 'time');
+    tabs.forEach((t, i) => {
+      toggleClass(t, 'on', VIEWS[i][0] === view);
+      toggleClass(t, 'focus', onViews && VIEWS[i][0] === view);
+    });
     const dx = -shift(Math.max(0, col), cellW, VIEW_W, wide);
     const dy = -shift(row, cellH, viewH, rows.length);
     setTransform(cells, 'translate(' + dx + 'px, ' + dy + 'px)');
@@ -337,6 +413,12 @@ export function RatingsScreen(show) {
     if (mark) {
       toggleClass(mark, 'on', !!(x && x.score));
       if (x && x.score) setTransform(mark, 'translate(' + (x.px - 11) + 'px, ' + (x.py - 11) + 'px)');
+    }
+    const [rule, ring] = [time.querySelector('s'), time.querySelector('i')];
+    if (rule && x) {
+      setTransform(rule, 'translateX(' + (x.tx - 1) + 'px)');
+      toggleClass(ring, 'on', !!x.score);
+      if (x.score) setTransform(ring, 'translate(' + (x.tx - 14) + 'px, ' + (x.ty - 14) + 'px)');
     }
     if (x) showEpisode(x); else showSeason(r);
   }
@@ -399,6 +481,26 @@ export function RatingsScreen(show) {
     render();
   }
 
+  // Along the timeline; a held arrow gets through a long show in a few seconds.
+  function along(d) {
+    const i = spots.findIndex(s => s.row === row && s.col === col);
+    const to = clamp(0, i + d * holdJump(Math.ceil(spots.length / 50)), spots.length - 1);
+    if (to === i) return;
+    moved = true;
+    row = spots[to].row;
+    col = want = spots[to].col;
+    render();
+  }
+
+  function look(d) {
+    const to = VIEWS[VIEWS.findIndex(v => v[0] === view) + d];
+    if (!to) return;
+    view = to[0];
+    store.set('ratingsView', view);
+    if (view === 'time' && col < 0) col = want = rows[row].cols[0]; // no season names there
+    render();
+  }
+
   load().catch(e => { error('ratings failed', e); if (alive) setText(line, 'Couldn’t get the ratings.'); });
 
   return {
@@ -408,13 +510,29 @@ export function RatingsScreen(show) {
     onKey(action) {
       const r = rows[row];
       if (!r) return action !== 'back';
+      if (onViews) {
+        switch (action) {
+          case 'left': look(-1); return true;
+          case 'right': look(1); return true;
+          case 'enter': look(view === 'grid' ? 1 : -1); return true;
+          case 'down': onViews = false; render(); return true;
+          case 'up': return false; // the Home button
+        }
+        return action !== 'back';
+      }
+      const up = () => {
+        if (!views.classList.contains('on')) return false;
+        onViews = true;
+        render();
+        return true;
+      };
       const known = r.cells[col] ? r.cells[col].ep : r.item;
       const item = known && !known.kept ? known : null;
       switch (action) {
-        case 'left': step(-1); return true;
-        case 'right': step(1); return true;
-        case 'down': turn(1); return true;
-        case 'up': return turn(-1); // ▲ at the top: the Home button
+        case 'left': if (view === 'time') along(-1); else step(-1); return true;
+        case 'right': if (view === 'time') along(1); else step(1); return true;
+        case 'down': if (view === 'grid') turn(1); return true;
+        case 'up': return (view === 'grid' && turn(-1)) || up(); // ▲ at the top: the switch
         case 'enter': case 'info':
           if (!item) return true;
           if (item.missing && seerrEnabled()) itemMenu(item, { onChange: () => { r.asked = null; if (alive) render(); } }); else openItem(item);

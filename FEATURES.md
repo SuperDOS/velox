@@ -191,7 +191,8 @@ Plex watch history.
 - **Ratings** from Rotten Tomatoes, IMDb and TMDB, in colour or grey.
 - **Episode ratings:** a show's Ratings button opens all of its episodes on one page, a
   row per season with each episode's IMDb or TMDB score in colour, the ones you don't
-  have as outlines you can request.
+  have with just a coloured edge (OK requests them). Or as a timeline: a dot per episode
+  from first to last, and a line for how the show went.
 - **Ratings & Reviews:** a row of review cards like Plex Web's: Plex users' reviews in
   Plex's order (the most commented and liked first) with their stars and counts, then
   Rotten Tomatoes critics' quotes (users, critics, both or neither); OK reads one in

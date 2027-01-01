@@ -953,7 +953,7 @@ html.btn-icons .detail-buttons .btn.focus > span:not(.stars) { display: block; p
 .rgrid-legend i { flex: 1; height: 32px; margin-right: 4px; border-radius: 6px; font: 600 20px/32px var(--body); text-align: center; background: var(--score); color: #0B0D12; }
 .rgrid-legend i:last-child { margin-right: 0; }
 .rgrid-legend-missing { position: absolute; right: 96px; top: 168px; width: 440px; display: flex; align-items: center; font: 500 20px var(--body); color: var(--dim); opacity: 0; }
-.rgrid-legend-missing i { width: 40px; height: 26px; margin-right: 12px; border: 2px solid var(--dim); border-radius: 6px; }
+.rgrid-legend-missing i { width: 40px; height: 26px; margin-right: 12px; border: 4px solid var(--dim); border-radius: 6px; background: #24262B; }
 .rgrid-legend.on, .rgrid-legend-missing.on { opacity: 1; }
 .rgrid-clip { position: absolute; overflow: hidden; }
 .rgrid-track { position: absolute; left: 4px; top: 4px; font: 600 22px var(--body); font-variant-numeric: tabular-nums; will-change: transform; transition: transform 200ms ease; }
@@ -965,16 +965,16 @@ html.no-anim .rgrid-track { transition: none; }
 .rgrid-side.gone b { color: var(--dim); }
 .rgrid-side.on b { color: var(--cream); }
 .rgrid-side.focus, .rgrid-side.focus b { background: var(--cream); color: var(--bg); }
-.rgrid .r9 { --score: #35D6AB; }
-.rgrid .r8 { --score: #4FB096; }
-.rgrid .r7 { --score: #78A396; }
-.rgrid .r6 { --score: #B5A878; }
-.rgrid .r5 { --score: #DE8F45; }
-.rgrid .r0 { --score: #EA6450; }
+.rgrid .r9 { --score: #1FE5A8; }
+.rgrid .r8 { --score: #4CCB6B; }
+.rgrid .r7 { --score: #B4D84A; }
+.rgrid .r6 { --score: #FFD23F; }
+.rgrid .r5 { --score: #FF9838; }
+.rgrid .r0 { --score: #FF5A4A; }
 .rgrid .none { --score: rgba(var(--cream-rgb), 0.22); }
 .rgrid-cell { position: absolute; border-radius: 8px; text-align: center; background: var(--score); color: #0B0D12; }
 .rgrid-cell.none { background: rgba(var(--cream-rgb), 0.08); color: var(--dim); }
-.rgrid-cell.out { border: 2px solid var(--score); background: none; color: var(--cream); }
+.rgrid-cell.out { border: 4px solid var(--score); background: #24262B; color: var(--cream); }
 .rgrid-cell.out.none { color: var(--dim); }
 .rgrid-cell.focus { box-shadow: 0 0 0 1px var(--bg), 0 0 0 4px var(--cream); z-index: 1; }
 .rgrid-chart { position: absolute; }
@@ -988,6 +988,21 @@ html.no-anim .rgrid-track { transition: none; }
 .rgrid-chart circle { fill: var(--score); stroke: var(--bg); stroke-width: 2; }
 .rgrid-chart i { position: absolute; left: 0; top: 0; width: 22px; height: 22px; border: 4px solid var(--cream); border-radius: 11px; opacity: 0; will-change: transform; }
 .rgrid-chart i.on { opacity: 1; }
+/* The timeline: the grid's place is its, and the same panel beside it. */
+.rgrid-views { position: absolute; right: 96px; top: 76px; width: 440px; height: 60px; padding: 4px; display: flex; border-radius: 30px; background: rgba(var(--cream-rgb), 0.08); opacity: 0; }
+.rgrid-views.on { opacity: 1; }
+.rgrid-views b { flex: 1; border-radius: 26px; font: 600 24px/52px var(--body); text-align: center; color: var(--dim); }
+.rgrid-views b.on { background: rgba(var(--cream-rgb), 0.16); color: var(--cream); }
+.rgrid-views b.focus { background: var(--cream); color: var(--bg); }
+.rgrid-time, .rgrid.timeline .rgrid-clip, .rgrid.timeline .rgrid-chart { visibility: hidden; }
+.rgrid.timeline .rgrid-time { visibility: visible; }
+.rgrid-time rect { fill: rgba(var(--cream-rgb), 0.035); }
+.rgrid-time circle { stroke-width: 1; }
+.rgrid-time circle.out { fill: #24262B; stroke: var(--score); stroke-width: 2.5; }
+.rgrid-time .under { stroke: var(--bg); stroke-width: 9; stroke-linejoin: round; opacity: 0.7; }
+.rgrid-time .trend { stroke: var(--cream); stroke-width: 4; stroke-linejoin: round; stroke-linecap: round; }
+.rgrid-time s { position: absolute; left: 0; top: 0; width: 2px; background: rgba(var(--cream-rgb), 0.5); will-change: transform; }
+.rgrid-time i { width: 28px; height: 28px; border-radius: 14px; }
 .rgrid-panel { position: absolute; right: 96px; top: 268px; width: 440px; }
 .rgrid-still { display: block; width: 440px; height: 248px; border-radius: 16px; object-fit: cover; opacity: 0; }
 .rgrid-still.on { opacity: 1; transition: opacity 200ms ease; }
