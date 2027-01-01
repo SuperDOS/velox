@@ -1,8 +1,10 @@
-// Films Plex may have taken for another (Settings → Libraries → Check matches):
+// Films Plex may have taken for another (Settings → Manage server → Check matches):
 // the file's name is held against the title, and where they differ Plex is
 // asked what it finds by the file's name. Only looks; Fix match changes.
 import * as store from '../util/store.js';
 import { warn } from '../util/log.js';
+import { pref } from '../util/prefs.js';
+import { toTag } from '../player/tracks.js';
 
 const PAGE = 500;
 const PARALLEL = 3;
@@ -30,6 +32,21 @@ const okKey = server => 'matchOk:' + server.id;
 // "This is right": not asked about again, unless Plex takes it for yet another.
 export function keepMatch(server, item) {
   store.set(okKey(server), Object.assign({}, store.get(okKey(server), {}), { [item.ratingKey]: item.guid }));
+}
+
+// A file named in another language (Herkules for Hercules): Plex is asked for
+// its title in the languages the file has sound or subtitles in, and yours.
+async function namedAbroad(server, o) {
+  const full = await server.metadata(o.item.ratingKey);
+  const streams = ((((full && full.Media || [])[0] || {}).Part || [])[0] || {}).Stream || [];
+  const sound = streams.filter(s => s.streamType === 2), subs = streams.filter(s => s.streamType === 3);
+  const tags = sound.map(s => s.languageCode).concat(pref('preferredLanguage'), subs.map(s => s.languageCode)).map(c => (c ? toTag(c) : ''));
+  const langs = tags.filter((t, i) => t && t !== 'en' && tags.indexOf(t) === i).slice(0, 4);
+  for (const lang of langs) {
+    const r = (await server.matches(o.item.ratingKey, o.query.title, o.query.year, lang)).find(x => x.guid === o.item.guid);
+    if (r && (alike(words(r.name), o.words) || share(o.words, words(r.name)) === 1)) return true;
+  }
+  return false;
 }
 
 // → [{ item, file, year, doubt }], year: what the file or folder says when Plex's is another. The most doubtful first. doubt: 2 Plex doesn't
@@ -70,6 +87,7 @@ export async function checkMatches(server, progress, stopped) {
         const fits = r => alike(words(r.name), o.words), now = [o.item.title, o.item.originalTitle].some(t => t && alike(words(t), o.words));
         const better = !now && found.some(r => r.guid !== o.item.guid && fits(r)); // another has the file's own name
         o.doubt = place < 0 || (better && !o.item.title.split(' ').some(t => words(t).some(x => o.words.indexOf(x) >= 0))) ? 2 : place > 0 || better || o.year ? 1 : 0;
+        if (o.doubt && !o.year && o.words.length && await namedAbroad(server, o)) o.doubt = 0;
       } catch (e) { failed++; warn('match check: one not looked up', e.message); }
       progress('looking up ' + (++done) + ' of ' + odd.length);
     }

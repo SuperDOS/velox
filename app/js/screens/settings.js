@@ -38,7 +38,7 @@ import { showForm } from '../ui/form.js';
 import * as trakt from '../trakt.js';
 import { showTraktCode } from '../ui/traktcode.js';
 import { shares, myShares, navIdOf, inHomeMenu, saveShare, removeShare, newId, whereIs, me, seenBy, showTo, checkShare, tidyHost, isForeign, findServers, sharesOn } from '../shares.js';
-import { topBar, setTopBar, arrangeNav, NAV_ICONS, UNHIDEABLE } from '../util/topbar.js';
+import { topBar, setTopBar, touchTopBar, arrangeNav, NAV_ICONS, UNHIDEABLE } from '../util/topbar.js';
 import * as seerr from '../plex/seerr.js';
 import { LANGUAGES, languageName } from '../player/tracks.js';
 import { trackSettings, setTrackSetting, languageList, tagName, SUBTITLE_MODES, SDH_MODES, FORCED_MODES } from '../plex/tracklangs.js';
@@ -49,7 +49,7 @@ import { pickShuffle } from '../ui/shufflemenu.js';
 import { sideMenu } from '../ui/sidemenu.js';
 import { checkMatches, keepMatch } from '../plex/matchcheck.js';
 import { fixMatch, openItem } from '../nav.js';
-import { editIcons, givenCount, resetIcons, shelfIcon, shelfKey, usualIcon } from '../ui/menuicons.js';
+import { editIcons, givenCount, givenIcon, pickIcon, resetIcons, shelfIcon, shelfKey, usualIcon } from '../ui/menuicons.js';
 
 const SKIPS = { button: 'Show a button', auto: 'Skip automatically', off: 'Off' };
 const DISPLAYS = { fit: 'Fit (whole picture)', stretch: 'Stretch (fill the screen)' };
@@ -100,7 +100,7 @@ function previewBackdrop() {
   return backdropOnce;
 }
 
-const libs = { of: null, list: [], state: {}, odd: null, checking: '' }; // Libraries: kept while Velox runs
+const libs = { of: null, list: [], state: {}, odd: null, checking: '' }; // Manage server: kept while Velox runs
 
 export function SettingsScreen() {
   const el = h('div', 'screen settings');
@@ -305,7 +305,7 @@ export function SettingsScreen() {
     ] },
     // The one whose server it is adds them, as with the server itself.
     ...(isAdmin() ? [{ name: 'File shares', icon: icons.folder, blurb: 'Folders on a NAS or computer, for videos that aren\'t in Plex.', single: true, rows: shareRows }] : []),
-    ...(isAdmin() ? [{ name: 'Libraries', icon: icons.stack, blurb: 'Scan for new files, and find films Plex took for another.', single: true, rows: libraryRows }] : []),
+    ...(isAdmin() ? [{ name: 'Manage server', icon: icons.stack, blurb: 'Your libraries: new files, details and names, and films Plex took for another.', single: true, rows: libraryRows }] : []),
     { name: 'Look', icon: icons.palette, blurb: 'Colours, size and text, focus, posters and badges, sounds.', rows: () => themeRows().concat([
       { heading: 'Size and text' },
       // Takes a restart to lay everything out again; OK applies the choice.
@@ -1021,7 +1021,7 @@ export function SettingsScreen() {
     ];
   }
 
-  // Libraries: a scan of each of the server's own, and Check matches
+  // Manage server: each of its own libraries (libraryMenu), and Check matches
   // (plex/matchcheck.js). What's under way goes on after leaving Settings.
   function libraryRows() {
     const server = session.server;
@@ -1033,15 +1033,44 @@ export function SettingsScreen() {
       server.sections().then(list => { if (libs.of === server) { libs.list = list; libs.unread = false; libs.redraw(); } },
         e => { error('libraries not read', e); if (libs.of === server) { libs.unread = true; libs.redraw(); } });
     }
-    return [{ heading: 'Scan for new files', sub: true }]
-      .concat(libs.list.map(s => tip({ label: s.title, value: libs.state[s.key] || (s.type === 'show' ? 'TV shows' : 'Movies'), run: () => scanLibrary(server, s) },
-        'OK asks Plex to look through its folders for files that are new, changed or gone.')))
+    return [{ heading: 'Libraries', sub: true }]
+      .concat(libs.list.map(s => tip({ label: s.title, value: libs.state[s.key] || (s.type === 'show' ? 'TV shows' : 'Movies'), run: () => libraryMenu(server, s) },
+        'OK to look for new files, fetch its details again, rename it or choose its icon.')))
       .concat(libs.unread && !libs.list.length ? [tip({ label: 'The libraries couldn\'t be read', value: 'Try again', run: () => { libs.asked = 0; build(); } }, 'The server didn\'t answer.')] : [])
       .concat([
         { heading: 'Wrong titles', sub: true },
         tip({ label: 'Check matches', value: libs.checking || (libs.odd ? (libs.odd.length ? libs.odd.length + ' to look at' : 'All look right') : libs.failed || 'Movies'), run: () => (libs.odd && libs.odd.length ? oddList() : lookForOdd(server)) },
           'Compares each movie\'s file name with the title Plex gave it, and lists those that don\'t go together. Nothing changes until you choose a match.'),
       ]);
+  }
+  function libraryMenu(server, s, focus = 0) {
+    const key = 'section:' + s.key, say = text => { if (libs.of === server) { libs.state[s.key] = text; libs.redraw(); } };
+    const again = at => libraryMenu(server, s, at);
+    showMenu({ title: s.title, subtitle: s.type === 'show' ? 'TV shows' : 'Movies', focus, items: [
+      { icon: icons.search, label: 'Scan for new files', run: () => scanLibrary(server, s) },
+      { icon: icons.restart, label: 'Refresh all metadata…', run: () => showMenu({ title: 'Refresh everything in ' + s.title + '?', start: 0, onBack: () => again(1),
+        subtitle: 'Plex fetches all details and pictures again. That can take hours in a big library; you can go on watching.', items: [
+          { icon: icons.close, label: 'Not now', run: () => again(1) },
+          { icon: icons.restart, label: 'Refresh all', run: () => server.refreshAll(s.key).then(() => say('Plex is refreshing it'), e => { error('refresh all failed', e); say('Plex didn\'t refresh it'); }) },
+        ] }) },
+      { icon: icons.sort, label: 'Rename…', run: () => renameLibrary(server, s, say) },
+      { icon: givenIcon(key) || usualIcon(s), label: 'Icon in the menu…', run: () => pickIcon({ key, title: s.title, usual: usualIcon(s), done: () => again(3), back: () => again(3) }) },
+    ] });
+  }
+  async function renameLibrary(server, s, say) {
+    const name = ((await showPrompt({ title: 'Rename ' + s.title + ', for everyone', value: s.title, placeholder: 'Library name' })) || '').trim();
+    if (!name || name === s.title) return;
+    try {
+      await server.renameLibrary(s, name);
+      server.invalidate();
+      touchTopBar(); // Home's menu has the name
+      libs.list = libs.list.map(x => (x.key === s.key ? Object.assign({}, x, { title: name }) : x));
+      libs.asked = 0;
+      say('Renamed');
+    } catch (e) {
+      error('rename library failed', e);
+      say('Plex didn\'t rename it');
+    }
   }
   async function scanLibrary(server, s) {
     if (/^Scanning/.test(libs.state[s.key] || '')) return;

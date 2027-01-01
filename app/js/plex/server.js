@@ -320,8 +320,9 @@ export class Server {
   }
 
   // Candidate matches for a movie or show (Fix match), best first.
-  async matches(ratingKey, title, year) {
-    const mc = await this.get('/library/metadata/' + ratingKey + '/matches', { manual: 1, title, year });
+  // language: two letters, for titles as they are in it.
+  async matches(ratingKey, title, year, language) {
+    const mc = await this.get('/library/metadata/' + ratingKey + '/matches', { manual: 1, title, year, language });
     return mc.SearchResult || [];
   }
 
@@ -474,6 +475,16 @@ export class Server {
   }
 
   // Whether that's going on, and how many titles the library has.
+  // Plex fetches every title's details and pictures again: hours for a big library.
+  refreshAll(sectionId) {
+    return request(this.uri + '/library/sections/' + sectionId + '/refresh', { token: this.token, params: { force: 1 }, raw: true });
+  }
+
+  // A library's name, for everyone; Plex wants its agent along.
+  renameLibrary(section, name) {
+    return request(this.uri + '/library/sections/' + section.key, { method: 'PUT', token: this.token, params: { agent: section.agent, name }, raw: true });
+  }
+
   async scanning(sectionId) {
     const mc = await this.get('/library/sections');
     const lib = (mc.Directory || []).find(d => String(d.key) === String(sectionId));

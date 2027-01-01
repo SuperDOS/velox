@@ -231,12 +231,14 @@ Plex watch history.
 - **File info:** streams, bitrates and the file's path.
 - **Hide spoilers:** unwatched episodes' summaries stay hidden until you reveal them.
 - **Fix match:** find the right movie or show by comparing posters, years and summaries.
-- **Check matches** (Settings → Libraries): lists movies whose file name doesn't go with the title
-  Plex gave them, to fix or to mark as right.
-- **Scan and refresh:** scan a library for new files from Settings → Libraries; refresh a title's
+- **Check matches** (Settings → Manage server): lists movies whose file name doesn't go with the title
+  Plex gave them, to fix or to mark as right. It knows titles in the file's own languages.
+- **Manage server** (Settings): scan a library for new files, refresh all its metadata, rename it or
+  choose its menu icon.
+- **Refresh and analyze:** refresh a title's
   details or have Plex analyze its file from the item menu.
 - **For the server's owner:** change a title's poster or background (from what Plex has,
-  and your own files; an episode's menu changes its show's poster and background and its
+  and your own files; an episode's menu changes its own picture, its show's poster and background and its
   season's poster), a show's episode order (aired, DVD, absolute…), and, when turned on
   in Settings → Account, delete a title and its files.
 - **Theme music** plays quietly on a show's pages, at the volume you choose.

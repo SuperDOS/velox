@@ -1,4 +1,4 @@
-// Change poster / Change background (the admin's):
+// Change poster / Change background / Change episode picture (the admin's):
 // the posters or backgrounds Plex has for a title, from its agents and your
 // own files, as a row with the one in use first. OK uses the focused one,
 // for everyone on the server; Back leaves it as it was.
@@ -22,18 +22,20 @@ function source(a) {
 // kind: 'poster' or 'background'. onDone runs after a change.
 export function ArtworkScreen(item, kind, { onDone } = {}) {
   const poster = kind === 'poster';
+  const wide = !poster || item.type === 'episode'; // Plex calls an episode's picture its poster
+  const what = !poster ? 'background' : wide ? 'picture' : 'poster';
   const el = h('div', 'screen artwork');
   const head = h('div', 'art-head', el);
-  h('h1', 'art-title', head).textContent = poster ? 'Change poster' : 'Change background';
+  h('h1', 'art-title', head).textContent = 'Change ' + (poster && wide ? 'episode picture' : what);
   const sub = h('div', 'art-sub', head);
   const rowWrap = h('div', 'art-row', el);
   const status = h('div', 'art-status', el);
   const info = h('div', 'art-info', el);
   const infoSource = h('div', 'art-source', info);
   const infoHint = h('div', 'art-hint', info);
-  const size = poster ? { w: 240, h: 360 } : { w: 480, h: 270 };
+  const size = wide ? { w: 480, h: 270 } : { w: 240, h: 360 };
   info.style.top = (230 + size.h + 110) + 'px';
-  const name = item.type === 'season' ? (item.parentTitle || '') + '  ·  ' + (item.title || '') : item.title || '';
+  const name = item.type === 'season' ? (item.parentTitle || '') + '  ·  ' + (item.title || '') : (item.type === 'episode' && item.grandparentTitle ? item.grandparentTitle + '  ·  ' : '') + (item.title || '');
   setText(sub, name);
   setText(status, 'Loading…');
 
@@ -55,12 +57,12 @@ export function ArtworkScreen(item, kind, { onDone } = {}) {
       if (!alive) return;
       // The one in use first.
       list = all.filter(a => a.selected).concat(all.filter(a => !a.selected));
-      if (!list.length) { setText(status, 'Plex has no other ' + (poster ? 'posters' : 'backgrounds') + ' for this.'); return; }
+      if (!list.length) { setText(status, 'Plex has no other ' + what + 's' + ' for this.'); return; }
       setText(status, '');
       setText(sub, name + '  ·  ' + list.length + ' to choose from');
       // As tiles: a poster row draws thumb, a wide row art.
       const items = list.map((a, i) => ({ ratingKey: 'art:' + i, type: 'artwork', title: source(a), thumb: a.thumb || a.key, art: a.thumb || a.key, artwork: a }));
-      row = new Row({ kind: poster ? 'poster' : 'wide', size, items, onFocus: it => showInfo(it && it.artwork), onSelect: it => choose(it.artwork) });
+      row = new Row({ kind: wide ? 'wide' : 'poster', size, items, onFocus: it => showInfo(it && it.artwork), onSelect: it => choose(it.artwork) });
       rowWrap.appendChild(row.el);
       row.setActive(true);
       showInfo(list[0]);

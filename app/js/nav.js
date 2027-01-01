@@ -934,6 +934,7 @@ export function itemMenu(item, { continueWatching = false, onPage = false, onCha
   if (item.type === 'episode' && admin && item.grandparentRatingKey) {
     const show = { ratingKey: item.grandparentRatingKey, type: 'show', title: item.grandparentTitle };
     const season = { ratingKey: item.parentRatingKey, type: 'season', title: item.parentTitle || 'Season ' + item.parentIndex, parentTitle: item.grandparentTitle };
+    state.push({ icon: icons.film, label: 'Change episode picture…', run: () => router.push(ArtworkScreen(item, 'poster', { onDone: changed })) });
     state.push({ icon: icons.film, label: 'Change show poster…', run: () => router.push(ArtworkScreen(show, 'poster', { onDone: changed })) });
     if (item.parentRatingKey) state.push({ icon: icons.film, label: 'Change season poster…', run: () => router.push(ArtworkScreen(season, 'poster', { onDone: changed })) });
     state.push({ icon: icons.film, label: 'Change show background…', run: () => router.push(ArtworkScreen(show, 'background', { onDone: changed })) });
