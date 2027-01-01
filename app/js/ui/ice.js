@@ -60,7 +60,7 @@ const FS = 'precision highp float; uniform float uTime; uniform sampler2D uLooks
   // Each crest wavers, and is lower here and higher there.
   + '  vec2 i = on * vec2(1.7778, 1.0) + 3.0; vec2 q = vec2(dot(i, vec2(0.80, -0.60)), dot(i, vec2(0.60, 0.80)));'
   + '  vec2 own = vec2(dot(q, vec2(0.10, 1.0)), dot(q, vec2(-0.24, 1.0)));'
-  + '  const vec2 LONG = vec2(8.6, 11.3); vec2 go = uTime * vec2(2.25, 2.62) + soft.rg * vec2(3.4, 4.2);'
+  + '  const vec2 LONG = vec2(8.6, 11.3); vec2 go = uTime * vec2(1.55, 1.80) + soft.rg * vec2(3.4, 4.2);'
   // The sheet rides up and down on them.
   + '  float lift = sin(own.x * LONG.x + go.x) + 0.6 * sin(own.y * LONG.y + go.y);'
   + '  on += vec2(0.0009, 0.0021) * lift;'
