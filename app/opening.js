@@ -991,57 +991,77 @@ var dice = 5, any01 = function () { dice = (dice * 16807) % 2147483647; return d
       ctx.restore();
     }
 
-    // A white dot goes along the screen to the O and opens into the barrel of
-    // a gun. Red runs down over it, and Home is at the other end.
-    var BARREL, INNER = 0.17;
+    // White dots blink across over VELOX, and the last one opens into the
+    // barrel of a gun. It looks about, finds VELOX at the other end, and
+    // fires: red runs down, and what was white is Home.
+    var BARREL, INNER = 0.27;
     if (style === 'barrel') {
-      BARREL = picture(1200, 1200, function (g) {
-        g.translate(600, 600); g.fillStyle = '#0A0A0B'; g.beginPath(); g.arc(0, 0, 600, 0, 7); g.fill();
-        // Grooves going round as they go out.
-        for (var k = 0; k < 14; k++) {
-          for (var part = 0; part < 2; part++) {
-            var from = (k + part * 0.5) * Math.PI / 7, pts = [], back = [];
-            for (var i = 0; i <= 24; i++) {
-              var t = i / 24, rr = 600 * (INNER + (1 - INNER) * t), tw = 1.5 * Math.pow(t, 0.7);
-              pts.push([rr * Math.cos(from + tw), rr * Math.sin(from + tw)]);
-              back.unshift([rr * Math.cos(from + tw + Math.PI / 14), rr * Math.sin(from + tw + Math.PI / 14)]);
+      BARREL = picture(1200, 1200, function () {});
+      // Dark steel: eight lands winding away from you, lit from two sides.
+      for (n = 0; n < 8; n++) JOBS.push((function (k) {
+        return function () {
+          var g = BARREL.getContext('2d'), SLICES = 12;
+          g.setTransform(1, 0, 0, 1, 600, 600);
+          for (var j = 0; j < SLICES; j++) {
+            var from = (k + j / SLICES) * Math.PI / 4, u = j / SLICES, wide = Math.PI / 4 / SLICES + 0.006, pts = [], back = [];
+            // Across one: the flat of it, its bright edge, then the groove, deep in shade.
+            var steel = u < 0.5 ? 0.5 + 0.35 * u : u < 0.6 ? 1 : 0.1 + 0.28 * (u - 0.6);
+            var lit = steel * (0.3 + 0.7 * Math.pow(Math.abs(Math.cos(from + 0.5)), 1.6));
+            for (var i = 0; i <= 30; i++) {
+              var t = i / 30, rr = 600 * (INNER + (1 - INNER) * t), tw = from + 0.95 * Math.log(rr / (600 * INNER));
+              pts.push([rr * Math.cos(tw), rr * Math.sin(tw)]); back.unshift([rr * Math.cos(tw + wide), rr * Math.sin(tw + wide)]);
             }
             var f = g.createRadialGradient(0, 0, 600 * INNER, 0, 0, 600);
-            (part ? ['#8C9196', '#4B4F54', '#1C1E21', '#08090A'] : ['#F2F4F6', '#8B9096', '#3A3D42', '#101113']).forEach(function (c, j) { f.addColorStop(j / 3, c); });
+            [1, 0.72, 0.36, 0.13, 0.03].forEach(function (c, q) { var v = lit * c * 215; f.addColorStop(q / 4, 'rgb(' + Math.round(v * 0.95) + ',' + Math.round(v * 0.98) + ',' + Math.round(v * 1.04) + ')'); });
             g.fillStyle = f; g.beginPath(); pts.concat(back).forEach(function (p) { g.lineTo(p[0], p[1]); }); g.fill();
           }
-        }
-        g.strokeStyle = 'rgba(0,0,0,0.55)'; g.lineWidth = 7; g.beginPath(); g.arc(0, 0, 600 * INNER + 3, 0, 7); g.stroke();
+        };
+      })(n));
+      JOBS.push(function () {
+        var g = BARREL.getContext('2d');
+        // Marks of the drill round it, and the rim at the far end.
+        g.lineWidth = 1;
+        for (var i = 0; i < 60; i++) { g.strokeStyle = i % 2 ? 'rgba(0,0,0,0.16)' : 'rgba(255,255,255,0.035)'; g.beginPath(); g.arc(0, 0, 600 * INNER + 6 + i * i * 0.12 + i * 2, 0, 7); g.stroke(); }
+        g.lineWidth = 12; g.strokeStyle = '#050506'; g.beginPath(); g.arc(0, 0, 600 * INNER + 4, 0, 7); g.stroke();
+        g.lineWidth = 2; g.strokeStyle = 'rgba(210,218,228,0.5)'; g.beginPath(); g.arc(0, 0, 600 * INNER + 11, 0.3, 2.6); g.stroke();
         g.globalCompositeOperation = 'destination-out'; g.beginPath(); g.arc(0, 0, 600 * INNER, 0, 7); g.fill();
       });
     }
     function barrel() {
-      var at = 0.52, go = ramp(1.8, 2.45), wide = smooth(ramp(1.02, 1.3)), x = 369.5 - 89.5 * smooth(ramp(1.1, 1.5)) + 16 * Math.sin((s - 1.1) * 4) * wide * (1 - go), y = 130;
-      var hole = (24 + 191 * wide) * Math.exp(2 * go * go);
+      var wide = smooth(ramp(0.96, 1.2)), red = ramp(1.86, 2.5), go = ramp(2.2, 2.85), shot = s - 1.78;
+      // From the right past the word, back, and still; unsteady once it has fired.
+      var sway = red * (1 - go), still = 1 - ramp(1.5, 1.66), kick = shot > 0 ? Math.exp(-shot * 9) * Math.sin(shot * 42) : 0;
+      var x = 280 + 250 * (1 - smooth(ramp(1.0, 1.3))) - 210 * Math.sin(Math.PI * smooth(ramp(1.18, 1.62))) + 26 * Math.sin(red * 9) * sway;
+      var y = 130 + 34 * Math.sin(2 * Math.PI * ramp(1.05, 1.62)) * still + 22 * Math.sin(red * 7) * sway - 34 * kick;
+      var hole = (22 + 283 * wide) * Math.exp(1.7 * go * go);
       dark();
-      if (s <= 0.5) warm([BARREL]);
-      [0, 1, 2, 4].forEach(function (i) { letter(i, come(i) * (1 - ramp(0.8, 1.05))); });
-      if (s < 1.02) {
-        letter(3);
-        // It goes in leaps, each one left behind for a moment.
+      if (s <= 0.5) { if (!JOBS.length) warm([BARREL]); }
+      if (s < 0.96) {
+        // One dot after another, and each letter is gone once one has been by.
         for (var k = 0; k < 5; k++) {
-          var t = at + 0.1 * k, px = k === 4 ? 369.5 : X0 + 130 + k * 232;
-          if (s >= t) { ctx.globalAlpha = k === 4 ? 1 : 1 - ramp(t + 0.06, t + 0.26); ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc(px, y, 24, 0, 7); ctx.fill(); }
+          var t = 0.52 + 0.09 * k, px = -330 + k * 215;
+          if (s >= t) { ctx.globalAlpha = k === 4 ? 1 : 1 - ramp(t + 0.07, t + 0.17); ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc(px, 130, 22, 0, 7); ctx.fill(); }
         }
-        ctx.globalAlpha = 1;
+        LETTERS.forEach(function (l, i) { letter(i, come(i) * (1 - ramp(0.66 + 0.045 * i, 0.72 + 0.045 * i))); });
         return;
       }
+      ctx.fillStyle = '#000'; ctx.fillRect(X0, Y0, W, H);
       ctx.fillStyle = '#F4F4F1'; ctx.beginPath(); ctx.arc(x, y, hole + 2, 0, 7); ctx.fill();
-      turned(0, 369.5, 130, x - 369.5, 0, function () { ctx.globalAlpha = 1 - ramp(1.75, 1.9); ctx.fillStyle = '#111214'; ctx.beginPath(); trace(LETTERS[3]); trace(HOLE); ctx.fill('evenodd'); ctx.globalAlpha = 1; });
+      var left = 1 - ramp(2.1, 2.3);
+      if (left > 0) { // the word at the far end, where it was all along
+        ctx.save(); ctx.beginPath(); ctx.arc(x, y, hole, 0, 7); ctx.clip();
+        LETTERS.forEach(function (l, i) { ctx.globalAlpha = left; ctx.fillStyle = i ? '#121316' : ORANGE; ctx.beginPath(); trace(l); if (i === 3) trace(HOLE); ctx.fill('evenodd'); });
+        if (shot > 0 && shot < 0.12) { ctx.globalAlpha = 1 - shot / 0.12; ctx.fillStyle = '#FFE9B0'; ctx.fillRect(x - hole, y - hole, hole * 2, hole * 2); }
+        ctx.restore(); ctx.globalAlpha = 1;
+      }
       var size = hole / INNER * 2;
-      ctx.save(); ctx.translate(x, y); ctx.rotate(0.5 * (s - 1.02)); put(BARREL, 0, 0, size, size, ramp(1.02, 1.16)); ctx.restore();
-      var red = ramp(1.46, 1.92);
+      put(BARREL, x, y, size, size, ramp(0.97, 1.1));
       if (red > 0) { // uneven at its lower edge, as it runs
-        ctx.globalAlpha = 0.86; ctx.fillStyle = '#A80E12'; ctx.beginPath(); ctx.moveTo(X0, Y0);
-        for (var c = 0; c <= 120; c++) ctx.lineTo(X0 + c * 16, Y0 - 250 + 1480 * Math.pow(red, 1.5) + (70 * Math.sin(c * 0.19) + 46 * Math.sin(c * 0.43 + 1) + 130 * Math.pow(Math.abs(Math.sin(c * 0.21 + 2)), 7)) * (0.5 + 0.5 * red));
+        ctx.globalAlpha = 0.84; ctx.fillStyle = '#9E0B10'; ctx.beginPath(); ctx.moveTo(X0, Y0);
+        for (var c = 0; c <= 120; c++) ctx.lineTo(X0 + c * 16, Y0 - 200 + 1480 * Math.pow(red, 1.3) + (46 * Math.sin(c * 0.13) + 24 * Math.sin(c * 0.31 + 1) + 110 * Math.pow(Math.abs(Math.sin(c * 0.16 + 2)), 9)) * (0.5 + 0.5 * red));
         ctx.lineTo(X0 + W, Y0); ctx.fill(); ctx.globalAlpha = 1;
       }
-      var open = smooth(ramp(1.76, 1.98));
+      var open = smooth(ramp(2.14, 2.4));
       if (open > 0) { ctx.globalCompositeOperation = 'destination-out'; ctx.globalAlpha = open; ctx.beginPath(); ctx.arc(x, y, hole, 0, 7); ctx.fill(); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; }
     }
 
@@ -1113,55 +1133,91 @@ var dice = 5, any01 = function () { dice = (dice * 16807) % 2147483647; return d
       if (go < 1 && s > 0.5) ctx.drawImage(TREES, X0, Y0 + H - 300 * night + 700 * go * go, W, 320);
     }
 
-    // VELOX turns into code and runs off down the screen with the rest of it;
-    // behind the rain is Home.
-    var RAIN = [], WORD, FADE, LATE = [];
+    // The green code of the film, as in the screensaver (ui/matrix.js): the
+    // signs stand still and light falls over them. VELOX turns into it, and
+    // where the light has been, Home shows.
+    // The signs are the film's: fonts/matrix-code.ttf (from Rezmason/matrix,
+    // MIT), as outlines, each point two of these characters (0 to 61).
+    var SIGNS = 'J0f0s6wGwissfyJy6s2i2G66J0 TrUsbpdidMNoOpPqQrRrTr U7T7NALHLca9Z9Y8W8V7U7|PyPDHDH6Y0h0hy|d7U7S7Q7P8N9M9MBLCLDLHPPdZeZhcleohqjtmuovqwrwy2y2rdrZjLZKZGWCT9R7P5M4K3I3H3F3C496785B3E1H0K0L0d0q3wDmDk8d7|2rdrBeBXUXVXWXYWZVaUbUbTcScRcDcCcBbAa9Z8Y8W8V7U7M7H8FADCBD2D83L0d0e0h0k1o2q4s6u8vAwDwRvTuWtYraobldheeedeUewrwy2y|5b5Uc0u0uy4y4scscb5b DUcUc8|wRURSRQRPSNTMUMVLWLXLlLmMnMpNpPqQrSrUrdrkqmlwlqvdyLyKyHyExBw8u6s4q3o2l2X3U4S6Q8OBMELHKKKLKdKd72720w0|iZgeejeyKyKiPYdEd72720w0wEsJpOmTjY|J0f0s6wGvKuNrQoSmTkTiUfUjVoWrYubvewissfyJy6s2i3e4b7YAWCVEVHUJUHUETCTAS7Q4N3K2G66J0 UYTYNaLhNoUrbodhbaUY U7T7NALHNOURbOdHbAU7|J0f0s6wGwPwQwUuXraocmckdhefeReOdLaLbLcMgNjQmTpWqZrdrgshsishskrnrnyVyHv7n5l4i3f2d2c2G66J0 U7T7NALHLNLOLRMTNVPWQXRXSYUYbVdNdHdGdDcBaAZ8|20s0sELnLrwrwy2y2lZBZ727|KhFgAe7b4Y2U1Q0N0L00y0yBGBGHGMHQITJWLYNZQaQKiKiammysyyxywysynxjvetbrXoUlRh|s0s6a6aFtFtbgbgOJOJaMlXrasdshtktltlyPvAm8j7g6d5Z5FOFO65650|cDckykyv0v0kMkMD3D33v3vD|t0t6R6RFrFrOXOXSYWZaaeadbgdjflhnjpmqpsstsyrypxmxkxiwfvctasYqVoUmSjQhQgPyCyCiDbEO5O5FEFE65650|kJkQkXldmiomqptswswysypxlvgsdoZiWcUTUJJJIJHKGLGMGNGlGnHnIoJoRoRyDy9x5v3s2n29U9U0k0k9t9tJ|Q0f0e9w9wJdJbZwZwiaiYyIyKi2i2ZLZNJ2J29P9|t5t06065V5VF5F5OFOFbIlNrTvaxgylyoxoshtcrYoVkUfTZSTSOZObRdUgWiYlZnaqatatVrUpTnRmPkNjKiIiFi5|qCBCBmymyy0y00q0|lslykyiygybyWxSwPvLtIrGpEmBiAe9Z8U8T8S8R8P9O9P2P2E9E90N0NEZEZ0o0oEwEwPnPnbYbYPNPMRMSMTMUMTNaOgRkUoXqareshsisjsksls|T0T8v8v0 TKTSvSvK 3G3D9DANDUIaOeVheinjvjvxixXvOrGmAg6Y3Q3G|SCXZjnmpqqurysyyduOkFy0y0vEWDUCRBNAI9D988480y0yC|t0t5n5nEtEtOnOnmmrkvixdy5y5oUoZmbfbOJOJPJQJRKWLaOcReRiMiIhEfBd8a7W6S6O6EbEb56560|20H0H5IDJMMVQdWlfpqrqyixZwQtIoCi6Z3O1920 ZUg0x0pU|n0101G2S6cBkIqQuZwjxtxtrnriqepaoXmUlSjRhQgQeQdRcgXgONTKTJRJMIBbBdFfIiMlPoRrTuUxUxNvMtKsIqFpCo8n4|10G0GKLdapeqirmsrssststyQt8g5c3X2T1O Q0e0aTMTQ0 tTgTk0x0|DT1T1IxIxTYTYZZebidmgokqprtrtxkxdwXtSqOnLjJgIdHXGUET w0wA1A10|F0V0VEwEwPVPVRWWXaYfbkfolqsssxlxewXuSqNlJfGXFP2P2EFE|yx0x0kyk 3D31w1wD|iKiXUdXgajelhnlppqtrxrxyauHj1q1d9Z8V6S5O3K2G2C1713121110v0vBJBKGLLMPOT|b5b6b7c8t8tINIOLPNRQTSdZtdtjojjifhagbgbtttty5y5tOtOd6l6bHVESBO8K7G6E6C5A58M8N7N6O5O0b0|0yD0S0Fy Y0ZCaNdWgekloqsuwwymwkvitfsbrWpOpEo0|2ybyfyjxnvqtsqumwhwbw0f0fD2D2PePebefbjXmTn2n|P0c0c8v8vHcHcsvsvy3y3sANLNLRFsPsPH7H78P8 vqqqiegNqNrdvk|004RFiIkLmPnTnOyhyvRdRWfLXHHIFIEICIByBy0|xt1y1mxg xD1I16x0 sX6c6RsL|R4g4yucuFqEu0u0qCMRMJgfk|VTqKq8SIRERAQ5Q181828384899EAKBPBO0S0gGZKfOjTnYretlvrxyxyqtqopkngkdhadXYVT|U8V9VAWAWHVIVJUJ1J1UUUVUVVWWWhVjUlSmQn1n1yayfxitknlilUxUxKlKl8w8w01018|05a5b0q0p5y5yFoFjsysyy6y6sVsZFHFHGHKINJQKTMVNXQaSbSgMgGeBb7W4R2K1D05|w0wy2y20 C9CRmRm9 mpmXCXCp|gyMv7l5i3f1c0Y0IyIyTHTHWIaKdLgNiQkSmVoWoYpbqeqirlrprssusuy v0vA3A30|vXfXf0v0 JPKXLcNhQlUnapgqpqqwdxTwKuEq9k5e4X3P30J0|HCHOIXKeOiTlZngoopovavPsGoAk5e2Y1T0O02y2ySjSjC'.split('|');
+    var DIGITS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+    // Each depth: a column's width, a row's height, rows a second, how bright,
+    // from when to when the streams set out, the signs standing, and the light.
+    var DEEP = [{ w: 20, h: 27, speed: 42, light: 0.5, from: 0.5, over: 0.95 }, { w: 30, h: 40, speed: 25, light: 1, from: 0.72, over: 0.62 }], FALL = [], GLEAM, WORD;
     if (style === 'code') {
-      // Signs of our own: a few strokes each on a grid of nine points.
-      var sign = function (g, k, x, y, size) {
-        var at = function (q) { return [x + (q % 3) * size * 0.42, y + Math.floor(q / 3) * size * 0.43]; };
+      var luck = 23, chance = function () { luck = (luck * 16807) % 2147483647; return luck / 2147483647; };
+      var sign = function (g, k, x, y, w, h) { // in the middle of its cell, slimmer, as on the film's screens
         g.beginPath();
-        for (var i = 0; i < 3; i++) { var a = at((k * (i + 2) + i * 5) % 9), b = at((k * (i + 3) + i * 2 + 4) % 9); if (a[0] === b[0] && a[1] === b[1]) b = at((k + 5) % 9); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); }
-        g.stroke();
+        SIGNS[k].split(' ').forEach(function (l) {
+          for (var i = 0; i < l.length; i += 2) { var px = x + w / 2 + (DIGITS.indexOf(l[i]) - 30) / 60 * h * 0.66, py = y + h / 2 + (DIGITS.indexOf(l[i + 1]) - 30) / 60 * h * 0.8; if (i) g.lineTo(px, py); else g.moveTo(px, py); }
+          g.closePath();
+        });
+        g.fill();
       };
-      var luck = 23;
-      for (n = 0; n < 48; n++) { luck = (luck * 16807) % 2147483647; LATE.push([luck / 2147483647, 0.8 + 0.5 * ((luck >> 8) % 100) / 100]); }
-      FADE = picture(8, 256, function (g) { var f = g.createLinearGradient(0, 0, 0, 256); f.addColorStop(0, 'rgba(0,0,0,1)'); f.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = f; g.fillRect(0, 0, 8, 256); });
-      for (n = 0; n < 6; n++) RAIN.push(picture(40, 1120, function (g) {
-        g.lineCap = 'round'; g.lineWidth = 3.6;
-        for (var i = 0; i < 28; i++) {
-          var t = i / 27;
-          g.strokeStyle = i === 27 ? '#E9FFF0' : i > 24 ? '#8BFFAE' : 'rgba(' + Math.round(20 + 30 * t) + ',' + Math.round(120 + 120 * t) + ',' + Math.round(50 + 50 * t) + ',' + (0.15 + 0.85 * t).toFixed(2) + ')';
-          sign(g, n * 31 + i * i * 3 + i * 7 + 1, 7, i * 40 + 6, 31);
-        }
-      }));
-      WORD = picture(1122, 520, function (g) {
-        var whole = ctx;
-        ctx = g; g.scale(2, 2); LETTERS.forEach(function (l, i) { ctx.fillStyle = '#0B3A1C'; ctx.beginPath(); trace(l); if (i === 3) trace(HOLE); ctx.fill('evenodd'); }); ctx = whole;
-        g.globalCompositeOperation = 'source-atop'; g.lineCap = 'round'; g.lineWidth = 1.5;
-        for (var i = 0; i < 44; i++) for (var j = 0; j < 16; j++) { g.strokeStyle = (i * 7 + j * 3) % 11 ? '#3DF07A' : '#DFFFE9'; sign(g, i * 13 + j * 29 + 3, i * 13, j * 15 + 20, 12); }
+      DEEP.forEach(function (D) {
+        D.cols = Math.ceil(W / D.w); D.rows = Math.ceil(H / D.h);
+        D.signs = picture(W, H, function () {}); D.white = picture(W, H, function () {});
+        D.streams = [];
+        for (var c = 0; c < D.cols; c++) D.streams.push([D.from + D.over * chance(), D.speed * (0.8 + 0.45 * chance())]);
+        for (var r = 0; r < D.rows; r++) JOBS.push((function (r) {
+          return function () { var g = D.signs.getContext('2d'); h = D.white.getContext('2d'); g.fillStyle = '#22F56C'; h.fillStyle = '#E4FFEC'; for (var c = 0; c < D.cols; c++) { var k = Math.floor(chance() * SIGNS.length); sign(g, k, c * D.w, r * D.h, D.w, D.h); sign(h, k, c * D.w, r * D.h, D.w, D.h); } };
+        })(r));
+      });
+      GLEAM = spot('40,255,110', 0);
+      WORD = picture(1122, 520, function () {});
+      JOBS.push(function () {
+        var g = WORD.getContext('2d'), whole = ctx;
+        ctx = g; g.scale(2, 2); LETTERS.forEach(function (l, i) { ctx.fillStyle = '#07351A'; ctx.beginPath(); trace(l); if (i === 3) trace(HOLE); ctx.fill('evenodd'); }); ctx = whole;
+        g.globalCompositeOperation = 'source-atop';
+        for (var y = 0; y < 13; y++) for (var x = 0; x < 45; x++) { g.fillStyle = chance() < 0.12 ? '#DCFFE8' : chance() < 0.4 ? '#37F57C' : '#1FC75A'; sign(g, Math.floor(chance() * SIGNS.length), 40 + x * 10.8, 44 + y * 13.2, 10.8, 13.2); }
       });
     }
     function code() {
-      var turn = ramp(0.52, 0.8);
-      // Each strip of the screen: how soon, and how fast.
-      var strips = [];
-      for (var k = 0; k < 48; k++) { var t = s - 0.6 - 0.42 * LATE[k][0]; strips.push(t <= 0 ? -1 : (900 * t + 950 * t * t) * LATE[k][1]); }
+      var turn = smooth(ramp(0.52, 0.85)), end = 1 - ramp(2.35, 2.6);
       dark();
-      if (s <= 0.5) warm(RAIN.concat([WORD, FADE]));
-      if (turn < 1) for (var i = 0; i < 5; i++) letter(i, come(i) * (1 - turn));
-      // The word comes apart in strips, each off when its rain has got there.
-      for (var c = 0; c < 28; c++) {
-        var go = Math.max(0, s - 1.0 - 0.32 * ((c * 11) % 28) / 28), down = 1700 * go * go;
-        if (turn <= 0 || down > 620) continue;
-        ctx.globalAlpha = turn; ctx.drawImage(WORD, c * 40, 0, 40, 520, c * 20, down, 20, 260 + down * 0.4);
-      }
-      ctx.globalAlpha = 1;
-      // Home where it has rained; then the rain itself.
-      ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = '#000';
-      strips.forEach(function (d, k) { var clear = Math.round(d - 980); if (clear <= 0) return; ctx.fillRect(X0 + k * 40, Y0, 40, clear); ctx.drawImage(FADE, X0 + k * 40, Y0 + clear, 40, 420); });
+      if (s <= 0.5) { if (!JOBS.length) warm([DEEP[0].signs, DEEP[1].signs, DEEP[0].white, DEEP[1].white, GLEAM, WORD]); for (var i = 0; i < 5; i++) letter(i); return; }
+      if (turn < 1) for (var j = 0; j < 5; j++) letter(j, 1 - turn);
+      put(GLEAM, 280, 130, 900, 420, 0.16 * turn);
+      ctx.globalAlpha = turn; ctx.drawImage(WORD, 0, 0, LW, LH); ctx.globalAlpha = 1;
+      // Where a stream of the nearer ones is: its head's row.
+      var head = function (D, c) { var t = s - D.streams[c][0]; return t <= 0 ? -1 : Math.floor(t * D.streams[c][1] * (1 + 0.45 * t)); };
+      // Home comes up behind each of them, more the longer since it passed.
+      var near = DEEP[1];
+      ctx.globalCompositeOperation = 'destination-out';
+      near.streams.forEach(function (t, c) {
+        var r = head(near, c);
+        if (r < 2) return;
+        var x = X0 + c * near.w, clear = Math.max(0, r - 15) * near.h;
+        ctx.fillStyle = '#000';
+        if (clear > 0) ctx.fillRect(x, Y0, near.w, clear);
+        for (var k = r - 15; k < r - 1; k += 2) { // two rows at a time: half the work
+          var a = Math.max(0, k), b = Math.min(near.rows, k + 2, r - 1);
+          if (b > a) { ctx.globalAlpha = Math.pow((r - k) / 16, 1.2); ctx.fillRect(x, Y0 + a * near.h, near.w, (b - a) * near.h); }
+        }
+        ctx.globalAlpha = 1;
+      });
       ctx.globalCompositeOperation = 'source-over';
-      strips.forEach(function (d, k) { if (d > 0 && d < 2250) ctx.drawImage(RAIN[k % 6], X0 + k * 40, Y0 + Math.floor((d - 1120) / 20) * 20, 40, 1120); });
+      // The light: rows cut from the picture of all the signs, dimmer upwards.
+      DEEP.forEach(function (D, deep) {
+        var light = D.light * (deep ? 1 : 1 - ramp(1.3, 1.9)) * end, band = deep ? 2 : 4;
+        if (light <= 0) return;
+        D.streams.forEach(function (t, c) {
+          var r = head(D, c), x = c * D.w;
+          if (r < 0 || r >= D.rows + 16) return;
+          for (var k = r - 16; k < r; k += band) {
+            var a = Math.max(0, k), b = Math.min(D.rows, k + band);
+            if (b <= a) continue;
+            ctx.globalAlpha = light * Math.pow((k + band - r + 16) / 16, 1.3);
+            ctx.drawImage(D.signs, x, a * D.h, D.w, (b - a) * D.h, X0 + x, Y0 + a * D.h, D.w, (b - a) * D.h);
+          }
+        });
+        D.streams.forEach(function (t, c) { // and its head
+          var r = head(D, c), x = c * D.w;
+          if (r < 0 || r >= D.rows) return;
+          ctx.globalAlpha = light; ctx.drawImage(D.white, x, r * D.h, D.w, D.h, X0 + x, Y0 + r * D.h, D.w, D.h);
+        });
+        ctx.globalAlpha = 1;
+        if (deep) D.streams.forEach(function (t, c) { var r = head(D, c); if (r >= 0 && r < D.rows) put(GLEAM, X0 + (c + 0.5) * D.w, Y0 + (r + 0.5) * D.h, 110, 120, 0.4); });
+      });
     }
 
     var draw = { fly: fly, facade: facade, dominoes: dominoes, lever: lever, tumbleweed: tumbleweed, fin: fin, ufo: ufo, boulder: boulder, drift: drift, ring: ring, warp: warp, axe: axe,
@@ -1172,7 +1228,7 @@ var dice = 5, any01 = function () { dice = (dice * 16807) % 2147483647; return d
       bg: function (c) { bg = c; },
       // VELOX stands (hold) until Home is there; then on to the end.
       hold: hold,
-      end: { fly: 2, fin: 2.37, ufo: 2.6, boulder: 2.35, drift: 2.45, ring: 2.4, warp: 2.4, axe: 2.5, steps: 2.5, barrel: 2.45, moon: 2.45, code: 2.4 }[style] || 2.2,
+      end: { fly: 2, fin: 2.37, ufo: 2.6, boulder: 2.35, drift: 2.45, ring: 2.4, warp: 2.4, axe: 2.5, steps: 2.5, barrel: 2.85, moon: 2.45, code: 2.6 }[style] || 2.2,
       // Whether all it needs is drawn; until then VELOX stands. Standing, it
       // also goes through the rest once out of sight, a moment a frame: a TV
       // stops for a tenth of a second at each sort of shape it hasn't drawn yet.
