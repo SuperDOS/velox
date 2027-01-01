@@ -145,8 +145,8 @@ by [plx-native](https://github.com/GLinnik21/plx-native). Headings use
 [MatrixRainWallpaper](https://github.com/FrostedxFlames/MatrixRainWallpaper) (MIT), with the
 glyph font from [Rezmason/matrix](https://github.com/Rezmason/matrix) (MIT). BAFTA and Golden Globe
 results come from the [Kometa](https://kometa.wiki) project's
-[IMDb-Awards](https://github.com/Kometa-Team/IMDb-Awards) lists (MIT). DTS sound on file shares is converted
-with the DTS decoder and AC-3 encoder of [FFmpeg](https://ffmpeg.org) 8.1.4, unchanged and built to WebAssembly
+[IMDb-Awards](https://github.com/Kometa-Team/IMDb-Awards) lists (MIT). DTS sound, on file shares
+and from Plex, is converted with the DTS decoder and AC-3 encoder of [FFmpeg](https://ffmpeg.org) 8.1.4, unchanged and built to WebAssembly
 ([LGPL 2.1 or later](app/service/dtsconv.LICENSE.txt); [its source](https://ffmpeg.org/releases/ffmpeg-8.1.4.tar.xz)
 and [how it's built](tools/dts)), and old kinds of video are played
 with its decoders ([how they're built](tools/oldvideo)), both with [Emscripten](https://emscripten.org) (MIT). Rating logos belong to Rotten Tomatoes, IMDb and TMDB; the DVD Video logo to
