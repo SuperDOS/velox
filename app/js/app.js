@@ -221,6 +221,7 @@ export function boot() {
     if (splash.parentNode) splash.parentNode.removeChild(splash);
     openingOver();
     const went = window.veloxOpening && window.veloxOpening.went;
+    if (window.veloxOpening && window.veloxOpening.cut) log('startup animation: cut off, it took too long (' + window.veloxOpening.cut + ')');
     if (went) log('startup animation: ' + went[1] + ' of ' + went[0] + ' frames late, the longest ' + went[2] + ' ms' + (went[3].length ? ', at ' + went[3].join(' ') : ''));
   };
   // The background now, for the next start's first moments (opening.js).

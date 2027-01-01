@@ -2,7 +2,7 @@
 // rows, and what follows from them), so the TV has its time for the drawing.
 let end, up = true;
 const over = new Promise(resolve => { end = () => { up = false; resolve(); }; });
-setTimeout(() => end(), 7000); // whatever happens, nothing waits longer
+setTimeout(() => end(), 11000); // whatever happens, nothing waits longer
 
 // app.js: it's gone.
 export const openingOver = () => end();

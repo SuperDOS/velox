@@ -246,15 +246,22 @@
       ctx.strokeStyle = 'rgba(190,230,245,0.75)'; ctx.lineWidth = 3;
       ctx.beginPath(); pts.forEach(function (p, i) { if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); }); ctx.stroke();
     }
-    // One jaw: down (1) or up (-1) to where its gum is; its teeth fit between the other's.
-    function jaw(way, gum) {
-      var n = 9, w = W / n, far = way > 0 ? Y0 - 400 : Y0 + H + 400, off = way > 0 ? 0 : -w / 2;
-      ctx.fillStyle = '#0D1116'; ctx.fillRect(X0, Math.min(far, gum), W, Math.abs(gum - far));
-      ctx.fillStyle = '#7A2226'; ctx.fillRect(X0, Math.min(gum, gum - way * 46), W, 46);
+    // One jaw, the upper (1) or the lower (-1), gap away from shut. It's arched as
+    // a mouth is: deep in the middle, with the long teeth, and low at its corners,
+    // which open less. Each row's teeth fit between the other's.
+    function jaw(way, gap) {
+      var n = 11, w = W / n, mid = 280.5, far = way > 0 ? Y0 - 500 : Y0 + H + 500, off = way > 0 ? 0 : -w / 2, k, half = gap / 800;
+      function arch(x) { var u = Math.min(1, Math.abs(x - mid) / (W / 2)); return 1 - u * u; }
+      function deep(x) { return 62 + 118 * arch(x); }
+      function gum(x) { var a = arch(x); return 130 - way * (deep(x) + gap * (1 - 1.9 * half * (1 - half) * (1 - a))); }
+      function edge(out) { for (k = 0; k <= 32; k++) { var x = X0 + W * k / 32; ctx.lineTo(x, gum(x) - way * out); } }
+      ctx.fillStyle = '#7A2226'; ctx.beginPath(); ctx.moveTo(X0, far); edge(0); ctx.lineTo(X0 + W, far); ctx.fill();
+      ctx.fillStyle = '#0D1116'; ctx.beginPath(); ctx.moveTo(X0, far); edge(50); ctx.lineTo(X0 + W, far); ctx.fill();
       for (var i = 0; i <= n; i++) {
-        var l = X0 + off + i * w;
-        fill([[l, gum - way], [l + w, gum - way], [l + w / 2, gum + way * 190]], CREAM);
-        fill([[l + w * 0.62, gum - way], [l + w, gum - way], [l + w / 2, gum + way * 190]], '#D9CDB4');
+        var l = X0 + off + i * w, r = l + w, c = l + w / 2, long = deep(c) * 1.98, tx = c - (c - mid) * 0.035, ty = gum(c) + way * long;
+        var ly = gum(l) - way * 5, ry = gum(r) - way * 5, my = gum(c) + way * long * 0.45;
+        ctx.fillStyle = CREAM; ctx.beginPath(); ctx.moveTo(l, ly); ctx.quadraticCurveTo(l + w * 0.2, my, tx, ty); ctx.quadraticCurveTo(r - w * 0.2, my, r, ry); ctx.fill();
+        ctx.fillStyle = '#D9CDB4'; ctx.beginPath(); ctx.moveTo(l + w * 0.64, gum(l + w * 0.64) - way * 5); ctx.quadraticCurveTo(l + w * 0.68, my, tx, ty); ctx.quadraticCurveTo(r - w * 0.2, my, r, ry); ctx.fill();
       }
     }
     function fin() {
@@ -293,24 +300,36 @@
         var shake = s > 1.56 ? 9 * Math.sin((s - 1.56) * 70) * Math.exp(-(s - 1.56) * 22) : 0;
         // Shut, the teeth meet across the middle of the word.
         var gap = 760 * (1 - shut) + 800 * wide;
-        jaw(1, 35 - gap + shake); jaw(-1, 225 + gap + shake);
+        // Dark inside until it opens.
+        if (shut >= 1 && s < 1.95) { ctx.globalAlpha = 1 - smooth(ramp(1.74, 1.95)); dark(); ctx.globalAlpha = 1; }
+        ctx.save(); ctx.translate(0, shake); jaw(1, gap); jaw(-1, gap); ctx.restore();
       }
     }
 
     // A saucer comes for the letters: up its light they go, and the light
     // opens until Home is all there is.
-    // A picture drawn once, then only moved about.
-    function picture(w, h, draw) {
+    // A picture drawn once, then only moved about. Drawn by the processor and
+    // then copied over: a TV's graphics chip stops everything, for a second or
+    // two, over shapes of thousands of points (the saucer's trees, the bus's street).
+    var SOFT = true;
+    function blank(w, h) {
       var c = typeof document === 'undefined' ? new OffscreenCanvas(w, h) : document.createElement('canvas');
       c.width = w; c.height = h;
-      draw(c.getContext('2d'), w, h);
+      return c;
+    }
+    function picture(w, h, draw, later) {
+      var c = blank(w, h), g = c.getContext('2d');
+      if (!SOFT || later || !draw.length) { draw(g, w, h); return c; } // (later: drawn on after this, with what it set)
+      var made = blank(w, h);
+      draw(made.getContext('2d', { willReadFrequently: true }), w, h);
+      g.drawImage(made, 0, 0);
       return c;
     }
     // One worked out point by point, which takes a TV some time: a few rows a
     // frame while VELOX stands. at(x, y, out): its colour there.
     var JOBS = [];
     function slowly(w, h, at) {
-      return picture(w, h, function (g) { JOBS.push({ g: g, img: g.createImageData(w, h), y: 0, at: at }); });
+      return picture(w, h, function (g) { JOBS.push({ g: g, img: g.createImageData(w, h), y: 0, at: at }); }, true);
     }
     function work(ms) {
       var until = performance.now() + ms, job, out = [0, 0, 0, 0];
@@ -1621,7 +1640,7 @@ var dice = 5, any01 = function () { dice = (dice * 16807) % 2147483647; return d
       };
       DEEP.forEach(function (D) {
         D.cols = Math.ceil(W / D.w); D.rows = Math.ceil(H / D.h);
-        D.signs = picture(W, H, function (g) { g.fillStyle = '#FFF'; });
+        D.signs = picture(W, H, function (g) { g.fillStyle = '#FFF'; }, true);
         D.streams = [];
         for (var c = 0; c < D.cols; c++) D.streams.push([D.from + D.over * chance(), D.speed * (0.8 + 0.45 * chance())]);
         for (var r = 0; r < D.rows; r++) JOBS.push((function (r) {
@@ -1801,7 +1820,7 @@ var dice = 5, any01 = function () { dice = (dice * 16807) % 2147483647; return d
     // The one the graphics chip draws whole; where it can't, another.
     var gl = style === 'code' ? canvas.getContext('webgl', { antialias: false, depth: false }) : null;
     if (style === 'code' && !gl) style = 'moon';
-    var d = drawer(gl ? null : canvas.getContext('2d'), style, bg, gl), at = 0, last = 0, shown = -1, going = false, was = true, went = [0, 0, 0, []];
+    var d = drawer(gl ? null : canvas.getContext('2d'), style, bg, gl), at = 0, last = 0, shown = -1, going = false, was = true, off = false, went = [0, 0, 0, []];
     var next = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : function (f) { setTimeout(function () { f(performance.now()); }, 16); };
     function tick(now) {
       // A stall holds it up for a moment instead of skipping a piece of it.
@@ -1814,6 +1833,7 @@ var dice = 5, any01 = function () { dice = (dice * 16807) % 2147483647; return d
       if (at !== shown || ready !== was || (gl && !ready)) d.frame(at);
       was = ready;
       shown = at;
+      if (!off && at > d.hold) { off = true; say('off'); }
       if (at >= d.end) say(went); else next(tick);
     }
     next(tick);
@@ -1824,8 +1844,13 @@ var dice = 5, any01 = function () { dice = (dice * 16807) % 2147483647; return d
   canvas.width = 1920; canvas.height = 1080;
   splash.appendChild(canvas);
   splash.className = 'drawn-one';
-  var go = null, finish = null, asked = null, done = false;
-  function hear(e) { done = true; window.veloxOpening.went = e.data || e; if (finish) finish(); }
+  var go = null, finish = null, asked = null, done = false, moving = false;
+  // 'off': it stands no longer; else how it went, at its end.
+  function hear(e) {
+    e = e.data || e;
+    if (e === 'off') { moving = true; return; }
+    done = true; window.veloxOpening.went = e; if (finish) finish();
+  }
   try {
     var off = canvas.transferControlToOffscreen();
     var source = '(' + function (run, drawer) {
@@ -1866,7 +1891,9 @@ var dice = 5, any01 = function () { dice = (dice * 16807) % 2147483647; return d
       asked = colour();
       splash.classList.add('opening'); // see-through now; the canvas has the dark
       go(asked);
-      setTimeout(finish, 5000); // whatever happens, Home isn't left covered
+      // Whatever happens, Home isn't left covered; one that got going late has its end, though.
+      var cut = function () { if (!once) window.veloxOpening.cut = style; finish(); };
+      setTimeout(function () { if (moving) setTimeout(cut, 2500); else cut(); }, 5000);
     },
   };
 })();
