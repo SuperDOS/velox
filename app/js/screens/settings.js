@@ -67,7 +67,7 @@ const MATRIX_TRAILS = { short: 'Short', normal: 'Normal', long: 'Long' };
 const MENU_NAMES = { open: 'When opened', always: 'Always', never: 'Icons with tooltip', none: 'Icons only' }; // a left menu's
 const LIST_FROM = 5;
 const EXPANDS = { off: 'Off', rest: 'After a moment', move: 'At once' };
-const OPENINGS = { classic: 'Classic', fly: 'Through the V', facade: 'Falling front', dominoes: 'Dominoes', lever: 'Lever', tumbleweed: 'Tumbleweed', random: 'Random', off: 'Off' };
+const OPENINGS = { classic: 'Classic', fly: 'Through the V', facade: 'Falling front', dominoes: 'Dominoes', lever: 'Lever', tumbleweed: 'Tumbleweed', fin: 'Shark fin', ufo: 'Abducted', boulder: 'Boulder', drift: 'Drift', random: 'Random', off: 'Off' };
 // Night sky: Auto names the band the time zone gives.
 const nightSkies = () => Object.assign({ auto: 'Auto (' + SKY_BANDS[zoneBand()].name + ')' },
   ...Object.keys(SKY_BANDS).map(k => ({ [k]: SKY_BANDS[k].name })));
