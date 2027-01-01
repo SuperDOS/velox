@@ -346,6 +346,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   let mode = 'direct';
   let triedFallback = false;
   let onTv = null;          // the open file's DTS track, had as AC-3 from the TV's own service (plexsound.js): { stream, url, channels, again }
+  let dv5Told;              // the file whose Dolby Vision 5 notice has been shown
   let retriedHls = false;   // one retry for a converted stream that didn't load
   let openGen = 0;          // bumped per open(); a superseded one stops quietly
   let burned;               // while Plex transcodes: the subtitle burned in, or null; undefined otherwise
@@ -951,6 +952,7 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       if (can) { onTv = Object.assign(can, { stream }); mode = 'direct'; triedFallback = false; } else notOnTv.add(dtsKey(stream));
     }
     let url;
+    let asItIs = true;      // the picture is the file's own, not converted by Plex
     let textSub = false;    // the transcode sends the subtitle as text beside the video (streamSubs)
     let seekTo = local;     // where AVPlay seeks once prepared (0: already there)
     let uhd = media.videoResolution === '4k' && supports4K();
@@ -995,7 +997,8 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
       // it plays (blocking the page meanwhile). Copied video comes in 10 s
       // segments, few enough; converted video in 1 s ones, thousands deep into
       // a film, so that starts from 0 and seeks, which Plex follows.
-      if (videoDecision(decision) === 'copy') {
+      asItIs = videoDecision(decision) === 'copy';
+      if (asItIs) {
         base = atMs;
         seekTo = 0;
       } else {
@@ -1059,6 +1062,13 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
     retriedHls = false; // playing again: a later failure gets its own retry
     if (!comingBack) report('playing');
     startTimeline();
+    // Dolby Vision 5 has no HDR10 or HLG picture in it, and Samsung's TVs don't
+    // read Dolby Vision: wrong colours, without an error.
+    const v = streamsOf(part, 1)[0];
+    if (asItIs && v && v.DOVIPresent && +v.DOVIProfile === 5 && dv5Told !== part.id) {
+      dv5Told = part.id;
+      note('Dolby Vision 5: this TV may show the wrong colours', 7000);
+    }
   }
 
   // Anamorphic video (non-square pixels, e.g. 1280x720 at 9:8) shown at its
@@ -2768,11 +2778,11 @@ export function PlayerScreen(initial, { offset = null, queue = [], mediaIndex = 
   }
 
   // A few words at the corner for a moment.
-  function note(text) {
+  function note(text, ms = 3000) {
     setText(noteEl, text);
     toggleClass(noteEl, 'hidden', false);
     clearTimeout(noteTimer);
-    noteTimer = setTimeout(() => toggleClass(noteEl, 'hidden', true), 3000);
+    noteTimer = setTimeout(() => toggleClass(noteEl, 'hidden', true), ms);
   }
 
   // toEnd: no credits mark says the story is over, so it counts down to the end
