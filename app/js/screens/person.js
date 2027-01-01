@@ -6,7 +6,7 @@ import { h, setText, setTransform, toggleClass, fitText } from '../util/dom.js';
 import * as icons from '../ui/icons.js';
 import { useAmbience } from '../ui/backdrop.js';
 import { Row } from '../ui/row.js';
-import { session } from '../session.js';
+import { session, serverOf, isShared } from '../session.js';
 import { person as fetchPerson, credits as fetchCredits, personKnownFor, personVideos, discoverWatched, trailerStream } from '../plex/discover.js';
 import * as router from '../router.js';
 import { PlayerScreen } from './player.js';
@@ -62,16 +62,24 @@ export function PersonScreen(person) {
 
   function setPhoto(url) {
     if (!url) return;
-    photo.src = session.server.image(url, 300, 300);
+    photo.src = serverOf(person).image(url, 300, 300);
   }
   setPhoto(person.thumb);
 
   // What's in the library comes from this server's own tag filter (actor=,
   // director=, writer=), across every movie and show library.
   async function libraryItems() {
-    if (!person.filter) return [];
-    const [key, value] = person.filter.split('=');
     const server = session.server;
+    let filter = person.filter;
+    // From a server shared with you: its number for them is another's on yours, so look them up there.
+    if (isShared(person)) {
+      const found = [].concat.apply([], (await server.search(person.title).catch(() => []))
+        .filter(hb => hb.type === 'actor' || hb.type === 'director').map(hb => hb.Directory || hb.Metadata || []));
+      const own = found.find(p => p.tagKey && p.tagKey === person.tagKey) || found.find(p => p.tag === person.title);
+      filter = own && own.filter;
+    }
+    if (!filter) return [];
+    const [key, value] = filter.split('=');
     const sections = (await server.sections()).filter(s => s.type === 'movie' || s.type === 'show');
     const lists = await Promise.all(sections.map(s =>
       server.get('/library/sections/' + s.key + '/all', { [key]: value }).then(mc => mc.Metadata || []).catch(() => [])));

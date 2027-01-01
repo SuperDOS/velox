@@ -22,8 +22,11 @@ import { warn } from '../util/log.js';
 // fit: the box as wide as its longest row needs, on one line (up to most of
 // the screen), instead of the usual width.
 // center: in the middle of the screen (a list to read), not at the right edge.
+let shown = null; // the open menu's element
 export function showMenu({ title, subtitle, items, onClose, onBack, start = 0, focus = null, anchor = null, oneLine = false, fit = false, center = false }) {
-  const el = h('div', 'menu-overlay', document.body);
+  // Opened over another (two slow presses): that one would stay on screen without keys.
+  if (shown && shown.parentNode) shown.parentNode.removeChild(shown);
+  const el = shown = h('div', 'menu-overlay', document.body);
   const box = h('div', 'menu-box' + (oneLine || fit ? ' menu-oneline' : '') + (fit ? ' menu-fit' : '') + (center ? ' menu-center' : ''), el);
   const titleEl = h('div', 'menu-title', box);
   titleEl.textContent = title || '';

@@ -685,7 +685,7 @@ export function DetailScreen(initial, { autoplay = false } = {}) {
   function renderCast() {
     const tag = (list, role) => (list || []).map(p => ({
       type: 'person', title: p.tag, sub: role || p.role || '', thumb: p.thumb, tagKey: p.tagKey,
-      filter: p.filter, ratingKey: 'person:' + p.id + ':' + (role || 'actor'),
+      filter: p.filter, $srv: item.$srv, ratingKey: 'person:' + p.id + ':' + (role || 'actor'),
     }));
     const people = tag(item.Role).concat(tag(item.Director, 'Director'), tag(item.Writer, 'Writer'));
     // None (a missing episode): the row goes until a title with people.
@@ -713,7 +713,8 @@ export function DetailScreen(initial, { autoplay = false } = {}) {
     const at = stay && episodes && episodes.row && episodes.row.current();
     if (seasonRow) { episodes = { row: null, items: kids, all: kids }; return; }
     const shownKids = unseen(kids);
-    if (!episodes) {
+    if (!episodes || !episodes.row) {
+      episodesWrap.innerHTML = '';
       const row = new Row({
         kind: 'episode', caption: true, items: shownKids,
         onSelect: selectEpisode, // Settings → Home → Episode action
@@ -868,17 +869,22 @@ export function DetailScreen(initial, { autoplay = false } = {}) {
       if (isShowLike()) {
         const kids = await srv.children(item.ratingKey);
         const at = stay && seasons[seasonIndex] && seasons[seasonIndex].ratingKey;
+        // The missing ones found before stay, so the page doesn't change shape (loadGaps asks again).
+        const gone = pref('showMissing') ? seasons.filter(s => s.missing) : [];
         seasons = kids.filter(s => s.type === 'season');
         // Specials (season 0) after the last season rather than before the first.
         seasons = seasons.filter(s => s.index > 0).concat(seasons.filter(s => !(s.index > 0)));
         if (!alive) return;
+        const real = seasons;
+        seasons = merged(real, gone.filter(m => !real.some(s => s.index === m.index)));
         const deckSeason = item.onDeck ? seasons.findIndex(s => s.ratingKey === item.onDeck.parentRatingKey) : -1;
-        const pref = preferSeason ? seasons.findIndex(s => s.ratingKey === preferSeason) : -1;
-        const firstReal = Math.max(0, seasons.findIndex(s => s.index > 0)); // skip Specials
+        const asked = preferSeason ? seasons.findIndex(s => s.ratingKey === preferSeason) : -1;
+        const firstReal = Math.max(0, seasons.findIndex(s => s.index > 0 && !s.missing)); // skip Specials
         const here = at ? seasons.findIndex(s => s.ratingKey === at) : -1;
-        seasonIndex = here >= 0 ? here : pref >= 0 ? pref : (deckSeason >= 0 ? deckSeason : firstReal);
+        seasonIndex = here >= 0 ? here : asked >= 0 ? asked : (deckSeason >= 0 ? deckSeason : firstReal);
         renderSeasons();
-        if (seasons[seasonIndex]) await loadEpisodes(seasons[seasonIndex], here >= 0);
+        const open = seasons[seasonIndex] && seasons[seasonIndex].missing ? real[0] : seasons[seasonIndex];
+        if (open) await loadEpisodes(open, here >= 0);
         loadGaps().catch(e => error('missing seasons failed', e));
       }
       if (item.type === 'episode' && item.parentRatingKey) await loadSiblings();

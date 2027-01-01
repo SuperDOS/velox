@@ -89,11 +89,12 @@ export function recapBefore(season) {
 // Up to three recap videos of season n to pick from.
 export async function recapSeason(show, n) {
   if (!hasKey()) { askYouTubeKey(() => recapSeason(show, n)); return; }
-  const title = 'Recap of season ' + n;
+  const title = 'Recap of season ' + n, still = here();
   let list;
   try {
     list = await findRecaps(show, n);
   } catch (e) {
+    if (!still()) return;
     error('YouTube search failed', e);
     const bad = e.status === 400 || e.status === 403;
     showMenu({ title, subtitle: bad ? 'YouTube said: ' + e.message : 'YouTube couldn’t be reached.', items: [
@@ -101,6 +102,7 @@ export async function recapSeason(show, n) {
     ] });
     return;
   }
+  if (!still()) return;
   if (!list.length) {
     showMenu({ title, subtitle: show + '  ·  no recap found on YouTube', items: [{ icon: icons.close, label: 'OK', run: () => {} }] });
     return;
@@ -108,7 +110,13 @@ export async function recapSeason(show, n) {
   const mins = s => (s ? Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') : '');
   // Channel and length only: YouTube titles are too long for a menu row. CC:
   // written captions (YouTube's automatic ones don't count).
-  const play = async v => playYouTube(v.id, v.title, { cc: pref('recapSubs') ? await captionsFor(v.id) : '' });
+  // It can take some seconds to start: Back leaves it.
+  const play = async v => {
+    let left = false;
+    const wait = showMenu({ title, subtitle: 'Starting…', items: [{ label: 'One moment…', stay: true, run: () => {} }], onClose: () => { left = true; } });
+    const cc = pref('recapSubs') ? await captionsFor(v.id).catch(() => '') : '';
+    await playYouTube(v.id, v.title, { cc, ready: () => { if (left) return false; wait.close(); return true; } });
+  };
   showMenu({ title, subtitle: show + '  ·  from YouTube', items: list.map(v => ({
     icon: icons.play, label: [v.official ? 'Official' : '', v.channel, mins(v.seconds), v.captions ? 'CC' : ''].filter(Boolean).join('  ·  '),
     run: () => play(v),
@@ -119,10 +127,12 @@ export async function recapSeason(show, n) {
 // (from Discover, as missing seasons are), to pick one to recap. Focus starts
 // on the season before the first one not yet watched.
 export async function recapPicker(show) {
+  const still = here();
   const [have, all] = await Promise.all([
     serverOf(show).children(show.ratingKey).catch(() => []),
     discoverSeasons(show).catch(() => []),
   ]);
+  if (!still()) return;
   const year = new Date().getFullYear();
   const byNumber = {};
   have.forEach(s => { if (s.index > 0) byNumber[s.index] = s; });
@@ -221,11 +231,25 @@ function recommendedScreen(section) {
   return screen;
 }
 
+// Before something slow that ends in a menu or a step back: whether you're still
+// where you were, with nothing else opened over it.
+function here() {
+  const top = router.top();
+  return () => router.top() === top && !router.hasModal();
+}
+
 // The plex.tv Watchlist, split into what this server has and what it hasn't.
+const WATCHLIST_MAX = 1000;
 export function openWatchlist() {
   router.push(RowsScreen('Watchlist', async () => {
     const server = session.server;
-    const list = (await watchlist(0, 100)).items; // plex.tv caps a page at 100
+    // plex.tv caps a page at 100.
+    const list = [];
+    for (let more = true; more && list.length < WATCHLIST_MAX;) {
+      const page = await watchlist(list.length, 100);
+      list.push(...page.items);
+      more = page.items.length > 0 && list.length < page.total;
+    }
     // One lookup per item, a few at a time rather than up to 100 at once.
     const local = await mapLimit(list, 6, w =>
       server.get('/library/all', { guid: w.guid }).then(mc => (mc.Metadata || [])[0] || null, () => null));
@@ -238,7 +262,7 @@ export function openWatchlist() {
     const removeMenu = it => {
       const id = discoverId(it);
       showMenu({ title: it.title, subtitle: 'Not in your library', items: requestRows(it).concat([
-        { icon: icons.bookmark, label: 'Remove from Watchlist', run: () => setWatchlisted(id, false).then(openWatchlistAgain, e => error('watchlist remove failed', e)) },
+        { icon: icons.bookmark, label: 'Remove from Watchlist', run: () => { const still = here(); setWatchlisted(id, false).then(() => { if (still()) openWatchlistAgain(); }, e => error('watchlist remove failed', e)); } },
       ]) });
     };
     return [
@@ -273,7 +297,9 @@ function remoteItem(w) {
 }
 
 async function openRemote(it) {
+  const still = here();
   const local = await findLocal(it);
+  if (!still()) return;
   if (local) { openItem(local); return; }
   const id = discoverId(it);
   let on = false;
@@ -295,7 +321,9 @@ async function openRemote(it) {
 }
 
 async function playRemote(it) {
+  const still = here();
   const local = await findLocal(it);
+  if (!still()) return;
   if (local) playItem(local); else openRemote(it);
 }
 
@@ -326,7 +354,7 @@ export function openCollections(section) {
 export function openAllCollections(sections) {
   if (sections.length === 1) { openCollections(sections[0]); return; }
   router.push(RowsScreen('Collections', async () => {
-    const lists = await Promise.all(sections.map(s => session.server.collections(s.key, 0, 100).catch(() => ({ items: [] }))));
+    const lists = await Promise.all(sections.map(s => session.server.collections(s.key, 0, 1000).catch(() => ({ items: [] }))));
     return sections.map((s, i) => ({
       title: s.title,
       items: lists[i].items.map(c => Object.assign({ librarySectionID: s.key }, c)),
@@ -336,7 +364,7 @@ export function openAllCollections(sections) {
 }
 
 export function openCollection(collection, section) {
-  section = section || { key: collection.librarySectionID, type: collection.subtype === 'show' ? 'show' : 'movie', title: collection.librarySectionTitle };
+  section = section || { key: collection.librarySectionID, type: collection.subtype === 'show' ? 'show' : 'movie', title: collection.librarySectionTitle, $srv: collection.$srv };
   router.push(LibraryScreen(section, { collection }));
 }
 
@@ -368,7 +396,7 @@ async function mapLimit(list, n, fn) {
 // sorted server side, so pick random positions in it instead.
 // query: filters, as server.items takes them. list: these titles instead (a filtered collection).
 export async function shuffle({ sections = [], collection = null, total = 0, unwatched = false, query = null, list = null }) {
-  const server = session.server;
+  const server = serverOf(collection);
   let picks = [];
   try {
     if (list) {
@@ -395,7 +423,7 @@ export async function shuffle({ sections = [], collection = null, total = 0, unw
 export async function playSaga(collection) {
   let films = [];
   try {
-    films = (await session.server.page('/library/collections/' + collection.ratingKey + '/children', 0, 100)).items;
+    films = (await serverOf(collection).page('/library/collections/' + collection.ratingKey + '/children', 0, 100)).items;
   } catch (e) {
     error('film series failed', e);
     return;
@@ -442,9 +470,10 @@ function deleteMenu(item, { onPage, changed }) {
     items: [
       { icon: icons.restart, label: 'Keep it', run: () => {} },
       { icon: icons.close, label: 'Delete ' + item.type, run: () => {
+        const page = router.top();
         serverOf(item).deleteTitle(item.ratingKey).then(() => {
           // Its own page goes; the screen under it loads afresh when shown.
-          if (onPage) { serverOf(item).invalidate(); router.back(); } else changed();
+          if (onPage) { serverOf(item).invalidate(); if (router.top() === page) { router.setModal(null); router.back(); } } else changed();
         }, e => {
           const refused = e && (e.status === 401 || e.status === 403);
           showMenu({ title: 'Couldn\'t delete “' + name + '”', items: [{ label: 'OK', run: () => {} }],
@@ -561,6 +590,12 @@ export function openShelf(shelf) {
 // bar and/or show it as a Home row (each on its own). onPage: from the
 // playlist's own page, which has Play and Shuffle buttons already.
 export function shelfMenu(item, { onChange, onPage = false, anchor = null } = {}) {
+  // On a server shared with you: its owner's to change, and a pin is for your own server's.
+  if (isShared(item)) {
+    showMenu({ title: item.title, subtitle: 'Collection  ·  ' + (serverOf(item).owner || serverOf(item).name), anchor,
+      items: [{ icon: icons.collection, label: 'Open', run: () => openItem(item) }] });
+    return;
+  }
   const pinned = shelfFor(item.ratingKey);
   const bar = inBar(item.ratingKey);
   const row = onHome(item.ratingKey);
@@ -670,7 +705,7 @@ export function collectionTarget(item) {
 // Item menu → Add to collection: this library's collections (not smart
 // ones, which fill themselves), or a new one.
 export async function addToCollectionMenu(item, changed = () => {}) {
-  const server = serverOf(item);
+  const server = serverOf(item), still = here();
   const sec = await sectionOf(item);
   if (!sec) return;
   let cols = [];
@@ -679,6 +714,7 @@ export async function addToCollectionMenu(item, changed = () => {}) {
   } catch (e) {
     error('collections failed', e);
   }
+  if (!still()) return;
   const add = c => server.addToCollection(c.ratingKey, item.ratingKey).then(changed, e => error('add to collection failed', e));
   showMenu({
     title: 'Add to collection',
@@ -695,13 +731,14 @@ export async function addToCollectionMenu(item, changed = () => {}) {
 // Item menu → Add to playlist: the user's playlists, or a new one.
 export async function addToPlaylistMenu(item) {
   // Playlists are per server: a shared title goes in your playlists there.
-  const server = serverOf(item);
+  const server = serverOf(item), still = here();
   let lists = [];
   try {
     lists = (await server.playlists()).filter(pl => !pl.smart);
   } catch (e) {
     error('playlists failed', e);
   }
+  if (!still()) return;
   const add = pl => server.addToPlaylist(pl.ratingKey, item.ratingKey).then(() => server.invalidate(), e => error('add to playlist failed', e));
   showMenu({
     title: 'Add to playlist',

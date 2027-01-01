@@ -14,7 +14,7 @@
 // address and API key come from Seerr's settings, which only Seerr's admins
 // can read, so only they get "Just this episode".
 import { request } from './client.js';
-import { session, onUserChange } from '../session.js';
+import { session, onUserChange, serverOf } from '../session.js';
 import { pref } from '../util/prefs.js';
 import { log, warn } from '../util/log.js';
 
@@ -201,7 +201,7 @@ export async function refFor(item) {
   // The show (or movie) in the library: its tmdb:// guid.
   const key = isEp ? item.grandparentRatingKey : item.type === 'season' ? item.parentRatingKey : (item.missing || item.remote ? null : item.ratingKey);
   if (key && session.server) {
-    const full = await session.server.metadata(key).catch(() => null);
+    const full = await serverOf(item).metadata(key).catch(() => null);
     id = full && tmdbOf(full.Guid);
   }
   // Not there: Plex's online record of it.

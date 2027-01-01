@@ -139,6 +139,7 @@ export async function exploreHubs(count = 20) {
 // imdb: its IMDb number (without the tt) or null
 // advisory: Common Sense Media's { age, line } or null
 // reviews: Rotten Tomatoes critics' [{ critic, source, text, fresh }]
+const RETRY_MS = 60000; // a failed request is asked again after this, not kept
 const detailCache = new Map();
 
 // Cast first, then directors and writers, as person tiles (tagKey: their
@@ -188,7 +189,7 @@ export function loadDetails(item) {
       const d = readDetails(json, item.type);
       detailCache.set(id, d);
       return d;
-    }, () => { detailCache.set(id, null); return null; }));
+    }, () => { detailCache.set(id, null); setTimeout(() => { if (detailCache.get(id) === null) detailCache.delete(id); }, RETRY_MS); return null; }));
   }
   return Promise.resolve(detailCache.get(id));
 }
@@ -340,7 +341,7 @@ export async function missing(parent, have) {
     return it.type === 'season' && it.index > 0 && (it.year || 9999) <= year && it.leafCount !== 0;
   }).map(it => {
     const m = {
-      missing: true, ratingKey: 'missing:' + it.ratingKey, guid: it.guid, type: it.type, title: it.title,
+      missing: true, $srv: parent.$srv, ratingKey: 'missing:' + it.ratingKey, guid: it.guid, type: it.type, title: it.title,
       summary: it.summary, index: it.index, year: it.year, duration: it.duration, leafCount: it.leafCount,
       originallyAvailableAt: it.originallyAvailableAt, thumb: it.thumb, UltraBlurColors: parent.UltraBlurColors,
     };
@@ -513,7 +514,7 @@ export function discoverTrailer(id) {
       const t = list.find(m => m.subtype === 'trailer');
       const part = t && t.Media && t.Media[0] && t.Media[0].Part && t.Media[0].Part[0];
       return part && part.key ? Object.assign({}, t, { partPath: part.key }) : null;
-    }).catch(() => null));
+    }).catch(() => { setTimeout(() => trailerCache.delete(id), RETRY_MS); return null; }));
   }
   return trailerCache.get(id);
 }

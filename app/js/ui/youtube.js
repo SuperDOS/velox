@@ -195,8 +195,10 @@ function openEmbedded(id, title, page, cc) {
 }
 
 // cc: the caption language to ask for (plex/recap.js captionsFor), or none.
-export async function playYouTube(id, title, { cc = '' } = {}) {
+// ready(): called just before it opens; false: you've moved on, so it doesn't.
+export async function playYouTube(id, title, { cc = '', ready = () => true } = {}) {
   if (!isTizen) {
+    if (!ready()) return;
     // Called within OK's key press, so Chrome allows the new tab.
     const tab = window.open('https://www.youtube.com/watch?v=' + encodeURIComponent(id), '_blank');
     if (tab) { stopTheme(true); return; }
@@ -207,9 +209,10 @@ export async function playYouTube(id, title, { cc = '' } = {}) {
   try {
     await startService();
   } catch (e) {
+    if (!ready()) return;
     warn('YouTube page service failed, opening the YouTube app', e && (e.message || e.name));
     openInApp(id).catch(x => warn('YouTube app failed', x && (x.message || x.name)));
     return;
   }
-  openEmbedded(id, title, LOCAL_PAGE, cc);
+  if (ready()) openEmbedded(id, title, LOCAL_PAGE, cc);
 }

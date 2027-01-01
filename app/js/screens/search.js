@@ -3,7 +3,7 @@
 import { enabled as seerrEnabled, search as seerrSearch } from '../plex/seerr.js';
 import { h, setText, setTransform, toggleClass } from '../util/dom.js';
 import { Row } from '../ui/row.js';
-import { session } from '../session.js';
+import { session, serverOf } from '../session.js';
 import { searchAll } from '../plex/shared.js';
 import { openItem, playItem, itemMenu, openPerson } from '../nav.js';
 import { error } from '../util/log.js';
@@ -19,7 +19,7 @@ const RECENT_MAX = 12;
 // shown when the box is empty, so the remote's keyboard isn't needed twice.
 const recentKey = () => 'recentSearch:' + ((session.user && session.user.uuid) || '');
 const KEEP = ['ratingKey', 'key', 'type', 'title', 'thumb', 'art', 'year', 'grandparentTitle', 'grandparentThumb',
-  'grandparentRatingKey', 'parentRatingKey', 'parentTitle', 'parentIndex', 'index', 'sub', 'tagKey', 'filter', 'viewCount', 'leafCount', 'viewedLeafCount', 'seerr', 'remote', 'summary'];
+  'grandparentRatingKey', 'parentRatingKey', 'parentTitle', 'parentIndex', 'index', 'sub', 'tagKey', 'filter', 'viewCount', 'leafCount', 'viewedLeafCount', 'seerr', 'remote', 'summary', '$srv', 'guid', 'parentThumb'];
 // What was typed, newest first (Recent searches): OK runs it again.
 const queryKey = () => 'recentQueries:' + ((session.user && session.user.uuid) || '');
 const QUERIES_MAX = 10;
@@ -81,7 +81,7 @@ class WordRow {
 function remember(item) {
   const slim = {};
   KEEP.forEach(k => { if (item[k] != null) slim[k] = item[k]; });
-  const list = store.get(recentKey(), []).filter(x => x.ratingKey !== item.ratingKey);
+  const list = store.get(recentKey(), []).filter(x => x.ratingKey !== item.ratingKey || serverOf(x) !== serverOf(item));
   list.unshift(slim);
   store.set(recentKey(), list.slice(0, RECENT_MAX));
 }
@@ -146,7 +146,7 @@ export function SearchScreen() {
         if (seen.has(p.tag)) return;
         seen.add(p.tag);
         const role = hb.type === 'director' ? 'Director' : 'Actor';
-        people.push({ type: 'person', title: p.tag, sub: role, thumb: p.thumb, tagKey: p.tagKey, filter: p.filter,
+        people.push({ type: 'person', title: p.tag, sub: role, thumb: p.thumb, tagKey: p.tagKey, filter: p.filter, $srv: p.$srv,
           ratingKey: 'person:' + p.id + ':' + role.toLowerCase() });
       });
     });

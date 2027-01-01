@@ -447,7 +447,11 @@ export function HomeScreen() {
       && hubs.every((hb, i) => rows[i].hubId === hb.hubIdentifier && rows[i].kind === kindFor(hb) && !!rows[i].more === !!(hb.more && hb.key));
     const focusedKey = rows[rowIndex] && rows[rowIndex].current() && rows[rowIndex].current().ratingKey;
     if (sameShape) {
-      hubs.forEach((hb, i) => rows[i].setItems(hb.Metadata, i === rowIndex ? focusedKey : null));
+      hubs.forEach((hb, i) => {
+        rows[i].hub = hb;
+        rows[i].setTitle(hb.title); // "Because you watched …" is another film's by now
+        rows[i].setItems(hb.Metadata, i === rowIndex ? focusedKey : null);
+      });
     } else {
       track.innerHTML = '';
       rows = hubs.map(hb => {
@@ -463,7 +467,11 @@ export function HomeScreen() {
         const menu = item => itemMenu(item, { continueWatching: resumable && hb.hubIdentifier !== IN_PROGRESS, onChange: reloadFor(item) });
         // Plex says there's more than the row holds: a View all tile at the end.
         const more = hb.more && hb.key
-          ? { onSelect: () => (hb.key.indexOf('award:') === 0 ? openAwards(hb.key, homeSections) : openHub({ title: hb.title, key: hb.key, $srv: hb.$srv }, { select, menu, play: item => playItem(item) })) }
+          ? { onSelect: () => {
+            const now = row.hub;
+            if (now.key.indexOf('award:') === 0) openAwards(now.key, homeSections);
+            else openHub({ title: now.title, key: now.key, $srv: now.$srv }, { select, menu, play: item => playItem(item) });
+          } }
           : null;
         const row = new Row({
           // Posters by default, Continue Watching included (an episode shows its
@@ -472,6 +480,7 @@ export function HomeScreen() {
           onFocus: onFocusItem, onSelect: select, more, expand: true, ...rowPlace(),
         });
         row.hubId = hb.hubIdentifier;
+        row.hub = hb;
         track.appendChild(row.el);
         return row;
       });

@@ -182,6 +182,11 @@ function uniqueTitles(list, better = (a, b) => mine(a) && !mine(b)) {
     const keys = titleKeys(m);
     const i = keys.map(k => at.get(k)).find(x => x !== undefined);
     if (i === undefined) { keys.forEach(k => at.set(k, out.length)); out.push(m); return; }
+    // Two on one server (an edition, a 4K library) stay two: only copies elsewhere join.
+    if ([out[i]].concat(out[i].$copies || []).some(c => serverOf(c) === serverOf(m))) {
+      if (!out.some(x => x.ratingKey === m.ratingKey && serverOf(x) === serverOf(m))) out.push(m);
+      return;
+    }
     keys.forEach(k => { if (!at.has(k)) at.set(k, i); });
     out[i] = better(m, out[i]) ? combine(m, out[i]) : combine(out[i], m);
   });
@@ -239,7 +244,9 @@ export async function searchAll(q) {
   })));
   const out = [];
   const byId = new Map();
-  lists.forEach(hubs => hubs.forEach(hb => {
+  lists.forEach((hubs, i) => hubs.forEach(hub => {
+    // People carry no server: their numbers are this one's.
+    const hb = hub.Directory ? Object.assign({}, hub, { Directory: hub.Directory.map(p => Object.assign({ $srv: servers[i].id }, p)) }) : hub;
     const have = byId.get(hb.hubIdentifier);
     if (!have) {
       const copy = Object.assign({}, hb);

@@ -9,6 +9,7 @@ import { KINDS } from '../ui/tile.js';
 import { W, H } from '../util/screen.js';
 import { useAmbience } from '../ui/backdrop.js';
 import { session, serverOf, isShared } from '../session.js';
+import * as router from '../router.js';
 import { sectionLabel } from '../plex/shared.js';
 import { prefetch } from '../ui/images.js';
 import { isFast, roundStep } from '../input.js';
@@ -425,6 +426,7 @@ export function LibraryScreen(section, { collection = null, collections = false,
   let refreshedAt = Date.now();
   async function softRefresh() {
     if (refreshing || !visible || document.hidden) return;
+    if (/^random/.test(sort)) { refreshedAt = Date.now(); refreshOne(); return; } // asked again, it would be another order
     refreshing = true;
     refreshedAt = Date.now();
     const gen = generation;
@@ -459,6 +461,15 @@ export function LibraryScreen(section, { collection = null, collections = false,
     } finally {
       refreshing = false;
     }
+  }
+  // Just the focused title: its watched badge, place or poster.
+  async function refreshOne() {
+    const at = grid.index, was = items[at], gen = generation;
+    if (!was || was.type === 'collectionGroup') return;
+    const now = await srv.metadata(was.ratingKey).catch(() => null);
+    if (!now || gen !== generation || items[at] !== was) return;
+    items[at] = now;
+    grid.refresh();
   }
   const refreshTimer = setInterval(() => {
     const mins = pref('homeRefresh');
@@ -539,9 +550,13 @@ export function LibraryScreen(section, { collection = null, collections = false,
 
   // Filters: Title (typed), yes/no ones cycled with ◀▶ or OK (Any, Yes, No),
   // and ones with a list of values (genre, studio…). Applied when the menu closes.
+  let asking = false; // a menu's choices are on their way: another press waits for them
+  const stillHere = () => router.top().el === el && !router.hasModal();
   let filterKinds = null;
   async function openFilters() {
+    if (asking) return;
     if (!filterKinds) {
+      asking = true;
       try {
         const mc = await srv.get('/library/sections/' + section.key + '/filters', { type }, { maxAge: 600000 });
         const byKey = {};
@@ -551,6 +566,8 @@ export function LibraryScreen(section, { collection = null, collections = false,
         error('filters failed', e);
         filterKinds = [];
       }
+      asking = false;
+      if (!stillHere()) return;
     }
     let dirty = false;
     const awards = awardRows(k => (filters['award.' + k] || {}).value, (k, how) => { setAward(k, how); dirty = true; }, { films: movies });
@@ -658,7 +675,9 @@ export function LibraryScreen(section, { collection = null, collections = false,
   // Random last; the one in use again turns it around.
   async function openSorts() {
     const server = srv;
+    if (asking) return;
     if (!serverSorts) {
+      asking = true;
       let list = [];
       try {
         const mc = await server.get('/library/sections/' + section.key + '/sorts', { type }, { maxAge: 600000 });
@@ -675,6 +694,8 @@ export function LibraryScreen(section, { collection = null, collections = false,
       const r = list.findIndex(c => c.key === 'random');
       const random = r >= 0 ? list.splice(r, 1)[0] : { key: 'random', descKey: 'random', title: 'Random', desc: false };
       serverSorts = list.concat([random]);
+      asking = false;
+      if (!stillHere()) return;
     }
     const items = serverSorts.map(c => {
       const inUse = c.key === sort || c.descKey === sort;
@@ -802,7 +823,7 @@ export function LibraryScreen(section, { collection = null, collections = false,
           const page = Math.floor(grid.index / PAGE);
           // In a collection, a removal changes the count: reload it all.
           if (grid.current() && grid.current().type === 'collectionGroup') return true; // Velox's, not the server's: no menu
-          itemMenu(grid.current(), { collection, onChange: collection || collectionList ? reload : () => { pages.delete(page); loadPage(page); } });
+          itemMenu(grid.current(), { collection, onChange: collection || collectionList ? reload : /^random/.test(sort) ? refreshOne : () => { pages.delete(page); loadPage(page); } });
           return true;
         }
         case 'back':
