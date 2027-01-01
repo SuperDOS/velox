@@ -13,7 +13,7 @@
   // The theme's background as it was last time: the theme itself comes later.
   var bg = saved('splashBg', '');
   if (bg) document.documentElement.style.setProperty('--bg', bg);
-  var STYLES = ['fly', 'facade', 'dominoes', 'lever', 'tumbleweed', 'fin', 'ufo', 'boulder', 'drift'];
+  var STYLES = ['fly', 'facade', 'dominoes', 'lever', 'tumbleweed', 'fin', 'ufo', 'boulder', 'drift', 'ring', 'warp', 'axe'];
   var style = saved('pref:startupStyle', 'classic');
   if (style === 'classic') return;
   // Which one it'll be is a surprise, and never the one before. (?fin and so
@@ -655,14 +655,223 @@
       ctx.restore();
     }
 
-    var draw = { fly: fly, facade: facade, dominoes: dominoes, lever: lever, tumbleweed: tumbleweed, fin: fin, ufo: ufo, boulder: boulder, drift: drift }[style];
-    var hold = { fly: 0.58, facade: 0.4, dominoes: 0.55, lever: 0.6, tumbleweed: 1.2, fin: 1.2, ufo: 0.5, boulder: 0.5, drift: 0.5 }[style];
+    // The O turns into a ring of gold, writing of fire comes up on it, and
+    // it grows until you go through it, to Home.
+    var GOLD, SIDE, FIRE, GLOW;
+    if (style === 'ring') {
+      GLOW = spot('255,110,20', 0);
+      // A ring of these colours, slantwise across it.
+      var band = function (g, out, into, colours) {
+        var f = g.createLinearGradient(160, 60, 860, 960);
+        colours.forEach(function (c, k) { f.addColorStop(k / (colours.length - 1), c); });
+        g.fillStyle = f; g.beginPath(); g.arc(512, 512, out, 0, 7); g.closePath(); g.moveTo(512 + into, 512); g.arc(512, 512, into, 0, 7); g.fill('evenodd');
+      };
+      GOLD = picture(1024, 1024, function (g) {
+        band(g, 510, 398, ['#FFF1B8', '#C98A1E', '#6E4208', '#E9B44A', '#FFF6CF', '#B87A18', '#5A3406']);
+        band(g, 498, 412, ['#D9A441', '#F3CF7A', '#A66E14', '#7E4D0B', '#C28A2B', '#F0CC78', '#94600F']);
+        band(g, 412, 398, ['#3E2204', '#8A560F', '#FFE08A', '#8A560F', '#4A2A06', '#C98A1E', '#FFF1B8']);
+      });
+      // What shows of its thickness: the same all through, or it looks like a stack.
+      SIDE = picture(512, 512, function (g) { g.scale(0.5, 0.5); band(g, 510, 398, ['#F2C766', '#B57A1B', '#6B410A', '#A8701A', '#F7DC92', '#A06A15', '#4F2E06']); });
+      // No real writing: hooks, bows and dots along a line.
+      FIRE = picture(1024, 1024, function (g) {
+        g.translate(512, 512); g.lineCap = 'round';
+        [[17, 'rgba(110,22,0,0.75)', 0], [11, '#E23A00', 26], [7, '#FF8A1C', 10], [3.5, '#FFF6CC', 0]].forEach(function (t) {
+          g.lineWidth = t[0]; g.strokeStyle = t[1]; g.shadowColor = '#FF5A00'; g.shadowBlur = t[2];
+          for (var k = 0; k < 44; k++) {
+            g.save(); g.rotate(k * Math.PI / 22); g.translate(0, -452);
+            var kind = (k * 5 + Math.floor(k / 3)) % 6;
+            g.beginPath();
+            if (kind < 5) { g.moveTo(-30, 12); g.quadraticCurveTo(-4, 20, 24, 10); }
+            if (kind % 2) { g.moveTo(-8, 14); g.bezierCurveTo(-22, -20, 22, -26, 8, 4); } else { g.moveTo(4, 14); g.quadraticCurveTo(-10, -8, 12, -30); }
+            if (kind === 2 || kind === 4) { g.moveTo(-16, -14); g.lineTo(-13, -19); g.moveTo(-5, -20); g.lineTo(-2, -25); }
+            if (kind === 1) { g.moveTo(10, 12); g.quadraticCurveTo(20, 30, 2, 30); }
+            g.stroke(); g.restore();
+          }
+        });
+      });
+    }
+    function mixed(a, b, t) { return 'rgb(' + a.map(function (v, k) { return Math.round(v + (b[k] - v) * t); }).join(',') + ')'; }
+    function ring() {
+      var turn = smooth(ramp(0.5, 0.92)), go = ramp(1.62, 2.4), lit = smooth(ramp(1.15, 1.6));
+      var size = (95 + 155 * smooth(ramp(0.85, 1.62))) * Math.exp(2.3 * go * go), x = 369.5 - 89.5 * turn, y = 130;
+      dark();
+      if (s <= 0.5) warm([GOLD, SIDE, FIRE, GLOW]);
+      [0, 1, 2, 4].forEach(function (i) { letter(i, come(i) * (1 - smooth(ramp(0.55, 1)))); });
+      put(GLOW, x, y, size * 5, size * 5, 0.5 * lit * (0.9 + 0.1 * Math.sin(s * 37)) * (1 - go));
+      var gold = ramp(0.84, 1);
+      if (gold < 1) { // the O, on its way from upright to round
+        var to = function (points, r) {
+          return points.map(function (p, k) {
+            var a = (Math.floor(k / 11) * 90 - 90 + k % 11 * 9) * Math.PI / 180;
+            return [p[0] + (x + r * Math.cos(a) - p[0]) * turn, p[1] + (y + r * Math.sin(a) - p[1]) * turn];
+          });
+        };
+        ctx.globalAlpha = come(3); ctx.fillStyle = mixed([255, 247, 230], [226, 169, 60], turn);
+        ctx.beginPath(); trace(to(LETTERS[3], size)); trace(to(HOLE, size * 0.78)); ctx.fill('evenodd'); ctx.globalAlpha = 1;
+      }
+      if (gold > 0) {
+        // It sways to one side and the other, and its thickness shows.
+        var p = ramp(0.92, 1.62), a = 1.15 * Math.sin(2 * Math.PI * smooth(p)) * (1 - 0.35 * p), flat = Math.cos(a), deep = size * 0.34 * Math.sin(a);
+        var slices = Math.min(30, Math.ceil(Math.abs(deep) / 2));
+        for (var k = 0; k < slices; k++) put(SIDE, x + deep * (k / slices - 0.5), y, size * 2 * flat, size * 2, gold);
+        put(GOLD, x + deep / 2, y, size * 2 * flat, size * 2, gold);
+        put(FIRE, x + deep / 2, y, size * 2 * flat, size * 2, lit * (0.88 + 0.12 * Math.sin(s * 29)));
+      }
+      var open = smooth(ramp(1.56, 1.85));
+      if (open > 0) { ctx.globalCompositeOperation = 'destination-out'; ctx.globalAlpha = open; ctx.beginPath(); ctx.arc(x, y, size * 0.776, 0, 7); ctx.fill(); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; }
+    }
+
+    // VELOX leans back and glides off among the stars; then they stretch into
+    // streaks, and where those come from is Home.
+    var FAR = [], VOID, BLUE;
+    if (style === 'warp') {
+      VOID = spot('0,0,0', 0.6); BLUE = spot('150,200,255', 0);
+var dice = 5, any01 = function () { dice = (dice * 16807) % 2147483647; return dice / 2147483647; };
+      for (n = 0; n < 420; n++) FAR.push([any01() * 6.2832, 25 + 1100 * Math.pow(any01(), 0.62), n % 3]);
+    }
+    function warp() {
+      var cx = 280, cy = 130, off = ramp(0.5, 1.5), lean = 1.12 * smooth(ramp(0.5, 0.9)), jump = ramp(1.3, 2.3);
+      var cos = Math.cos(lean), sin = Math.sin(lean), away = 900 + 9000 * Math.pow(off, 2.6), lift = 150 * smooth(ramp(0.5, 0.9));
+      dark();
+      if (s <= 0.5) warm([VOID, BLUE]);
+      // A dot, then longer and longer, outwards, faster and faster.
+      var rush = 1700 * Math.pow(jump, 2.6), long = 2600 * Math.pow(jump, 1.8);
+      ['#FFFFFF', '#BFDCFF', '#86B4F5'].forEach(function (colour, c) {
+        ctx.fillStyle = colour; ctx.globalAlpha = ramp(0, 0.4) * (0.45 + 0.5 * ramp(1.3, 1.6)); ctx.beginPath();
+        FAR.forEach(function (t) {
+          if (t[2] !== c) return;
+          var k = t[1] / 700, r = t[1] + rush * k, e = r + 3 + long * k, ca = Math.cos(t[0]), sa = Math.sin(t[0]), w = 1.4 + 5 * jump * k;
+          if (r > 1150) return;
+          ctx.moveTo(cx + r * ca - sa, cy + r * sa + ca); ctx.lineTo(cx + e * ca - sa * w, cy + e * sa + ca * w);
+          ctx.lineTo(cx + e * ca + sa * w, cy + e * sa - ca * w); ctx.lineTo(cx + r * ca + sa, cy + r * sa - ca);
+        });
+        ctx.fill();
+      });
+      ctx.globalAlpha = 1;
+      // The word on a floor that leans away from you.
+      var seen = function (p) { var up = 130 - p[1] - lift * 0.6, z = away + up * sin; return [cx + (p[0] - cx) * 900 / z, cy + (lift * 1.5 - up * cos) * 900 / z]; };
+      var yellow = smooth(ramp(0.5, 0.85)), gone = 1 - ramp(1.28, 1.48);
+      LETTERS.forEach(function (l, i) {
+        var a = come(i) * gone;
+        if (a <= 0) return;
+        ctx.globalAlpha = a; ctx.fillStyle = mixed(i ? [255, 247, 230] : [217, 95, 14], [255, 206, 58], yellow);
+        ctx.beginPath(); trace(l.map(seen)); if (i === 3) trace(HOLE.map(seen)); ctx.fill('evenodd');
+      });
+      ctx.globalAlpha = 1;
+      var open = Math.pow(ramp(1.82, 2.4), 2);
+      put(BLUE, cx, cy, 300 + 3600 * Math.pow(jump, 3), 300 + 3600 * Math.pow(jump, 3), 0.9 * ramp(1.5, 1.9) * (1 - ramp(2.05, 2.35)));
+      if (open > 0) {
+        ctx.globalCompositeOperation = 'destination-out';
+        put(VOID, cx, cy, 60 + 4300 * open, 60 + 4300 * open, ramp(1.82, 1.92));
+        ctx.globalCompositeOperation = 'source-over';
+      }
+    }
+
+    // An axe comes through the door VELOX is on, blow by blow, until the door
+    // gives way: behind it is Home.
+    // Each blow: when, where, half as wide and high as the hole, how the blade leans.
+    var BLOWS = [[0.84, 650, 10, 74, 230, 0.1], [1.14, -105, 190, 80, 250, -0.12], [1.42, 600, 370, 105, 230, 0.16], [1.68, 262, 60, 125, 400, -0.06]];
+    var DOOR, BLADE, CHIP;
+    if (style === 'axe') {
+      DOOR = picture(1280, 720, function () {});
+      JOBS.push(function () {
+        var g = DOOR.getContext('2d'), seed = 11;
+        function any() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+        function wood(x, y, w, h, base, along) { // a board, with its grain
+          g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip();
+          g.fillStyle = base; g.fillRect(x, y, w, h);
+          for (var k = 0, wide = along ? h : w; k < wide / 2.2; k++) {
+            var p = any() * wide, bend = 10 * (any() - 0.5), q = 0.05 + 0.13 * any();
+            g.strokeStyle = any() < 0.62 ? 'rgba(25,10,2,' + q + ')' : 'rgba(255,205,150,' + q * 0.6 + ')'; g.lineWidth = 0.6 + 1.7 * any();
+            g.beginPath();
+            if (along) { g.moveTo(x, y + p); g.bezierCurveTo(x + w * 0.3, y + p + bend, x + w * 0.7, y + p - bend, x + w, y + p + bend); }
+            else { g.moveTo(x + p, y); g.bezierCurveTo(x + p + bend, y + h * 0.3, x + p - bend, y + h * 0.7, x + p + bend, y + h); }
+            g.stroke();
+          }
+          g.restore();
+        }
+        [0, 1, 2, 3].forEach(function (k) { wood(k * 320, 0, 320, 720, ['#5E3A20', '#64401F', '#5A371D', '#623D22'][k]); });
+        // Panels let into it, their edges catching the light from above.
+        [[60, 40, 500, 150], [720, 40, 500, 150], [60, 500, 500, 180], [720, 500, 500, 180]].forEach(function (b) {
+          g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(b[0] - 12, b[1] - 12, b[2] + 24, b[3] + 24);
+          g.fillStyle = 'rgba(255,200,140,0.28)'; g.fillRect(b[0] - 12, b[1] + b[3] + 8, b[2] + 24, 4);
+          wood(b[0], b[1], b[2], b[3], '#6B4425');
+          g.strokeStyle = 'rgba(255,205,150,0.25)'; g.lineWidth = 3; g.strokeRect(b[0] + 22, b[1] + 22, b[2] - 44, b[3] - 44);
+          g.strokeStyle = 'rgba(0,0,0,0.35)'; g.strokeRect(b[0] + 19, b[1] + 19, b[2] - 38, b[3] - 38);
+        });
+        wood(0, 232, 1280, 228, '#573419', true);
+        g.fillStyle = 'rgba(0,0,0,0.45)'; g.fillRect(0, 228, 1280, 5); g.fillRect(0, 459, 1280, 5);
+        var f = g.createRadialGradient(640, 330, 150, 640, 360, 800);
+        f.addColorStop(0, 'rgba(0,0,0,0)'); f.addColorStop(1, 'rgba(0,0,0,0.78)'); g.fillStyle = f; g.fillRect(0, 0, 1280, 720);
+      });
+      // The head of the axe, its edge towards the left.
+      BLADE = picture(300, 420, function (g) {
+        var f = g.createLinearGradient(20, 0, 290, 0);
+        f.addColorStop(0, '#F4F8FB'); f.addColorStop(0.16, '#C4CDD6'); f.addColorStop(0.19, '#7C8792'); f.addColorStop(0.7, '#4A535D'); f.addColorStop(1, '#23292F');
+        g.fillStyle = f; g.beginPath(); g.moveTo(62, 8); g.quadraticCurveTo(-34, 210, 62, 412); g.quadraticCurveTo(140, 292, 290, 276); g.lineTo(290, 144); g.quadraticCurveTo(140, 128, 62, 8); g.fill();
+        g.strokeStyle = 'rgba(255,255,255,0.7)'; g.lineWidth = 3; g.beginPath(); g.moveTo(62, 12); g.quadraticCurveTo(-30, 210, 62, 408); g.stroke();
+      });
+      CHIP = picture(64, 20, function (g) { g.fillStyle = '#DDB47C'; g.beginPath(); g.moveTo(0, 9); g.lineTo(40, 1); g.lineTo(64, 8); g.lineTo(44, 17); g.lineTo(12, 15); g.fill(); g.fillStyle = '#9C6A38'; g.fillRect(12, 11, 32, 3); });
+    }
+    // Torn along the grain: splinters up and down, each its own length.
+    function torn(b, k, more) {
+      var up = [], down = [], n = 12, w = b[3] + more;
+      for (var i = 0; i <= n; i++) {
+        var x = i / n * 2 - 1, tall = (b[4] + more * 2.4) * Math.pow(1 - Math.pow(Math.abs(x), 2.6), 0.6), odd = i % 2;
+        var a = ((i * 7 + k * 5) % 11) / 10, c = ((i * 5 + k * 3 + 4) % 11) / 10, px = b[1] + w * (x + 0.05 * (a - 0.5));
+        up.push([px, b[2] - 12 - tall * (odd ? 0.5 + 0.5 * a : 0.3 + 0.35 * c)]);
+        down.unshift([px + 6, b[2] + 12 + tall * (odd ? 0.3 + 0.35 * a : 0.5 + 0.5 * c)]);
+      }
+      return up.concat(down);
+    }
+    var CRACK = [[262, -520], [240, -330], [275, -190], [238, -60], [285, 60], [245, 190], [280, 330], [250, 470], [270, 800]];
+    function axe() {
+      var fall = Math.pow(ramp(1.84, 2.5), 2), shake = 0;
+      BLOWS.forEach(function (b) { if (s > b[0]) shake += 15 * Math.sin((s - b[0]) * 75) * Math.exp(-(s - b[0]) * 15); });
+      if (s <= 0.5 && !JOBS.length) warm([DOOR, BLADE, CHIP]);
+      var door = function () {
+        dark();
+        ctx.globalAlpha = smooth(ramp(0.5, 0.78)); ctx.drawImage(DOOR, X0 - 20, Y0 - 20, W + 40, H + 40); ctx.globalAlpha = 1;
+        for (var i = 0; i < 5; i++) letter(i);
+        BLOWS.forEach(function (b, k) { if (s >= b[0]) { fill(torn(b, k, 13), '#3A210F'); fill(torn(b, k, 9), '#D8AC72'); } });
+        BLOWS.forEach(function (b, k) { if (s >= b[0]) cut(torn(b, k, 0)); });
+      };
+      ctx.save(); ctx.translate(shake, shake * 0.4);
+      if (!fall) door();
+      else if (fall < 1) [-1, 1].forEach(function (way) { // in two, each half off to its side
+        ctx.save();
+        ctx.translate(way * 1500 * fall, 420 * fall); ctx.translate(262, 700); ctx.rotate(way * 0.75 * fall); ctx.translate(-262, -700);
+        ctx.beginPath(); ctx.moveTo(way < 0 ? X0 - 40 : X0 + W + 40, -520); CRACK.forEach(function (p) { ctx.lineTo(p[0], p[1]); }); ctx.lineTo(way < 0 ? X0 - 40 : X0 + W + 40, 800); ctx.clip();
+        door();
+        ctx.restore();
+      });
+      BLOWS.forEach(function (b, k) {
+        var t = s - b[0];
+        if (t < 0 || t > 0.75) return;
+        // Through it comes, sticks a moment, and is pulled back.
+        var out = 1 - smooth(ramp(b[0] + 0.1, b[0] + 0.2));
+        if (out > 0) {
+          ctx.save(); ctx.translate(b[1], b[2]); ctx.rotate(b[5]); ctx.scale(k % 2 ? -1 : 1, 1);
+          put(BLADE, 30 * (1 - out), 0, 250 * (0.4 + 0.6 * out), 350 * (0.55 + 0.45 * out), Math.min(1, out * 2)); ctx.restore();
+        }
+        for (var c = 0; c < 12; c++) {
+          var a = c * 2.4 + k, v = 320 + 110 * (c % 5), off = t + 0.09;
+          ctx.save(); ctx.translate(b[1] + Math.cos(a) * v * off * 1.9, b[2] + Math.sin(a) * v * off * 1.5 - 120 * t + 1500 * t * t); ctx.rotate(a + t * (9 - c % 7 * 3));
+          put(CHIP, 0, 0, 34 + 8 * (c % 6), 11 + 2 * (c % 4), 1 - ramp(b[0] + 0.5, b[0] + 0.75)); ctx.restore();
+        }
+      });
+      ctx.restore();
+    }
+
+    var draw = { fly: fly, facade: facade, dominoes: dominoes, lever: lever, tumbleweed: tumbleweed, fin: fin, ufo: ufo, boulder: boulder, drift: drift, ring: ring, warp: warp, axe: axe }[style];
+    var hold = { fly: 0.58, facade: 0.4, dominoes: 0.55, lever: 0.6, tumbleweed: 1.2, fin: 1.2, ufo: 0.5, boulder: 0.5, drift: 0.5, ring: 0.5, warp: 0.5, axe: 0.5 }[style];
     var stage = null, next = hold + 0.01;
     return {
       bg: function (c) { bg = c; },
       // VELOX stands (hold) until Home is there; then on to the end.
       hold: hold,
-      end: { fly: 2, fin: 2.37, ufo: 2.6, boulder: 2.35, drift: 2.45 }[style] || 2.2,
+      end: { fly: 2, fin: 2.37, ufo: 2.6, boulder: 2.35, drift: 2.45, ring: 2.4, warp: 2.4, axe: 2.5 }[style] || 2.2,
       // Whether all it needs is drawn; until then VELOX stands. Standing, it
       // also goes through the rest once out of sight, a moment a frame: a TV
       // stops for a tenth of a second at each sort of shape it hasn't drawn yet.
