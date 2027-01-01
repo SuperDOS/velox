@@ -14,7 +14,7 @@
   var bg = saved('splashBg', '');
   if (bg) document.documentElement.style.setProperty('--bg', bg);
   var STYLES = ['fly', 'facade', 'dominoes', 'lever', 'tumbleweed', 'fin', 'ufo', 'boulder', 'drift', 'ring', 'warp', 'axe',
-    'steps', 'barrel', 'moon', 'code'];
+    'steps', 'barrel', 'moon', 'code', 'bus', 'hill', 'doll'];
   var style = saved('pref:startupStyle', 'classic');
   if (style === 'classic') return;
   // Which one it'll be is a surprise, and never the one before. (?fin and so
@@ -575,7 +575,7 @@
       DUST = spot('150,122,88', 0);
     }
     function boulder() {
-      var p = ramp(0.82, 2.35), run = 2420 * Math.pow(p, 1.8), front = 42 + run - 790 * Math.pow(1 - p, 1.5) - 30, x = front - STONE;
+      var p = ramp(0.82, 2.35), run = 2640 * Math.pow(p, 1.8), front = 42 + run - 790 * Math.pow(1 - p, 1.5) - 30, x = front - STONE;
       var fear = ramp(0.5, 0.82), quake = 5 * fear * Math.sin(s * 95) * (1 - ramp(1.7, 2.1));
       ctx.save(); ctx.translate(0, quake);
       if (x < X0 + W) {
@@ -613,7 +613,7 @@
         // Dust off the ground, before it and behind.
         for (var k = 0; k < 9; k++) {
           var age = (s * 1.6 + k / 9) % 1, size = 240 + 420 * age;
-          put(DUST, x + 330 - 190 * k + 60 * age, 690 - 150 * age, size * 1.5, size, 0.5 * (1 - age) * Math.min(1, p * 6));
+          put(DUST, x + 330 - 190 * k + 60 * age, 690 - 150 * age, size * 1.5, size, 0.5 * (1 - age) * Math.min(1, p * 6) * (1 - ramp(2.08, 2.32)));
         }
       }
       ctx.restore();
@@ -660,7 +660,7 @@
         puffs.forEach(function (p) { put(t[1], p[0], p[1], p[2] * t[2], p[2] * t[2], t[3](p)); });
       });
       ctx = whole;
-      ctx.drawImage(FOG, X0, Y0, W, H);
+      ctx.globalAlpha = left; ctx.drawImage(FOG, X0, Y0, W, H); ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'destination-out';
       ctx.drawImage(HOLES, X0, Y0, W, H);
       ctx.globalCompositeOperation = 'source-over';
@@ -925,8 +925,11 @@ var dice = 5, any01 = function () { dice = (dice * 16807) % 2147483647; return d
         // Through it comes, sticks a moment, and is pulled back.
         var out = 1 - smooth(ramp(b[0] + 0.1, b[0] + 0.2));
         if (out > 0) {
-          ctx.save(); ctx.translate(b[1], b[2]); ctx.rotate(b[5]); ctx.scale(k % 2 ? -1 : 1, 1);
-          put(BLADE, 30 * (1 - out), 0, 235 * (0.4 + 0.6 * out), 330 * (0.55 + 0.45 * out), Math.min(1, out * 2)); ctx.restore();
+          // Smaller first, then away behind the wood.
+          var back = 1 - 0.5 * Math.min(1, (1 - out) * 2), aside = 300 * Math.max(0, 0.5 - out);
+          ctx.save(); if (out < 0.5) { ctx.beginPath(); trace(torn(b, k, 0)); ctx.clip(); }
+          ctx.translate(b[1], b[2]); ctx.rotate(b[5]); ctx.scale(k % 2 ? -1 : 1, 1);
+          put(BLADE, 15 * Math.min(1, (1 - out) * 2) + aside * 1.4, 0, 235 * back, 330 * back); ctx.restore();
         }
         for (var c = 0; c < 12; c++) {
           var a = c * 2.4 + k, v = 320 + 110 * (c % 5);
@@ -939,7 +942,7 @@ var dice = 5, any01 = function () { dice = (dice * 16807) % 2147483647; return d
 
     // Something heavy comes this way: at each step the picture shivers in
     // rings, like water in a glass. The last one comes down right here.
-    var STEPS = [0.58, 0.98, 1.38], PRINT = [], SHARDS = [], FINE = [];
+    var STEPS = [0.58, 0.98, 1.38], PRINT = [], SHARDS = [], FINE = [], PLATE = null;
     if (style === 'steps') {
       // The foot: three thick toes, a claw's mark off the end of each, and a heel.
       // Each: where it starts, which way, how long, how wide.
@@ -979,18 +982,30 @@ var dice = 5, any01 = function () { dice = (dice * 16807) % 2147483647; return d
         });
         ctx.globalAlpha = 1;
       };
+      // What's left round the print, in pieces, and the letters: drawn once, each falls with its bit of it.
+      if (!PLATE || PLATE.of !== bg) {
+        PLATE = [0, 1].map(function (word) { return picture(W, H, function (g) {
+          var whole = ctx; ctx = g; g.translate(-X0, -Y0);
+          if (word) LETTERS.forEach(function (l, i) { letter(i, 1); });
+          else { dark(); g.strokeStyle = 'rgba(190,215,230,0.45)'; g.lineWidth = 3; SHARDS.forEach(function (shard) { g.beginPath(); trace(shard); g.stroke(); }); }
+          PRINT.forEach(function (part) { cut(part); }); ctx = whole;
+        }); });
+        PLATE.of = bg;
+      }
+      warm(PLATE);
       if (!fall) { ctx.fillStyle = bg; ctx.fillRect(X0 - 30, Y0 - 30, W + 60, H + 60); word(); }
       else SHARDS.forEach(function (shard, k) { // the nearest go first
-        var wait = 0.36 * Math.floor(k / 13) / 3 + 0.1 * ((k * 5) % 7) / 7, p = Math.max(0, (fall - wait) / (1 - wait)), far = 1500 * p * p;
-        if (far > 1400) return;
+        var wait = 0.36 * Math.floor(k / 13) / 3 + 0.1 * ((k * 5) % 7) / 7, p = Math.max(0, (fall - wait) / (1 - wait)), far = 2600 * p * p;
+        if (far > 2400) return;
         var mx = 0, my = 0; shard.forEach(function (c) { mx += c[0] / shard.length; my += c[1] / shard.length; });
         turned((k % 2 ? 1 : -1) * 70 * p * p, mx, my, (mx - 280) * 0.3 * p, far, function () {
+          if (k < 39) { ctx.beginPath(); trace(shard); ctx.clip(); ctx.drawImage(PLATE[0], X0, Y0); return; }
           fill(shard, bg);
           ctx.strokeStyle = 'rgba(190,215,230,0.45)'; ctx.lineWidth = 2; ctx.beginPath(); trace(shard); ctx.stroke();
         });
       });
       if (fall > 0) LETTERS.forEach(function (l, i) { // the letters go with the pieces
-        var p = Math.max(0, fall - 0.05 * ((i * 3) % 5)); if (p < 0.8) turned((i % 2 ? 80 : -70) * p, l[0][0] + 30, 130, (i - 2) * 160 * p, 1700 * p * p, function () { letter(i); });
+        var p = Math.max(0, fall - 0.05 * ((i * 3) % 5)); if (p < 0.8) turned((i % 2 ? 80 : -70) * p, l[0][0] + 30, 130, (i - 2) * 160 * p, 1700 * p * p, function () { var x, t = LETTERS.map(function (o) { return Math.min.apply(null, o.map(function (c) { return c[0]; })); }); x = t[i] - 3; var w = (i < 4 ? t[i + 1] - 3 : 525) - x; ctx.drawImage(PLATE[1], x - X0, 30 - Y0, w, 200, x, 30, w, 200); });
       });
       // The rings themselves, as light on water.
       ctx.lineWidth = 3;
@@ -1011,7 +1026,7 @@ var dice = 5, any01 = function () { dice = (dice * 16807) % 2147483647; return d
         SHARDS.forEach(function (c, k) { if (Math.floor(k / 13) >= 4 * run) return; ctx.moveTo(c[0][0], c[0][1]); ctx.lineTo(c[1][0], c[1][1]); if (k > 12 && (k * 7) % 5 < 2) ctx.lineTo(c[2][0], c[2][1]); });
         ctx.stroke();
       }
-      if (down > 0) {
+      if (down > 0 && !fall) {
         var big = 1.5 - 0.5 * down, seen = function (p) { return [280 + (p[0] - 280) * big, 130 + (p[1] - 130) * big]; };
         ctx.globalCompositeOperation = 'destination-out'; ctx.globalAlpha = down; ctx.fillStyle = '#000';
         PRINT.forEach(function (part) { ctx.beginPath(); trace(part.map(seen)); ctx.fill(); });
@@ -1066,6 +1081,7 @@ var dice = 5, any01 = function () { dice = (dice * 16807) % 2147483647; return d
       dark();
       if (s <= 0.5) { if (!JOBS.length) warm([BARREL]); }
       if (s < 0.96) {
+        if (s > 0.68) { ctx.globalAlpha = ramp(0.68, 0.94); ctx.fillStyle = '#000'; ctx.fillRect(X0, Y0, W, H); ctx.globalAlpha = 1; }
         // One dot after another, and each letter is gone once one has been by.
         for (var k = 0; k < 5; k++) {
           var t = 0.52 + 0.09 * k, px = -330 + k * 215;
@@ -1157,9 +1173,430 @@ var dice = 5, any01 = function () { dice = (dice * 16807) % 2147483647; return d
       var open = smooth(ramp(1.84, 2.15));
       if (open > 0) { ctx.globalCompositeOperation = 'destination-out'; ctx.globalAlpha = open; ctx.beginPath(); ctx.arc(280, y, big * 0.995, 0, 7); ctx.fill(); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; }
       // Up over the trees and across, and out the other side.
-      var p = ramp(0.86, 2.05);
-      if (p > 0 && p < 1) turned(-16 + 26 * p, 0, 0, -620 + 1850 * p, 225 - 340 * Math.sin(Math.PI * (0.12 + 0.72 * p)), function () { ctx.drawImage(BIKE, -150, -114, 300, 229); });
+      var p = (s - 0.86) / 1.19;
+      if (s > 0.5 && p > -0.14 && p < 1.12) turned(-16 + 26 * p, 0, 0, -620 + 1850 * p, 225 - 340 * Math.sin(Math.PI * (0.12 + 0.72 * p)), function () { ctx.drawImage(BIKE, -150, -114, 300, 229); });
       if (go < 1 && s > 0.5) ctx.drawImage(TREES, X0, Y0 + H - 300 * night + 700 * go * go, W, 320);
+    }
+
+    // What the next three share: a corner-rounded box, and chance that's the same each time.
+    function box(g, l, t, w, h, k, colour) {
+      g.beginPath(); g.moveTo(l + k, t); g.arcTo(l + w, t, l + w, t + h, k); g.arcTo(l + w, t + h, l, t + h, k); g.arcTo(l, t + h, l, t, k); g.arcTo(l, t, l + w, t, k); g.closePath();
+      if (colour) { g.fillStyle = colour; g.fill(); }
+    }
+    function dice(seed) { return function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; }
+    function shade(g, x0, y0, x1, y1, stops) { var f = g.createLinearGradient(x0, y0, x1, y1); stops.forEach(function (c, k) { f.addColorStop(k / (stops.length - 1), c); }); return f; }
+    // A flat picture on a hinge at x, its free edge `way` of it (1 or -1), turned by a
+    // (0 flat): in strips, each as high as it's near. near: towards us (1) or away (-1).
+    function hinged(pic, sx, sw, x, y, w, h, way, a, near, n, edge) {
+      var c = Math.cos(a), deep = 0.45 * Math.sin(a) * near, at = function (d) { var k = 1 + deep * d; return [x + way * w * d * c * (1 + 0.35 * deep * d), k]; };
+      for (var i = 0; i < n; i++) {
+        var p = at(i / n), q = at((i + 1) / n), k = (p[1] + q[1]) / 2, l = Math.min(p[0], q[0]), wide = Math.abs(q[0] - p[0]);
+        if (wide < 0.05) continue;
+        ctx.drawImage(pic, way > 0 ? sx + sw * i / n : sx + sw * (1 - (i + 1) / n), 0, sw / n, pic.height, l - 0.4, y + h / 2 - h * k / 2, wide + 0.8, h * k);
+      }
+      var e = at(1); if (!edge) return e;
+      var thick = Math.min(Math.abs(X0 + W / 2 - e[0]), 34 * Math.sin(a) * Math.min(1, c * 6)), up = y + h / 2 - h * e[1] / 2; // how thick it is, and its shadow
+      if (thick < 0.1) return;
+      ctx.fillStyle = 'rgba(0,0,0,' + (0.13 * Math.min(1, c * 2.5)).toFixed(3) + ')'; [26, 54].forEach(function (d) { d = Math.min(d, Math.abs(X0 + W / 2 - e[0]) - thick); if (d > 0) ctx.fillRect(way > 0 ? e[0] + thick : e[0] - thick - d, up, d, h * e[1]); });
+      ctx.fillStyle = edge; ctx.fillRect(way > 0 ? e[0] : e[0] - thick, up, thick, h * e[1]);
+      // What's inside, seen edge on: a wall of each room, the floor between, and the shell.
+      [[0.14, 0.43, '#9DE3E6'], [0.6, 0.36, '#FFD65C']].forEach(function (q) { ctx.fillStyle = q[2]; ctx.fillRect(way > 0 ? e[0] + thick * 0.3 : e[0] - thick, up + h * e[1] * q[0], thick * 0.7, h * e[1] * q[1]); });
+    }
+
+    // A city bus comes by with VELOX on its side, through a puddle; where the
+    // water runs off, Home is there.
+    var STREET, BUS, WHEEL, LAMP, WALKER, CROWN, SHEET, BEAD, DROPS = [];
+    if (style === 'bus') {
+      LAMP = spot('255,226,170', 0.04);
+      STREET = picture(W, H, function (g) {
+        var luck = dice(5), road = 742; // the kerb, from the top
+        g.fillStyle = shade(g, 0, 0, 0, 640, ['#2A2352', '#7B3F7E', '#DB7A8C', '#F7B58C']); g.fillRect(0, 0, W, H);
+        // Houses far and near, with their lights on.
+        [[150, '#7D4C80', 0.25], [300, '#2B2346', 0.62]].forEach(function (rank, n) {
+          for (var x = -30; x < W; ) {
+            var w = 90 + 150 * luck() + 60 * n, top = rank[0] + 170 * luck();
+            g.fillStyle = rank[1]; g.fillRect(x, top, w + 1, H);
+            if (luck() < 0.35) { g.fillRect(x + w * 0.4, top - 60, 5, 60); } else if (luck() < 0.5) { g.fillRect(x + w * 0.25, top - 26, w * 0.5, 30); }
+            for (var wy = top + 22; wy < road - 120; wy += 32) for (var wx = x + 14; wx < x + w - 18; wx += 26) {
+              if (luck() > rank[2] * 0.62 || (wx > 690 && wx < 1225 && wy > 425)) continue; // dark behind the word
+              g.fillStyle = luck() < 0.8 ? 'rgba(255,214,140,' + (0.25 + 0.6 * luck()) + ')' : 'rgba(190,220,255,0.5)'; g.fillRect(wx, wy, 12, 18);
+            }
+            x += w + (n ? 0 : 6);
+          }
+        });
+        // Two towers in steps, with a spire, between the far houses and the near.
+        [[330, 92, '#5A3A6E'], [1500, 64, '#4B3264']].forEach(function (q) {
+          var x = q[0], t = q[1]; g.fillStyle = q[2];
+          [[9, 70], [26, 104], [46, 150], [66, 220], [86, 330]].forEach(function (b) { g.fillRect(x - b[0], t + b[1], b[0] * 2, 620 - t - b[1]); });
+          g.beginPath(); g.moveTo(x - 9, t + 72); g.lineTo(x, t - 40); g.lineTo(x + 9, t + 72); g.fill();
+          if (x > 1000) g.fillRect(x - 3, t - 90, 6, 100);
+          g.fillStyle = 'rgba(255,214,140,0.75)'; if (x < 1000) for (var k = 0; k < 3; k++) { g.beginPath(); g.arc(x, t + 104 + k * 24, 10 + k * 8, Math.PI, 0); g.arc(x, t + 104 + k * 24, 6 + k * 8, 0, Math.PI, true); g.fill(); }
+          for (var wy = t + 176; wy < 420; wy += 30) for (var wx = -40; wx <= 40; wx += 20) if (Math.abs(wx) < 30 || wy > t + 230) if (luck() < 0.5) g.fillRect(x + wx - 3, wy, 6, 15);
+        });
+        g.fillStyle = '#2B2346'; [[218, 470, 226], [1400, 440, 190]].forEach(function (b) { g.fillRect(b[0], b[1], b[2], 300); });
+        // Shops along the pavement.
+        for (var sx = -20, k = 0; sx < W; sx += 242, k++) {
+          g.fillStyle = '#1C1733'; g.fillRect(sx, road - 108, 236, 90);
+          g.fillStyle = shade(g, 0, road - 84, 0, road - 20, ['#FFE2A8', '#F0A86A']); g.fillRect(sx + 14, road - 84, 208, 60);
+          g.fillStyle = '#1C1733'; g.fillRect(sx + 148, road - 84, 8, 62);
+          for (var t = 0; t < 8; t++) { g.fillStyle = t % 2 ? '#F6E9E4' : ['#D2386C', '#2F7F86', '#7A4BA0'][k % 3]; g.beginPath(); g.moveTo(sx + 8 + t * 27.5, road - 108); g.lineTo(sx + 36 + t * 27.5, road - 108); g.lineTo(sx + 36 + t * 27.5, road - 86); g.arc(sx + 22 + t * 27.5, road - 86, 13.7, 0, Math.PI); g.fill(); }
+        }
+        g.fillStyle = '#4A4058'; g.fillRect(0, road - 20, W, 26); g.fillStyle = '#6C5F78'; g.fillRect(0, road - 20, W, 5);
+        // The road, wet: everything lit above runs down in it.
+        g.fillStyle = shade(g, 0, road, 0, H, ['#2C2440', '#1A1630', '#100E20']); g.fillRect(0, road + 6, W, H);
+        for (var r = 0; r < 150; r++) { var rx = W * luck(), ry = road + 14 + 240 * luck(), c = luck(); g.fillStyle = (c < 0.5 ? 'rgba(255,190,120,' : c < 0.8 ? 'rgba(235,110,150,' : 'rgba(150,200,240,') + (0.05 + 0.16 * luck()) + ')'; g.fillRect(rx, ry, 30 + 130 * luck(), 2 + 3 * luck()); }
+        // A puddle where its wheel will go, with the lights broken up in it.
+        g.save(); g.beginPath(); [[150, 778, 150, 17], [52, 784, 74, 13], [246, 772, 78, 11], [190, 789, 84, 11]].forEach(function (e) { g.moveTo(e[0] + e[2], e[1]); g.ellipse(e[0], e[1], e[2], e[3], 0, 0, 7); });
+        g.fillStyle = shade(g, 0, 756, 0, 802, ['#5A4472', '#8A5E86', '#4A3A68']); g.fill(); g.clip();
+        for (r = 0; r < 34; r++) { g.fillStyle = ['rgba(255,214,150,0.7)', 'rgba(255,170,160,0.5)', 'rgba(230,235,255,0.45)'][r % 3]; g.fillRect(-20 + 340 * luck(), 760 + 38 * luck(), 10 + 34 * luck(), 2); }
+        g.restore();
+        // The pavement on our side.
+        g.fillStyle = '#15122A'; g.fillRect(0, 888, W, 10); g.fillStyle = '#8A7C98'; g.fillRect(0, 898, W, 7); g.fillStyle = shade(g, 0, 905, 0, 1080, ['#5E5272', '#40375A', '#2C2544']); g.fillRect(0, 905, W, 175);
+        g.strokeStyle = 'rgba(20,14,40,0.4)'; g.lineWidth = 2; for (r = -6; r < 20; r++) { g.beginPath(); g.moveTo(960 + (r * 150 - 1000) * 0.9, 905); g.lineTo(960 + (r * 150 - 1000) * 1.25, 1080); g.stroke(); } g.beginPath(); g.moveTo(0, 976); g.lineTo(W, 976); g.stroke();
+        for (r = 0; r < 26; r++) { g.fillStyle = 'rgba(255,205,160,' + (0.05 + 0.1 * luck()) + ')'; g.fillRect(W * luck(), 912 + 160 * luck(), 40 + 110 * luck(), 3); }
+        var under = g.createRadialGradient(0, 0, 4, 0, 0, 100); under.addColorStop(0, 'rgba(10,6,24,0.75)'); under.addColorStop(1, 'rgba(10,6,24,0)'); g.save(); g.translate(206, 1016); g.scale(1, 0.16); g.fillStyle = under; g.fillRect(-110, -110, 220, 220); g.restore();
+      });
+      // Someone at the kerb in a pale tutu, from behind: her feet at (150, 470).
+      WALKER = picture(300, 490, function (g) {
+        var luck = dice(19), k;
+        g.lineCap = 'round'; g.lineJoin = 'round';
+        // Legs, and shoes with heels.
+        g.strokeStyle = '#E9B394'; g.lineWidth = 15; g.beginPath(); g.moveTo(136, 300); g.lineTo(132, 372); g.lineTo(136, 446); g.stroke(); g.beginPath(); g.moveTo(166, 300); g.lineTo(172, 372); g.lineTo(166, 446); g.stroke();
+        g.fillStyle = '#F4F0F2'; [[136, -1], [166, 1]].forEach(function (f) { g.beginPath(); g.moveTo(f[0] - 9, 436); g.lineTo(f[0] + 9, 436); g.lineTo(f[0] + 9 + 5 * f[1], 462); g.lineTo(f[0] + 2, 470); g.lineTo(f[0] - 9 + 5 * f[1], 462); g.fill(); g.fillRect(f[0] - 2, 448, 4, 27); });
+        // Arms a little out, and a top with thin straps.
+        g.strokeStyle = '#E9B394'; g.lineWidth = 13; g.beginPath(); g.moveTo(118, 128); g.quadraticCurveTo(92, 168, 74, 214); g.stroke(); g.beginPath(); g.moveTo(184, 128); g.quadraticCurveTo(212, 166, 232, 206); g.stroke();
+        g.fillStyle = '#E9B394'; g.beginPath(); g.moveTo(114, 122); g.quadraticCurveTo(151, 104, 188, 122); g.lineTo(182, 160); g.lineTo(120, 160); g.fill();
+        g.fillStyle = '#F08CB0'; g.beginPath(); g.moveTo(119, 142); g.quadraticCurveTo(151, 156, 183, 142); g.lineTo(174, 208); g.lineTo(128, 208); g.fill(); g.strokeStyle = '#F08CB0'; g.lineWidth = 4; g.beginPath(); g.moveTo(126, 146); g.lineTo(130, 116); g.moveTo(176, 146); g.lineTo(172, 116); g.stroke();
+        // The skirt: three layers of tulle, each of many pleats.
+        [[330, 128, '#E9B9CC'], [296, 116, '#F7D3DF'], [262, 98, '#FFF1F4']].forEach(function (q) {
+          g.fillStyle = q[2]; g.beginPath(); g.moveTo(130, 200); g.quadraticCurveTo(151 - q[1] * 0.8, 214, 151 - q[1], q[0] - 8); for (k = 0; k <= 16; k++) g.quadraticCurveTo(151 - q[1] + q[1] * 2 * (k - 0.5) / 16, q[0] + 9 + 12 * Math.sin(Math.PI * k / 16), 151 - q[1] + q[1] * 2 * k / 16, q[0] - 6 + 14 * Math.sin(Math.PI * k / 16)); g.quadraticCurveTo(151 + q[1] * 0.8, 214, 172, 200); g.fill();
+          g.lineWidth = 1.5; for (k = 1; k < 24; k++) { var e = -1 + 2 * k / 24; g.strokeStyle = k % 2 ? 'rgba(200,120,155,0.28)' : 'rgba(255,255,255,0.5)'; g.beginPath(); g.moveTo(151 + e * 20, 204); g.quadraticCurveTo(151 + e * q[1] * 0.8, 226, 151 + e * q[1] * 0.97, q[0] - 4 + 12 * (1 - e * e)); g.stroke(); }
+        });
+        g.fillStyle = '#E77FA6'; g.fillRect(128, 198, 46, 9);
+        // A head of loose curls.
+        for (k = 0; k < 150; k++) { var a = 6.283 * luck(), d = Math.sqrt(luck()), y = 68 + 56 * d * Math.sin(a); g.strokeStyle = ['#C98A3E', '#E0A955', '#A86A2A', '#F0C476', '#B97A34'][k % 5]; g.lineWidth = 4; g.beginPath(); g.arc(151 + (40 + 7 * Math.max(0, (y - 60) / 50)) * d * Math.cos(a), y, 5 + 5 * luck(), a, a + 4.2); g.stroke(); }
+      });
+      // Its picture starts at (-580, -230); there VELOX is where it stands.
+      BUS = picture(1720, 600, function (g) {
+        g.translate(580, 230);
+        box(g, -540, -200, 1630, 505, 34, shade(g, 0, -200, 0, 300, ['#FFFFFF', '#E6E9F0', '#C9CEDA', '#8E93A8']));
+        g.save(); box(g, -540, -200, 1630, 505, 34); g.clip(); g.fillStyle = shade(g, 0, -12, 0, 300, ['#2A5FB8', '#1F4FA3', '#163A78']); g.fillRect(-540, -6, 1630, 320); g.restore();
+        box(g, -480, -214, 1500, 30, 12, '#C4C9D6');
+        g.fillStyle = '#E8ECF4'; g.fillRect(-539, 254, 1628, 8); g.fillStyle = '#FFFFFF'; g.fillRect(-539, -12, 1628, 7);
+        g.fillStyle = '#23263A'; g.fillRect(-530, 284, 1610, 44);
+        // Windows, with the light on and people in them.
+        box(g, -390, -166, 1440, 148, 16, '#161A2C');
+        for (var k = 0; k < 9; k++) {
+          var l = -382 + k * 159;
+          g.save(); box(g, l, -158, 150, 132, 10, shade(g, 0, -158, 0, -26, ['#FFE7B4', '#E9B878', '#9C7466'])); g.clip();
+          [[38, 0], [106, 1]].forEach(function (q, j) { // no two alike, and some seats empty
+            var who = (k * 5 + j * 3) % 8; if (who > 5) return;
+            var x = l + q[0], y = -80 + [0, 8, -8, 12, 2, -4][who], big = [18, 16, 19, 14, 17, 18][who];
+            g.fillStyle = ['#3A2B46', '#5A3350', '#2C2A48', '#4B2F3E', '#36405E', '#50304A'][who];
+            g.beginPath(); g.ellipse(x, y + 62, 33, 44, 0, 0, 7); g.fill(); g.fillRect(x - 6, y + 8, 12, 20); g.beginPath(); g.ellipse(x, y, big * 0.86, big, 0, 0, 7); g.fill();
+            g.beginPath(); if (who === 0) g.arc(x + 4, y - 24, 9, 0, 7); else if (who === 1) g.ellipse(x, y + 8, 21, 27, 0, 0, 7); else if (who === 2) { g.ellipse(x, y - 8, 18, 14, 0, 0, 7); g.rect(x - 28, y - 9, 20, 5); } else if (who === 4) g.ellipse(x - 13, y + 12, 10, 24, 0.3, 0, 7); else if (who === 5) g.ellipse(x + 3, y - 5, 21, 18, 0, 0, 7); g.fill();
+          });
+          g.fillStyle = 'rgba(255,255,255,0.16)'; g.beginPath(); g.moveTo(l + 20, -158); g.lineTo(l + 62, -158); g.lineTo(l + 10, -26); g.lineTo(l - 32, -26); g.fill();
+          g.restore();
+        }
+        // The door and the windscreen, at the front.
+        box(g, -536, -160, 46, 190, 12, shade(g, 0, -160, 0, 30, ['#9FC4DD', '#3A4A68']));
+        box(g, -478, -160, 78, 420, 8, '#161A2C'); [-472, -437].forEach(function (x) { box(g, x, -152, 31, 404, 5, shade(g, 0, -152, 0, 60, ['#E3B77F', '#8F7480', '#2A3350'])); });
+        box(g, -542, 196, 26, 40, 8, '#FFF3CF'); box(g, 1068, 190, 22, 50, 6, '#D42B3A');
+        // What's on its side: VELOX goes here, beside a shoe.
+        box(g, -34, 8, 776, 232, 6, '#C9CEDA'); g.fillStyle = shade(g, -60, 0, 716, 0, ['#2A1030', '#4A1540', '#8C1F5A']); g.fillRect(-26, 16, 760, 216);
+        g.save(); g.translate(594, 81); g.scale(0.85, 0.85); g.fillStyle = '#FF5FA2';
+        g.beginPath(); g.moveTo(112, 6); g.bezierCurveTo(128, 30, 132, 52, 126, 74); g.lineTo(119, 156); g.lineTo(112, 156); g.lineTo(108, 92); g.bezierCurveTo(84, 92, 62, 138, 22, 156); g.lineTo(-28, 156); g.bezierCurveTo(-34, 142, -16, 134, 4, 124); g.bezierCurveTo(44, 104, 78, 52, 112, 6); g.fill();
+        g.strokeStyle = '#FFC2DC'; g.lineWidth = 4; g.beginPath(); g.moveTo(106, 20); g.bezierCurveTo(78, 62, 48, 106, 6, 128); g.stroke(); g.restore();
+        [-330, 800].forEach(function (x) { g.fillStyle = '#171A28'; g.beginPath(); g.arc(x, 300, 76, Math.PI, 0); g.fill(); });
+      });
+      WHEEL = picture(128, 128, function (g) {
+        g.translate(64, 64); [[63, '#0D0E16'], [40, '#9AA0B2'], [33, '#5B6074'], [12, '#C6CBD8']].forEach(function (c) { g.fillStyle = c[1]; g.beginPath(); g.arc(0, 0, c[0], 0, 7); g.fill(); });
+        g.fillStyle = '#1B1D2A'; for (var k = 0; k < 6; k++) { g.beginPath(); g.arc(23 * Math.cos(k * 1.047), 23 * Math.sin(k * 1.047), 5, 0, 7); g.fill(); }
+      });
+      // Water: what the wheel throws up, the sheet that is when it's over us, and a drop.
+      var bead = function (g, x, y, big, tall) {
+        g.beginPath(); g.moveTo(x, y - big * tall); g.bezierCurveTo(x + big * 0.35, y - big * tall * 0.4, x + big, y - big * 0.5, x + big, y); g.arc(x, y, big, 0, Math.PI); g.bezierCurveTo(x - big, y - big * 0.5, x - big * 0.35, y - big * tall * 0.4, x, y - big * tall); g.closePath();
+      };
+      CROWN = picture(1200, 1200, function (g) {
+        var luck = dice(91), k;
+        g.translate(600, 600);
+        // Tongues of it, see-through, out of a middle; round at their ends, with a bright side.
+        for (k = 0; k < 46; k++) { // up and out to the sides; hardly any down
+          var a = 6.283 * k / 46 + 0.14 * luck(), high = Math.sin(a) > 0.15 ? 0.34 : 0.62 + 0.38 * Math.abs(Math.cos(a * 2)), far = (250 + 300 * luck()) * high, wide = 24 + 34 * luck();
+          g.save(); g.rotate(a + Math.PI / 2);
+          g.beginPath(); g.moveTo(-wide * 2.4, 0); g.bezierCurveTo(-wide * 1.6, -far * 0.5, -wide * 0.45, -far * 0.7, -wide * 0.55, -far); g.arc(0, -far, wide * 0.55, Math.PI, 0); g.bezierCurveTo(wide * 0.45, -far * 0.7, wide * 1.6, -far * 0.5, wide * 2.4, 0); g.closePath();
+          g.fillStyle = shade(g, 0, 0, 0, -far, ['rgba(150,172,214,0.75)', 'rgba(186,204,234,0.5)', 'rgba(232,240,252,0.6)']); g.fill();
+          g.strokeStyle = 'rgba(255,255,255,0.75)'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(-wide * 1.1, -far * 0.42); g.bezierCurveTo(-wide * 0.6, -far * 0.7, -wide * 0.5, -far * 0.85, -wide * 0.42, -far); g.stroke();
+          g.restore();
+          for (var d = 0; d < 3; d++) { var at = far + 14 + 46 * d * luck() + 20 * luck(), big = 3 + 8 * luck() * (1 - d * 0.25), b = a + 0.05 * (luck() - 0.5); if (at > 585) continue; g.fillStyle = 'rgba(214,228,248,0.85)'; g.beginPath(); g.arc(Math.cos(b) * at, Math.sin(b) * at, big, 0, 7); g.fill(); g.fillStyle = '#FFFFFF'; g.beginPath(); g.arc(Math.cos(b) * at - big * 0.3, Math.sin(b) * at - big * 0.35, big * 0.35, 0, 7); g.fill(); }
+        }
+        var f = g.createRadialGradient(0, 0, 40, 0, 0, 300); f.addColorStop(0, 'rgba(226,236,250,0.95)'); f.addColorStop(0.6, 'rgba(196,212,238,0.7)'); f.addColorStop(1, 'rgba(196,212,238,0)'); g.fillStyle = f; g.fillRect(-300, -300, 600, 600);
+      });
+      SHEET = picture(960, 760, function (g) { // at half its size: it's water, and soft
+        var luck = dice(47), k, top = [];
+        for (k = 0; k <= 48; k++) top.push([k * 20, 66 + 30 * Math.sin(k * 0.21 + 1) + 17 * Math.sin(k * 0.52) + 8 * Math.sin(k * 1.1 + 2)]);
+        var line = function () { g.beginPath(); g.moveTo(-10, top[0][1]); for (k = 1; k < top.length; k++) g.quadraticCurveTo(top[k - 1][0], top[k - 1][1], (top[k - 1][0] + top[k][0]) / 2, (top[k - 1][1] + top[k][1]) / 2); g.lineTo(970, top[48][1]); };
+        line(); g.lineTo(970, 770); g.lineTo(-10, 770); g.closePath(); g.save(); g.clip();
+        g.fillStyle = shade(g, 0, 40, 0, 760, ['#DCE7F6', '#B4C6E6', '#8FA4D0', '#7186B8']); g.fillRect(0, 0, 960, 760);
+        // It runs: long wavering streaks, light and dark.
+        for (k = 0; k < 120; k++) { var x = 960 * luck(), y = 40 + 620 * luck(), h = 80 + 260 * luck(), w = 2 + 15 * luck() * luck(), sway = 14 * (luck() - 0.5); g.strokeStyle = k % 3 ? 'rgba(255,255,255,' + (0.06 + 0.16 * luck()) + ')' : 'rgba(64,84,140,' + (0.05 + 0.1 * luck()) + ')'; g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); g.moveTo(x, y); g.bezierCurveTo(x + sway, y + h * 0.3, x - sway, y + h * 0.7, x + sway * 0.4, y + h); g.stroke(); }
+        for (k = 0; k < 90; k++) { var r = 2 + 6 * luck() * luck(), bx = 960 * luck(), by = 90 + 650 * luck(); g.strokeStyle = 'rgba(255,255,255,0.5)'; g.lineWidth = 1.2; g.beginPath(); g.arc(bx, by, r, 0, 7); g.stroke(); g.fillStyle = 'rgba(255,255,255,0.6)'; g.beginPath(); g.arc(bx - r * 0.3, by - r * 0.3, r * 0.28, 0, 7); g.fill(); }
+        g.restore();
+        g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 12; line(); g.stroke(); g.strokeStyle = 'rgba(255,255,255,0.95)'; g.lineWidth = 2.5; line(); g.stroke();
+      });
+      BEAD = picture(64, 128, function (g) {
+        bead(g, 32, 96, 24, 3.4); g.fillStyle = shade(g, 0, 10, 0, 122, ['rgba(220,232,250,0.15)', 'rgba(190,208,238,0.6)', 'rgba(150,172,214,0.85)']); g.fill(); g.strokeStyle = 'rgba(255,255,255,0.55)'; g.lineWidth = 1.5; g.stroke();
+        g.fillStyle = 'rgba(255,255,255,0.95)'; g.beginPath(); g.ellipse(23, 90, 4.5, 8, 0.3, 0, 7); g.fill(); g.strokeStyle = 'rgba(255,255,255,0.6)'; g.lineWidth = 2.5; g.beginPath(); g.arc(32, 96, 18, 0.5, 1.7); g.stroke();
+      });
+      var fling = dice(77);
+      for (n = 0; n < 34; n++) DROPS.push([fling(), fling(), fling()]);
+    }
+    function bus() {
+      var seen = smooth(ramp(0, 0.4)), b = s < 1.24 ? 2000 * Math.pow((1.24 - s) / 0.74, 2.1) : -2000 * Math.pow(Math.max(0, s - 1.3) / 0.8, 1.6), off = ramp(1.82, 2.56), up = ramp(1.38, 1.8);
+      if (off <= 0) {
+        if (seen < 1) dark();
+        ctx.globalAlpha = seen; ctx.drawImage(STREET, X0, Y0); ctx.globalAlpha = 1;
+        warm([BUS, WHEEL, LAMP, WALKER, CROWN, SHEET, BEAD]);
+        var bump = 2.5 * Math.sin(s * 31);
+        if (s > 0.5) {
+          ctx.globalAlpha = 0.45; ctx.fillStyle = '#05050C'; ctx.beginPath(); ctx.ellipse(275 + b, 362, 840, 20, 0, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+          put(LAMP, -700 + b, 300, 760, 260, 0.5);
+          ctx.drawImage(BUS, -580 + b, -230 + bump);
+          [-330, 800].forEach(function (w) { turned(b * 0.9, 0, 0, w + b, 300, function () { ctx.drawImage(WHEEL, -64, -64); }); });
+          put(LAMP, -530 + b, 216 + bump, 190, 190, 0.9);
+        }
+        // They stand in the street until it's behind them, and go with it.
+        ctx.save(); ctx.translate(Math.min(0, b), b < 0 ? bump : 0); LETTERS.forEach(function (l, i) { letter(i); }); ctx.restore();
+        // Up from under the wheel, behind her first, then over us all.
+        var hit = Math.max(-560, -330 + b), size = 1200 * (0.06 + 0.9 * up + 4.2 * up * up * up), over = ramp(1.48, 1.56);
+        if (up > 0 && over < 1) put(CROWN, hit, 372, size, size * 0.86, Math.min(1, up * 8));
+        // She sees it coming, too late.
+        ctx.globalAlpha = seen; turned(-7 * smooth(ramp(1.36, 1.5)), 0, 0, -478, 604 - 14 * Math.sin(Math.PI * ramp(1.36, 1.56)), function () { ctx.drawImage(WALKER, -150, -470); }); ctx.globalAlpha = 1;
+        if (over > 0) put(CROWN, hit, 372, size, size * 0.86, over);
+      }
+      // A sheet of it, and it runs off; drops are left behind, and follow.
+      var wet = smooth(ramp(1.6, 1.78)), gone = Math.pow(off, 1.7);
+      if (wet <= 0) return;
+      ctx.globalAlpha = wet * (1 - 0.3 * ramp(1.9, 2.2)); ctx.drawImage(SHEET, X0, Y0 - 260 + 1420 * gone, W, 1520); ctx.globalAlpha = 1;
+      if (off > 0) DROPS.forEach(function (d) {
+        var x = X0 + 30 + (W - 60) * d[0], set = 0.1 + 0.66 * d[1], p = Math.max(0, off - set), y = Y0 - 20 + 1180 * Math.pow(set, 1.7) + (60 + 900 * d[2] * d[2]) * p * p, big = 16 + 26 * d[2] * d[2];
+        if (off > set) put(BEAD, x, y, big, big * 2.4, Math.min(1, p * 14) * (1 - ramp(2.36, 2.54)));
+      });
+    }
+
+    // A row of houses in pastels, VELOX over the shop; its blue door opens and we
+    // go in: Home.
+    var ROW, NEAR, LEAF, HALL, GATE = [205, 262, 150, 298], PETALS = [];
+    if (style === 'hill') {
+      var street = function (g) { // in the letters' own points
+        var luck = dice(9);
+        g.fillStyle = shade(g, 0, -410, 0, -250, ['#8FB9DA', '#CFE2EE']); g.fillRect(-700, -420, 1960, 400);
+        var pane = function (l, t, w, h, frame) { // a sash window
+          g.fillStyle = 'rgba(60,40,80,0.17)'; g.fillRect(l - 4, t - 2, w + 26, h + 26);
+          g.fillStyle = frame; g.fillRect(l - 10, t - 10, w + 20, h + 20); g.fillRect(l - 18, t - 22, w + 36, 14); g.fillRect(l - 18, t + h + 6, w + 36, 10);
+          g.fillStyle = shade(g, l, t, l + w, t + h, ['#6E8CA2', '#3E566C', '#8BA6B8']); g.fillRect(l, t, w, h);
+          g.fillStyle = 'rgba(255,250,240,0.35)'; g.beginPath(); g.moveTo(l, t); g.lineTo(l + w * 0.24, t); g.quadraticCurveTo(l + w * 0.2, t + h * 0.6, l, t + h * 0.8); g.fill(); g.beginPath(); g.moveTo(l + w, t); g.lineTo(l + w * 0.76, t); g.quadraticCurveTo(l + w * 0.8, t + h * 0.6, l + w, t + h * 0.8); g.fill();
+          g.fillStyle = frame; g.fillRect(l + w / 2 - 2.5, t, 5, h); g.fillRect(l, t + h / 2 - 3, w, 6);
+        };
+        var flowers = function (l, y, w) {
+          g.fillStyle = '#4B3A36'; g.fillRect(l, y, w, 16);
+          for (var k = 0; k < w * 0.9; k++) { g.fillStyle = ['#3F7A48', '#5B9A58', '#E85D8A', '#F7C1D2', '#FFF3E0', '#D93A62'][Math.floor(luck() * 6)]; g.beginPath(); g.arc(l + w * luck(), y - 1 - 17 * luck() * luck(), 2.5 + 3 * luck(), 0, 7); g.fill(); }
+        };
+        [[-700, 340, '#F0A9BC', '#2F6B57', 46], [-360, 320, '#F6D98A', '#B5433C', 14], [-40, 640, '#F6F1E7', '', 24], [600, 320, '#A5D4C6', '#6B3F73', 34], [920, 340, '#F2A58C', '#2B4A73', 62]].forEach(function (q) {
+          var l = q[0], w = q[1], m = l + w / 2;
+          var d = q[4], top = -372 + d;
+          // Chimneys, the front, and its cornice with the shadow it throws.
+          (q[3] ? [l + 40, l + w - 84] : []).forEach(function (x, n) { g.fillStyle = '#A8604E'; g.fillRect(x, top - 34, 46, 40); g.fillStyle = '#8A4C3E'; g.fillRect(x + 32, top - 34, 14, 40); g.fillStyle = '#C98A5E'; [8, 26].forEach(function (c) { g.fillRect(x + c, top - 46, 11, 13); }); });
+          g.fillStyle = q[2]; g.fillRect(l, top + 10, w, 930);
+          g.fillStyle = '#FBF8F1'; g.fillRect(l - 3, top, w + 6, 30); g.fillStyle = 'rgba(60,40,80,0.16)'; g.fillRect(l, top + 30, w, 15); g.fillStyle = 'rgba(60,40,80,0.12)'; g.fillRect(l + w - 4, top + 10, 4, 940);
+          if (!q[3]) return;
+          pane(m - 105, -284 + d, 76, 144 - d, '#FBF8F1'); pane(m + 30, -284 + d, 76, 144 - d, '#FBF8F1');
+          if (d === 14 || d === 62) { [-122, -29, 64].forEach(function (x) { pane(m + x, -60, 58, 160, '#FBF8F1'); }); flowers(m - 134, 104, 268); } // three in a row
+          else { pane(m - 105, -60, 76, 160, '#FBF8F1'); pane(m + 30, -60, 76, 160, '#FBF8F1'); flowers(m - 118, 104, 102); flowers(m + 17, 104, 102); }
+          g.fillStyle = '#FBF8F1'; g.fillRect(l, 150, w, 14); g.fillStyle = 'rgba(60,40,50,0.15)'; g.fillRect(l, 164, w, 7);
+          pane(m - 112, 240, 98, 190, '#FBF8F1');
+          g.fillStyle = '#FBF8F1'; g.fillRect(m + 14, 214, 122, 346); g.fillStyle = q[3]; g.fillRect(m + 29, 262, 92, 298); g.fillStyle = '#9DB7C6'; g.beginPath(); g.arc(m + 75, 258, 42, Math.PI, 0); g.fill();
+          g.fillStyle = 'rgba(0,0,0,0.2)'; [[40, 284], [80, 284], [40, 400], [80, 400]].forEach(function (d) { g.fillRect(m + d[0], d[1], 30, 90); });
+          g.fillStyle = '#E9C46A'; g.beginPath(); g.arc(m + 110, 418, 4, 0, 7); g.fill();
+        });
+        // The shop: windows upstairs, its board, and the door between two windows of books.
+        [30, 228, 426].forEach(function (l) { pane(l, -282, 104, 182, '#E9E2D4'); flowers(l - 14, -92, 132); });
+        g.fillStyle = 'rgba(60,40,80,0.24)'; g.fillRect(2, 20, 582, 234); g.fillStyle = '#16304F'; g.fillRect(-10, 6, 581, 232); g.strokeStyle = '#D9B65E'; g.lineWidth = 4; g.strokeRect(0, 16, 561, 212);
+        [14, 390].forEach(function (l) {
+          g.fillStyle = '#16304F'; g.fillRect(l - 12, 268, 180, 292); g.fillStyle = shade(g, 0, 282, 0, 480, ['#FFE9B8', '#E9B877']); g.fillRect(l, 282, 156, 200);
+          g.save(); g.beginPath(); g.rect(l, 282, 156, 200); g.clip();
+          for (var r = 0; r < 3; r++) { for (var x = l + 4; x < l + 146;) { var bw = 7 + 9 * luck(), bh = 34 + 18 * luck(); g.fillStyle = ['#A33B3B', '#2F5D7C', '#D9A441', '#4E7F5B', '#EFE6D2', '#7A4A78', '#C9683F'][Math.floor(luck() * 7)]; g.fillRect(x, 340 + r * 66 - bh, bw - 1, bh); x += bw; } g.fillStyle = '#6B4B3A'; g.fillRect(l, 340 + r * 66, 156, 6); }
+          if (l > 100) { // it sells travel books: a globe, and a map on the other side
+            g.fillStyle = '#F3D9A0'; g.fillRect(l + 84, 352, 66, 54); g.strokeStyle = '#C79A4A'; g.lineWidth = 4; g.beginPath(); g.arc(l + 117, 376, 25, -1.2, 1.9); g.stroke(); g.fillStyle = '#4C9CCB'; g.beginPath(); g.arc(l + 115, 375, 20, 0, 7); g.fill(); g.fillStyle = '#6DB36A'; g.beginPath(); g.ellipse(l + 109, 369, 9, 6, 0.5, 0, 7); g.ellipse(l + 121, 383, 6, 8, 0.2, 0, 7); g.fill(); g.fillStyle = '#C79A4A'; g.fillRect(l + 112, 400, 6, 4); g.fillRect(l + 102, 402, 26, 4);
+          } else { g.fillStyle = '#F3D9A0'; g.fillRect(l + 6, 352, 78, 54); g.fillStyle = '#FFF7E0'; g.fillRect(l + 11, 358, 68, 46); g.fillStyle = '#8CC6DC'; g.fillRect(l + 11, 358, 68, 46); g.fillStyle = '#B9D79A'; g.beginPath(); g.ellipse(l + 29, 374, 14, 11, 0.4, 0, 7); g.ellipse(l + 36, 390, 8, 11, 0, 0, 7); g.ellipse(l + 63, 372, 12, 9, -0.3, 0, 7); g.ellipse(l + 66, 392, 9, 7, 0.3, 0, 7); g.fill(); g.fillStyle = '#D9482F'; [[24, 372], [31, 378], [39, 381], [47, 380], [54, 376]].forEach(function (d) { g.beginPath(); g.arc(l + d[0], d[1], 1.8, 0, 7); g.fill(); }); g.beginPath(); g.arc(l + 63, 371, 4, 0, 7); g.fill(); g.strokeStyle = 'rgba(90,70,40,0.35)'; g.lineWidth = 1.5; [28, 45, 62].forEach(function (x) { g.beginPath(); g.moveTo(l + x, 358); g.lineTo(l + x, 404); g.stroke(); }); }
+          g.restore();
+          g.fillStyle = 'rgba(255,255,255,0.14)'; g.beginPath(); g.moveTo(l + 20, 282); g.lineTo(l + 70, 282); g.lineTo(l + 20, 482); g.lineTo(l - 0, 482); g.lineTo(l, 360); g.fill();
+          flowers(l - 6, 494, 168);
+        });
+        g.fillStyle = '#FFFDF8'; g.fillRect(184, 246, 192, 314); g.fillStyle = 'rgba(70,50,60,0.18)'; g.fillRect(198, 256, 164, 304); g.fillStyle = '#FFFDF8'; g.fillRect(176, 242, 208, 12);
+        // Pavement, the step, railings and a tree in a tub on each side.
+        g.fillStyle = shade(g, 0, 560, 0, 680, ['#C9C2BC', '#A39C98']); g.fillRect(-700, 560, 1960, 130);
+        g.fillStyle = 'rgba(70,60,65,0.25)'; for (var f = -700; f < 1260; f += 120) { g.fillRect(f, 590, 2, 90); } g.fillRect(-700, 590, 1960, 2); g.fillRect(-700, 634, 1960, 2);
+        g.fillStyle = '#8B8582'; g.fillRect(-700, 682, 1960, 12); g.fillStyle = shade(g, 0, 694, 0, 960, ['#5A5658', '#474446']); g.fillRect(-700, 694, 1960, 270);
+        for (f = 0; f < 46; f++) { g.fillStyle = f % 3 ? '#F4B6CB' : '#FFE0EA'; g.beginPath(); g.ellipse(-690 + 1940 * luck(), 586 + 84 * luck(), 7, 3, luck() * 3, 0, 7); g.fill(); } // fallen blossom
+        g.fillStyle = '#EDE7DD'; g.fillRect(178, 558, 204, 18); g.fillStyle = '#BDB5AC'; g.fillRect(178, 574, 204, 6);
+        g.fillStyle = '#20242C'; [[-690, 300], [-350, 130], [612, 140], [930, 150]].forEach(function (q) { for (var x = q[0]; x < q[0] + 140; x += 17) { g.fillRect(x, 462, 4, 112); g.beginPath(); g.moveTo(x - 3, 464); g.lineTo(x + 2, 450); g.lineTo(x + 7, 464); g.fill(); } g.fillRect(q[0] - 4, 474, 148, 5); g.fillRect(q[0] - 4, 556, 148, 5); });
+        [-36, 597].forEach(function (x) { g.fillStyle = '#3B4048'; g.fillRect(x - 30, 520, 60, 62); g.fillStyle = '#6A4A3A'; g.fillRect(x - 4, 420, 8, 104); for (var k = 0; k < 420; k++) { var a = 6.283 * luck(), d = 54 * Math.sqrt(luck()); g.fillStyle = ['#2F5E3A', '#3F7A48', '#5B9A58', '#77B069'][Math.floor(luck() * 4)]; g.beginPath(); g.arc(x + d * Math.cos(a), 388 + d * Math.sin(a), 5, 0, 7); g.fill(); } });
+      };
+      ROW = picture(W, H + 290, function (g) { g.translate(-X0, -Y0); street(g); }); // on past the foot: we rise to the door
+      NEAR = picture(1550, 1600, function (g) { g.scale(2.5, 2.5); g.translate(30, 10); street(g); }); // round the door, for when we're close
+      HALL = picture(300, 596, function (g) {
+        g.fillStyle = shade(g, 0, 0, 0, 596, ['#FFE9B8', '#FFD796', '#E9B26A']); g.fillRect(0, 0, 300, 596);
+        g.fillStyle = '#F3C67E'; g.beginPath(); g.moveTo(0, 0); g.lineTo(84, 96); g.lineTo(84, 440); g.lineTo(0, 596); g.fill(); g.beginPath(); g.moveTo(300, 0); g.lineTo(216, 96); g.lineTo(216, 440); g.lineTo(300, 596); g.fill();
+        g.fillStyle = '#9C6238'; g.beginPath(); g.moveTo(0, 596); g.lineTo(84, 440); g.lineTo(216, 440); g.lineTo(300, 596); g.fill(); g.fillStyle = '#B5433C'; g.beginPath(); g.moveTo(74, 596); g.lineTo(122, 440); g.lineTo(178, 440); g.lineTo(226, 596); g.fill();
+        g.fillStyle = '#FFF3D2'; g.fillRect(84, 428, 132, 12); g.fillStyle = '#8C5A3A'; g.fillRect(118, 190, 64, 238); g.fillStyle = '#FFF0C0'; g.fillRect(126, 200, 48, 84);
+        g.fillStyle = '#5A7F8E'; g.beginPath(); g.moveTo(22, 170); g.lineTo(62, 196); g.lineTo(62, 290); g.lineTo(22, 288); g.fill(); g.beginPath(); g.moveTo(278, 170); g.lineTo(238, 196); g.lineTo(238, 290); g.lineTo(278, 288); g.fill();
+        var f = g.createRadialGradient(150, 92, 4, 150, 92, 150); f.addColorStop(0, 'rgba(255,255,240,0.95)'); f.addColorStop(1, 'rgba(255,240,190,0)'); g.fillStyle = f; g.fillRect(0, 0, 300, 300); g.fillStyle = '#7B5A1E'; g.fillRect(148, 0, 4, 66); g.fillStyle = '#FFFBE6'; g.beginPath(); g.arc(150, 84, 20, 0, 7); g.fill();
+      });
+      LEAF = picture(450, 894, function (g) {
+        g.scale(3, 3);
+        g.fillStyle = shade(g, 0, 0, 150, 298, ['#2F78C4', '#1F5FA8', '#174A86']); g.fillRect(0, 0, 150, 298);
+        [[16, 20, 52, 110], [82, 20, 52, 110], [16, 172, 52, 104], [82, 172, 52, 104]].forEach(function (p) {
+          g.fillStyle = '#123E72'; g.fillRect(p[0], p[1], p[2], p[3]); g.fillStyle = '#4C93DA'; g.fillRect(p[0] + 2, p[1] + 3, p[2], p[3]); g.fillStyle = shade(g, 0, p[1], 0, p[1] + p[3], ['#1D5A9F', '#2A6FB8']); g.fillRect(p[0] + 3, p[1] + 4, p[2] - 4, p[3] - 5);
+        });
+        g.fillStyle = '#E3BE62'; g.fillRect(52, 146, 46, 9); g.fillStyle = '#7B5A1E'; g.fillRect(56, 149, 38, 3);
+        g.fillStyle = '#E3BE62'; g.beginPath(); g.arc(138, 158, 5.5, 0, 7); g.fill(); g.strokeStyle = '#E3BE62'; g.lineWidth = 3.5; g.beginPath(); g.arc(75, 84, 10, 0, 7); g.stroke(); g.beginPath(); g.arc(75, 74, 4, 0, 7); g.fill();
+      });
+      var blow = dice(31);
+      for (n = 0; n < 18; n++) PETALS.push([blow(), blow(), blow()]);
+    }
+    function hill() {
+      var seen = smooth(ramp(0, 0.4)), go = ramp(0.85, 2.4), zoom = Math.exp(2.85 * Math.pow(go, 1.9)), to = smooth(ramp(0.85, 1.75)), swing = 1.5 * smooth(ramp(1.0, 1.75));
+      var mx = GATE[0] + GATE[2] / 2, my = GATE[1] + GATE[3] / 2;
+      if (seen < 1) dark();
+      warm([NEAR, LEAF, HALL]);
+      ctx.save();
+      // To the door, which comes to the middle of the screen as it grows.
+      ctx.translate(mx + (X0 + W / 2 - mx) * to, my + (Y0 + H / 2 - my) * to); ctx.scale(zoom, zoom); ctx.translate(-mx, -my);
+      ctx.globalAlpha = seen;
+      if (zoom < 3.3) ctx.drawImage(ROW, X0, Y0);
+      if (zoom > 1.25) { ctx.globalAlpha = Math.min(1, (zoom - 1.25) * 5); ctx.drawImage(NEAR, -30, -10, 620, 640); }
+      ctx.globalAlpha = 1;
+      if (zoom < 4) LETTERS.forEach(function (l, i) { letter(i); });
+      if (swing > 0) { ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = '#000'; ctx.fillRect(GATE[0], GATE[1], GATE[2], GATE[3]); ctx.globalCompositeOperation = 'source-over';
+        // A hall with the light on first, and out over the step; Home comes up in it.
+        var glow = 1 - smooth(ramp(1.38, 1.72));
+        if (glow > 0) { ctx.globalAlpha = glow; ctx.drawImage(HALL, GATE[0], GATE[1], GATE[2], GATE[3]); ctx.fillStyle = '#FFD796'; ctx.globalAlpha = glow * 0.45 * Math.min(1, swing); ctx.beginPath(); ctx.moveTo(GATE[0], 560); ctx.lineTo(GATE[0] + GATE[2], 560); ctx.lineTo(GATE[0] + GATE[2] + 70, 628); ctx.lineTo(GATE[0] + 30, 628); ctx.fill(); } }
+      ctx.globalAlpha = seen; var free = hinged(LEAF, 0, 450, GATE[0], GATE[1], GATE[2], GATE[3], 1, swing, -1, 90); ctx.globalAlpha = 1;
+      if (swing > 0) { ctx.fillStyle = '#123E72'; ctx.fillRect(free[0], my - GATE[3] * free[1] / 2, 4 * Math.sin(swing), GATE[3] * free[1]); } // its edge
+      ctx.restore();
+      // Blossom on the wind.
+      PETALS.forEach(function (p, i) {
+        var t = (p[1] + s * (0.16 + 0.12 * p[2])) % 1, x = X0 - 60 + (W + 260) * ((p[0] + s * 0.13) % 1), y = Y0 - 30 + (H + 60) * t;
+        ctx.globalAlpha = 0.9 * ramp(0.5, 0.8) * (1 - ramp(2, 2.3)); if (ctx.globalAlpha <= 0) return;
+        ctx.fillStyle = i % 3 ? '#F9C6D6' : '#FFE6EE'; ctx.beginPath(); ctx.ellipse(x + 30 * Math.sin(s * 2 + i), y, 9 + 5 * p[2], 5 + 3 * p[2], s * 2.4 + i, 0, 7); ctx.fill();
+      });
+      ctx.globalAlpha = 1;
+    }
+
+    // VELOX on the balcony of a doll's house; they wake, and its front swings open,
+    // in a cloud of glitter, on Home.
+    var FRONT, FULL, SPARK, ROSE, GLITTER = [];
+    function toy(i) { // a letter with a white edge, like a sticker
+      ctx.lineJoin = 'round'; ctx.beginPath(); trace(LETTERS[i]); ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 17; ctx.stroke();
+      ctx.fillStyle = i ? '#C90F72' : ORANGE; ctx.beginPath(); trace(LETTERS[i]); if (i === 3) trace(HOLE); ctx.fill('evenodd');
+    }
+    if (style === 'doll') {
+      var star = function (colour) { return picture(96, 96, function (g) {
+        var f = g.createRadialGradient(48, 48, 0, 48, 48, 40); f.addColorStop(0, 'rgba(' + colour + ',0.75)'); f.addColorStop(1, 'rgba(' + colour + ',0)'); g.fillStyle = f; g.fillRect(0, 0, 96, 96);
+        g.fillStyle = 'rgb(' + colour + ')'; g.beginPath(); for (var k = 0; k < 8; k++) { var r = k % 2 ? 7 : 46; g.lineTo(48 + r * Math.cos(k * Math.PI / 4), 48 + r * Math.sin(k * Math.PI / 4)); } g.closePath(); g.fill();
+      }); };
+      SPARK = star('255,255,255'); ROSE = star('255,170,214');
+      FRONT = picture(W, H, function (g) {
+        var M = 280.5, k, luck = dice(3);
+        g.translate(-X0, -Y0);
+        var arch = function (l, t, w, h, r) { g.beginPath(); g.moveTo(l, t + h); g.lineTo(l, t + r); g.ellipse(l + w / 2, t + r, w / 2, r, 0, Math.PI, 0); g.lineTo(l + w, t + h); g.closePath(); };
+        var rect = function (l, t, w, h, c) { g.fillStyle = c; g.fillRect(l, t, w, h); };
+        var disc = function (x, y, r, c) { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
+        var heart = function (x, y, r, c) { g.fillStyle = c; g.beginPath(); g.moveTo(x, y + r); g.bezierCurveTo(x - r * 1.7, y - r * 0.1, x - r * 0.9, y - r * 1.2, x, y - r * 0.4); g.bezierCurveTo(x + r * 0.9, y - r * 1.2, x + r * 1.7, y - r * 0.1, x, y + r); g.fill(); };
+        rect(-690, -420, 1940, 200, '#8EDBE6');
+        // The front, its boards, and the light from the upper left.
+        g.beginPath(); g.moveTo(-690, -300); g.lineTo(M, -376); g.lineTo(1250, -300); g.lineTo(1250, 680); g.lineTo(-690, 680); g.closePath();
+        g.save(); g.fillStyle = shade(g, 0, -380, 0, 670, ['#FF9FD0', '#FF86C2', '#F76BB0']); g.fill(); g.clip();
+        for (k = -380; k < 680; k += 27) { rect(-690, k, 1940, 2, 'rgba(190,20,110,0.16)'); rect(-690, k + 2, 1940, 2, 'rgba(255,255,255,0.18)'); }
+        g.restore();
+        // The roof: its edge, and white lace under it.
+        [[-1, -690], [1, 1250]].forEach(function (q) {
+          for (var t = 0; t < 1; t += 0.034) { var x = M + (q[1] - M) * t, y = -364 + 76 * t; disc(x, y + 24, 17, 'rgba(150,10,85,0.2)'); disc(x, y + 17, 17, '#FFFFFF'); disc(x, y + 20, 5, '#FF86C2'); }
+          g.lineCap = 'butt'; g.lineJoin = 'miter';
+          g.strokeStyle = '#FFFFFF'; g.lineWidth = 26; g.beginPath(); g.moveTo(M - q[0] * 4, -368); g.lineTo(q[1], -292); g.stroke();
+          g.strokeStyle = '#E3238A'; g.lineWidth = 22; g.beginPath(); g.moveTo(M - q[0] * 4, -390); g.lineTo(q[1], -314); g.stroke();
+          g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 4; g.beginPath(); g.moveTo(M, -398); g.lineTo(q[1], -322); g.stroke();
+        });
+        disc(M, -232, 62, 'rgba(150,10,85,0.2)'); disc(M, -238, 62, '#FFFFFF'); disc(M, -238, 50, '#62C9DB'); heart(M, -240, 34, '#FFFFFF'); heart(M, -240, 27, '#E3238A');
+        // Round windows under the roof.
+        [-370, 931].forEach(function (x) { disc(x, -196, 46, 'rgba(150,10,85,0.2)'); disc(x, -201, 46, '#FFFFFF'); disc(x, -201, 36, '#FFD65C'); rect(x - 3, -237, 6, 72, '#FFFFFF'); rect(x - 36, -204, 72, 6, '#FFFFFF'); });
+        // A floor's band across.
+        rect(-690, 205, 1940, 30, '#FFFFFF'); rect(-690, 235, 1940, 8, 'rgba(150,10,85,0.2)');
+        // Rooms behind arched windows: what's on the wall, and what stands there.
+        var room = function (l, t, h, wall, floor, inside) {
+          var w = 196;
+          arch(l - 14, t - 8, w + 28, h + 22, 88); g.fillStyle = 'rgba(150,10,85,0.2)'; g.fill();
+          arch(l - 14, t - 14, w + 28, h + 22, 88); g.fillStyle = '#FFFFFF'; g.fill();
+          g.save(); arch(l, t, w, h, 76); g.clip();
+          rect(l, t, w, h, wall); for (var x = l + 8; x < l + w; x += 24) rect(x, t, 10, h, 'rgba(255,255,255,0.28)');
+          rect(l, t + h - 42, w, 42, floor); rect(l, t + h - 46, w, 5, '#FFFFFF');
+          inside(l, t + h - 42, w);
+          g.fillStyle = 'rgba(255,255,255,0.22)'; g.beginPath(); g.moveTo(l + 20, t); g.lineTo(l + 74, t); g.lineTo(l + 10, t + h); g.lineTo(l - 44, t + h); g.fill();
+          g.restore();
+          rect(l + w / 2 - 4, t, 8, h, '#FFFFFF'); rect(l, t + h * 0.42, w, 8, '#FFFFFF');
+          // Its box of flowers.
+          rect(l - 18, t + h + 6, w + 36, 26, '#FFFFFF'); rect(l - 18, t + h + 32, w + 36, 6, 'rgba(150,10,85,0.2)');
+          for (var f = 0; f < 34; f++) { var fx = l - 8 + (w + 16) * luck(), fy = t + h + 4 - 16 * luck(); disc(fx, fy, 7, ['#3FB59B', '#FFE14D', '#FFFFFF', '#E3238A', '#3FB59B'][f % 5]); }
+        };
+        var bed = function (l, y, w) { box(g, l + 26, y - 78, 24, 96, 10, '#FFFFFF'); box(g, l + 40, y - 34, w - 60, 44, 12, '#E3238A'); box(g, l + 46, y - 48, 50, 24, 12, '#FFFFFF'); rect(l + 40, y - 8, w - 60, 6, '#FF9FD0'); };
+        var lamp = function (l, y, w) { rect(l + w / 2 - 44, y - 110, 5, 112, '#FFFFFF'); g.fillStyle = '#FFE14D'; g.beginPath(); g.moveTo(l + w / 2 - 62, y - 104); g.lineTo(l + w / 2 - 52, y - 142); g.lineTo(l + w / 2 - 32, y - 142); g.lineTo(l + w / 2 - 22, y - 104); g.fill(); box(g, l + w / 2 - 6, y - 76, 84, 50, 20, '#E3238A'); box(g, l + w / 2 - 12, y - 36, 98, 34, 12, '#FF5FAE'); };
+        var clothes = function (l, y, w) { rect(l + 20, y - 128, w - 40, 5, '#C98B2B'); ['#E3238A', '#FFE14D', '#62C9DB', '#FFFFFF', '#FF86C2'].forEach(function (c, n) { var x = l + 40 + n * 29; g.fillStyle = c; g.beginPath(); g.moveTo(x - 6, y - 122); g.lineTo(x + 6, y - 122); g.lineTo(x + 9, y - 84); g.lineTo(x + 18, y - 34 - 8 * (n % 2)); g.lineTo(x - 18, y - 34 - 8 * (n % 2)); g.lineTo(x - 9, y - 84); g.fill(); }); };
+        var table = function (l, y, w) { disc(l + w / 2, y - 64, 42, '#FFFFFF'); disc(l + w / 2, y - 64, 34, '#BDEFF2'); rect(l + 30, y - 22, w - 60, 8, '#FFFFFF'); rect(l + 42, y - 14, 7, 34, '#FFFFFF'); rect(l + w - 50, y - 14, 7, 34, '#FFFFFF'); disc(l + w / 2, y + 4, 18, '#E3238A'); };
+        room(-618, -96, 236, '#9DE3E6', '#F7C86A', bed); room(-318, -96, 236, '#FFD65C', '#FF86C2', clothes); room(683, -96, 236, '#FFD65C', '#FF86C2', table); room(983, -96, 236, '#9DE3E6', '#F7C86A', lamp);
+        room(-618, 318, 226, '#FFD3E7', '#62C9DB', lamp); room(-318, 318, 226, '#9DE3E6', '#F7C86A', table); room(683, 318, 226, '#9DE3E6', '#F7C86A', bed); room(983, 318, 226, '#FFD3E7', '#62C9DB', clothes);
+        // The balcony they stand on, and the bay behind it.
+        arch(-44, -126, 649, 340, 112); g.fillStyle = 'rgba(150,10,85,0.2)'; g.fill(); arch(-44, -134, 649, 340, 112); g.fillStyle = '#FFFFFF'; g.fill();
+        g.save(); arch(-24, -114, 609, 330, 98); g.clip(); rect(-24, -114, 609, 330, shade(g, 0, -114, 0, 213, ['#FFC4E0', '#FFE6F2', '#FFF6FA'])); [-24, 485].forEach(function (x) { g.fillStyle = '#FF9FD0'; g.beginPath(); g.moveTo(x, -130); g.lineTo(x + 100, -130); if (x < 0) { g.quadraticCurveTo(x + 70, 40, x + 18, 110); g.lineTo(x + 30, 220); g.lineTo(x, 220); } else { g.lineTo(x + 100, 220); g.lineTo(x + 70, 220); g.lineTo(x + 82, 110); g.quadraticCurveTo(x + 30, 40, x, -130); } g.fill(); }); g.restore();
+        for (k = 0; k < 24; k++) { box(g, -14 + k * 25.4, 128, 7, 88, 3, '#FFB0D5'); disc(-10.5 + k * 25.4, 168, 6.5, '#FFB0D5'); } box(g, -24, 118, 609, 13, 6, '#FF9FD0'); // its railing, behind them
+        box(g, -74, 213, 709, 34, 10, '#FFFFFF'); rect(-64, 247, 689, 12, 'rgba(150,10,85,0.24)'); rect(-66, 236, 693, 4, '#FF9FD0');
+        [-50, 585].forEach(function (x) { g.fillStyle = '#FFFFFF'; g.beginPath(); g.moveTo(x, 247); g.lineTo(x + 26, 247); g.lineTo(x + 26, 300); g.quadraticCurveTo(x + 24, 268, x, 262); g.fill(); });
+        // The doors, which part in the middle, two lamps, and the steps.
+        arch(142, 274, 277, 366, 92); g.fillStyle = '#FFFFFF'; g.fill(); g.save(); arch(160, 292, 241, 348, 80); g.clip(); rect(160, 292, 241, 348, '#E3238A');
+        [170, 290].forEach(function (x) { box(g, x, 470, 101, 130, 12, '#FF5FAE'); box(g, x + 6, 476, 89, 118, 9, '#EE3A98'); }); arch(172, 306, 97, 146, 60); g.fillStyle = '#BDEFF2'; g.fill(); arch(292, 306, 97, 146, 60); g.fill();
+        rect(M - 2, 292, 4, 348, '#A90B5E'); disc(M - 16, 462, 7, '#FFE14D'); disc(M + 16, 462, 7, '#FFE14D'); g.restore();
+        [88, 473].forEach(function (x) { disc(x, 404, 34, 'rgba(255,240,150,0.4)'); disc(x, 404, 18, '#FFF3A8'); rect(x - 3, 422, 6, 26, '#FFFFFF'); });
+        rect(-690, 626, 1940, 60, '#3FB59B'); rect(-690, 626, 1940, 8, '#7FDCC4');
+        rect(112, 618, 337, 22, '#FFFFFF'); rect(86, 640, 389, 40, '#FFD3E7'); rect(86, 640, 389, 5, 'rgba(150,10,85,0.2)');
+        [[-60, 62], [20, 44], [560, 62], [500, 42]].forEach(function (b) { disc(b[0], 622, b[1], '#2E9E86'); disc(b[0] - 8, 612, b[1] * 0.78, '#3FB59B'); for (var n = 0; n < 9; n++) { var a = 6.283 * luck(), d = b[1] * 0.75 * Math.sqrt(luck()); disc(b[0] + d * Math.cos(a), 614 + d * Math.sin(a), 6, '#FF9FD0'); } });
+      });
+      // The front with them on it, for when it opens.
+      FULL = picture(W, H, function (g) { g.drawImage(FRONT, 0, 0); g.translate(-X0, -Y0); var was = ctx; ctx = g; for (var i = 0; i < 5; i++) toy(i); ctx = was; });
+      var toss = dice(41);
+      for (n = 0; n < 70; n++) GLITTER.push([toss(), toss(), toss()]);
+    }
+    function doll() {
+      var seen = smooth(ramp(0, 0.4)), open = ramp(1.36, 2.34), a = Math.PI / 2 * Math.pow(open, 1.7), mid = X0 + W / 2;
+      if (open <= 0) {
+        if (seen < 1) dark();
+        ctx.globalAlpha = seen; ctx.drawImage(FRONT, X0, Y0);
+        LETTERS.forEach(function (l, i) {
+          // Each gives a hop, and lands a little squashed.
+          var p = ramp(0.56 + 0.09 * i, 0.86 + 0.09 * i), hop = 62 * 4 * p * (1 - p), flat = 0.1 * Math.sin(Math.PI * ramp(0.84 + 0.09 * i, 0.98 + 0.09 * i)), mx = (l[0][0] + l[Math.floor(l.length / 2)][0]) / 2;
+          ctx.globalAlpha = come(i); ctx.save(); ctx.translate(mx, 213 - hop); ctx.rotate(0.16 * Math.sin(Math.PI * 2 * p) * (i % 2 ? 1 : -1)); ctx.scale(1 + flat, 1 - flat); ctx.translate(-mx, -213); toy(i); ctx.restore();
+        });
+        ctx.globalAlpha = 1; warm([FULL, SPARK, ROSE]);
+      } else {
+        hinged(FULL, 0, W / 2, X0, Y0, W / 2, H, 1, a, 1, 96, '#FFD3E7'); hinged(FULL, W / 2, W / 2, X0 + W, Y0, W / 2, H, -1, a, 1, 96, '#FFD3E7');
+      }
+      // Light in the crack, going as it widens.
+      var crack = ramp(1.2, 1.36) * (1 - ramp(1.36, 1.72)); if (crack > 0) put(SPARK, mid, 130, 90 + 900 * open, 2200, crack * (0.5 + 0.5 * ramp(1.36, 1.44)));
+      var t = ramp(1.3, 2.42);
+      if (t > 0 && t < 1) GLITTER.forEach(function (p, i) {
+        var way = 6.283 * p[0], far = (200 + 1050 * p[1]) * (1 - Math.pow(1 - t, 2.4)), big = (26 + 74 * p[2]) * (0.55 + 0.45 * Math.sin(s * 16 + i * 2)) * Math.min(1, t * 8);
+        put(i % 3 ? SPARK : ROSE, mid + far * Math.cos(way), 130 + 0.72 * far * Math.sin(way) + 260 * t * t, big, big, Math.pow(1 - t, 0.7));
+      });
     }
 
     // The green code of the film, as in the screensaver (ui/matrix.js): the
@@ -1321,14 +1758,14 @@ var dice = 5, any01 = function () { dice = (dice * 16807) % 2147483647; return d
     if (gl) return rain();
 
     var draw = { fly: fly, facade: facade, dominoes: dominoes, lever: lever, tumbleweed: tumbleweed, fin: fin, ufo: ufo, boulder: boulder, drift: drift, ring: ring, warp: warp, axe: axe,
-      steps: steps, barrel: barrel, moon: moon }[style];
-    var hold = { fly: 0.58, facade: 0.4, dominoes: 0.55, lever: 0.6, tumbleweed: 1.2, fin: 1.2, ufo: 0.5, boulder: 0.5, drift: 0.5, ring: 0.5, warp: 0.5, axe: 0.5 }[style] || 0.5;
+      steps: steps, barrel: barrel, moon: moon, bus: bus, hill: hill, doll: doll }[style];
+    var hold = { fly: 0.58, facade: 0.46, dominoes: 0.55, lever: 0.6, tumbleweed: 1.2, fin: 1.2, ufo: 0.5, boulder: 0.5, drift: 0.5, ring: 0.5, warp: 0.5, axe: 0.5 }[style] || 0.5;
     var stage = null, next = hold + 0.01;
     return {
       bg: function (c) { bg = c; },
       // VELOX stands (hold) until Home is there; then on to the end.
       hold: hold,
-      end: { fly: 2, fin: 2.37, ufo: 2.6, boulder: 2.35, drift: 2.45, ring: 2.4, warp: 2.4, axe: 2.5, steps: 2.5, barrel: 2.85, moon: 2.45 }[style] || 2.2,
+      end: { fly: 2, fin: 2.37, ufo: 2.6, boulder: 2.35, drift: 2.45, ring: 2.4, warp: 2.4, axe: 2.5, steps: 2.5, barrel: 2.85, moon: 2.45, bus: 2.6, hill: 2.42, doll: 2.46 }[style] || 2.2,
       // Whether all it needs is drawn; until then VELOX stands. Standing, it
       // also goes through the rest once out of sight, a moment a frame: a TV
       // stops for a tenth of a second at each sort of shape it hasn't drawn yet.
