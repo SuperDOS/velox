@@ -27,5 +27,10 @@ HDR=../../build/lab/hdr
 rm -rf "$HDR" && mkdir -p "$HDR" && cp app/* "$OUT"/lab-player.* clips/out/bars-* "$HDR/"
 echo "var LAB_HOST = '${DEV_HOST:-}', LAB_FILES = '${FILES_HOST:-}', LAB_HDR = true;" > "$HDR/host.js"
 (cd "$HDR" && rm -f ../velox-lab-hdr.wgt && zip -qr -X ../velox-lab-hdr.wgt . -x '.*')
+# A real film by itself: build/lab/velox-lab-film.wgt. FILES_HOST: where films.mjs runs.
+FILM=../../build/lab/film
+rm -rf "$FILM" && mkdir -p "$FILM" && cp app/* "$OUT"/lab-player.* "$FILM/"
+echo "var LAB_HOST = '${DEV_HOST:-}', LAB_FILES = '${FILES_HOST:-}', LAB_FILM = true;" > "$FILM/host.js"
+(cd "$FILM" && rm -f ../velox-lab-film.wgt && zip -qr -X ../velox-lab-film.wgt . -x '.*')
 (cd "$OUT" && rm -f ../velox-lab.wgt && zip -qr -X ../velox-lab.wgt . -x '.*')
 ls -la "$OUT" ../../build/lab/velox-lab.wgt

@@ -12,12 +12,15 @@
 #include <samsung/wasm/elementary_media_track_listener.h>
 #include <samsung/wasm/elementary_video_track_config.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstdarg>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <deque>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -38,6 +41,9 @@ static void say(const char* f, ...) {
 
 struct Packet { double pts, dts, duration; bool key; const uint8_t* data; size_t size; };
 
+// A film's packets come while it plays (lab_feed), and are freed once the TV has them.
+struct Fed { double pts, dts, duration; bool key; uint8_t* data; size_t size; };
+
 static const double AHEAD = 2.8;          // the TV takes 3 s at most
 
 struct Track : ElementaryMediaTrackListener {
@@ -53,13 +59,19 @@ struct Track : ElementaryMediaTrackListener {
   SessionId session = 0;
   std::atomic<int> appended{0}, refused{0}, full{0};
   std::atomic<double> last{-1};
+  bool live = false, whole = false;  // live: fed; whole: the last one has been
+  int round = 0;                     // goes up with every seek: packets read for an older one are dropped
+  std::deque<Fed> queue;
+  std::atomic<int> bytes{0};
+
+  void drop() { for (auto& p : queue) free(p.data); queue.clear(); bytes = 0; whole = false; }
 
   const char* name() const { return video ? "video" : "audio"; }
   void begin(ElementaryMediaTrack&& t) {
     track = std::move(t);
     session = track.GetSessionId().value;
     track.SetListener(this);
-    worker = std::thread([this] { run(); });
+    worker = std::thread([this] { live ? runLive() : run(); });
   }
   void end() {
     { std::lock_guard<std::mutex> l(m); quit = true; }
@@ -67,7 +79,8 @@ struct Track : ElementaryMediaTrackListener {
     if (worker.joinable()) worker.join();
   }
   void time(double t) {
-    { std::lock_guard<std::mutex> l(m); until = t + AHEAD; }
+    // Going to a place, the TV tells the keyframe's time before it: the packets up to the place itself are still needed.
+    { std::lock_guard<std::mutex> l(m); until = std::max(t, seekTo) + AHEAD; }
     changed.notify_all();
   }
   void OnTrackOpen() override {
@@ -83,9 +96,48 @@ struct Track : ElementaryMediaTrackListener {
   void OnSeek(Seconds t) override {
     std::lock_guard<std::mutex> l(m);
     seekTo = t.count(); moved = true; until = seekTo + AHEAD;
+    if (!live) return;
+    drop();
+    round++;
+    MAIN_THREAD_ASYNC_EM_ASM({ labSeek($0, $1, $2); }, video ? 0 : 1, round, seekTo);
   }
   void OnSessionIdChanged(SessionId s) override { std::lock_guard<std::mutex> l(m); session = s; }
   void OnAppendError(OperationResult r) override { say("%s append error %d", name(), (int)r); }
+
+  void runLive() {
+    for (;;) {
+      Fed p;
+      SessionId s;
+      int mine;
+      {
+        std::unique_lock<std::mutex> l(m);
+        changed.wait(l, [&] { return quit || (open && !queue.empty() && queue.front().dts < until) || (open && queue.empty() && whole); });
+        if (quit) { drop(); return; }
+        s = session; mine = round;
+        if (queue.empty()) { whole = false; l.unlock(); track.AppendEndOfTrack(s); say("%s all given", name()); continue; }
+        p = queue.front(); queue.pop_front();
+      }
+      ElementaryMediaPacket e{};
+      e.pts = Seconds(p.pts); e.dts = Seconds(p.dts); e.duration = Seconds(p.duration);
+      e.is_key_frame = p.key; e.data = p.data; e.data_size = p.size; e.session_id = s;
+      auto r = track.AppendPacket(e).operation_result;
+      if (r == OperationResult::kAppendBufferFull || r == OperationResult::kAppendIgnored || r == OperationResult::kAppendInvalidTrackState) {
+        if (r == OperationResult::kAppendBufferFull) full++;
+        bool back;
+        { std::lock_guard<std::mutex> l(m); back = mine == round && !quit; if (back) queue.push_front(p); }
+        if (!back) free(p.data);
+        std::this_thread::sleep_for(std::chrono::milliseconds(30));
+        continue;
+      }
+      if (r == OperationResult::kSuccess) { appended++; last = p.pts; }
+      else {
+        refused++;
+        if (!told) { told = true; say("%s packet refused: %d (pts %.3f dts %.3f, %d bytes)", name(), (int)r, p.pts, p.dts, (int)p.size); }
+      }
+      { std::lock_guard<std::mutex> l(m); if (mine == round) bytes -= (int)p.size; }
+      free(p.data);
+    }
+  }
 
   void run() {
     size_t i = 0;
@@ -179,7 +231,22 @@ EMSCRIPTEN_KEEPALIVE void lab_info() {
 EMSCRIPTEN_KEEPALIVE void lab_thread() {
   std::thread([] { say("a thread runs"); }).detach();
 }
-EMSCRIPTEN_KEEPALIVE void lab_clear(int n) { tracks[n].packets.clear(); tracks[n].used = false; }
+EMSCRIPTEN_KEEPALIVE void lab_clear(int n) { tracks[n].packets.clear(); tracks[n].used = tracks[n].live = false; }
+// A film: say so before lab_open, then feed. round: the one labSeek gave (0 from the start). data is the player's from here.
+EMSCRIPTEN_KEEPALIVE void lab_live(int n) { auto& t = tracks[n]; t.used = t.live = true; t.video = n == 0; t.round = 0; t.drop(); }
+EMSCRIPTEN_KEEPALIVE void lab_feed(int n, int round, double pts, double dts, double duration, int key, uint8_t* data, int size) {
+  auto& t = tracks[n];
+  {
+    std::lock_guard<std::mutex> l(t.m);
+    if (round == t.round) { t.queue.push_back({pts, dts, duration, key != 0, data, (size_t)size}); t.bytes += size; data = nullptr; }
+  }
+  if (data) free(data); else t.changed.notify_all();
+}
+EMSCRIPTEN_KEEPALIVE void lab_whole(int n, int round) {
+  auto& t = tracks[n];
+  { std::lock_guard<std::mutex> l(t.m); if (round == t.round) t.whole = true; }
+  t.changed.notify_all();
+}
 EMSCRIPTEN_KEEPALIVE void lab_packet(int n, double pts, double dts, double duration, int key, const uint8_t* data, int size) {
   tracks[n].packets.push_back({pts, dts, duration, key != 0, data, (size_t)size});
   tracks[n].used = true;
@@ -213,7 +280,7 @@ EMSCRIPTEN_KEEPALIVE void lab_close() {
   player->element.reset();
   player.reset();
 }
-EMSCRIPTEN_KEEPALIVE int lab_count(int n, int what) { auto& t = tracks[n]; return what == 0 ? t.appended.load() : what == 1 ? t.refused.load() : what == 2 ? t.full.load() : (int)(t.last.load() * 1000); }
+EMSCRIPTEN_KEEPALIVE int lab_count(int n, int what) { auto& t = tracks[n]; return what == 0 ? t.appended.load() : what == 1 ? t.refused.load() : what == 2 ? t.full.load() : what == 4 ? t.bytes.load() : (int)(t.last.load() * 1000); }
 }
 
 int main() {

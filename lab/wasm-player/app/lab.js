@@ -31,7 +31,7 @@ var call = function (name, types, args) { return Module.ccall(name, null, types 
 document.addEventListener('keydown', function (e) {
   if (e.keyCode === 10009 || e.keyCode === 27) { try { tizen.application.getCurrentApplication().exit(); } catch (x) {} return; }
   if (!onKey) note('key ' + e.keyCode);
-  if (onKey) onKey(e.keyCode === 13 ? 'yes' : e.keyCode === 37 ? 'no' : e.keyCode === 39 ? 'all' : '');
+  if (onKey) onKey(e.keyCode === 13 ? 'yes' : e.keyCode === 37 ? 'no' : e.keyCode === 39 ? 'all' : e.keyCode === 38 ? 'up' : e.keyCode === 40 ? 'down' : '');
 });
 function ask(text) {
   $('ask').textContent = text + '\n\nOK  yes      ◀  no';
@@ -143,6 +143,7 @@ function result(step, r, seen) { results.push({ step: step, result: r, seen: see
 function ready() {
   try { call('lab_info'); } catch (e) { note('EmssVersionInfo: ' + e.message); }
   try { call('lab_thread'); } catch (e) { note('thread: ' + e.message); }
+  if (window.LAB_FILM) { realFilm(); return; }
   load().then(function () {
     if (window.LAB_HDR) {
       note('HDR test, about a minute. OK starts. No sound in this one.');
@@ -266,6 +267,152 @@ m = await away('Press Home on the remote, wait 5 seconds, and open Velox lab aga
     for (i = 0; i < 10; i++) { m = await measure(58.5, 1, 1); parts.push([m.got, m.dropped, m.waits]); note('  minute ' + (i + 1) + ': speed ' + m.got + ', dropped ' + m.dropped + ', waits ' + m.waits); }
     result('B4 long', { minutes: parts, waits: video.waited || 0, refused: m.refused }, await ask('10 minutes: is the beep still on the flash?'));
   }
+}
+
+// --- A real film from the server (film.js), read while it plays ----------
+
+var film = null, job = null, feed = null, moved = [0, 0], seekAt = 0, startRead = 0;
+// The player's seek: both tracks say so, then reading begins again there.
+window.labSeek = function (n, round, t) {
+  moved[n] = round;
+  clearTimeout(startRead);
+  startRead = setTimeout(function () { if (video) readFrom(Math.max(0, t - (film.delay || 0))); }, 0);
+};
+function readFrom(t) {
+  if (job) job.stop();
+  var rounds = moved.slice(), began = performance.now(), first = true;
+  film.read = t; film.firstMs = null; // not where the last reading had come to
+  job = film.from(t, function (n, p) {
+    if (n === 1 && p.pts + p.lasts < t + film.delay) return; // sound from before the place, back to the keyframe: of no use
+    if (first) { first = false; film.firstMs = Math.round(performance.now() - began); }
+    var at = Module._malloc(p.data.length);
+    if (!at) { note('no memory for a packet'); return; }
+    Module.HEAPU8.set(p.data, at);
+    feed(n, rounds[n], p.pts, p.dts, p.lasts, p.key ? 1 : 0, at, p.data.length);
+    film.read = p.pts;
+  }, function () { return waitingBytes() > 90e6 || video && film.read - video.currentTime > 40; },
+  function () { for (var n = 0; n < 2; n++) call('lab_whole', ['number', 'number'], [n, rounds[n]]); note('  the whole file is read'); },
+  function (e) { note('  reading stopped: ' + e.message); });
+}
+function waitingBytes() { return Module.ccall('lab_count', 'number', ['number', 'number'], [0, 4]) + Module.ccall('lab_count', 'number', ['number', 'number'], [1, 4]); }
+
+async function openReal(conf, one, at) {
+  closeReal();
+  var t0 = performance.now(), ask = function (range, signal) {
+    return fetch(conf.uri + one.key, { headers: { 'X-Plex-Token': conf.token, Range: range }, signal: signal }).then(function (r) { if (r.status !== 206) throw new Error('HTTP ' + r.status); return r; });
+  };
+  film = await openFilm(function (a, z) { return ask('bytes=' + a + '-' + (z - 1)).then(function (r) { return r.arrayBuffer(); }).then(function (b) { return new Uint8Array(b); }); },
+    function (from, signal) { return ask('bytes=' + from + '-', signal).then(function (r) { return r.body.getReader(); }); });
+  var v = film.video, a = film.audio, t1 = performance.now();
+  note('  read its index in ' + Math.round(t1 - t0) + ' ms: ' + v.mime.slice(10) + ' ' + v.width + 'x' + v.height + ', ' + a.codec + ' ' + a.channels + ' ch, ' + film.cues.length + ' places');
+  failures = []; moved = [0, 0]; film.read = 0;
+  feed = Module.cwrap('lab_feed', null, ['number', 'number', 'number', 'number', 'number', 'number', 'number', 'number']);
+  video = document.createElement('video');
+  video.id = 'film';
+  $('stage').appendChild(video);
+  ['waiting', 'stalled', 'ended', 'error'].forEach(function (n) { video.addEventListener(n, function () { if (video && !video.jumping) note('  <video> ' + n + ' at ' + video.currentTime.toFixed(2)); if (n === 'waiting' && video && !video.jumping) video.waited = (video.waited || 0) + 1; }); });
+  call('lab_live', ['number'], [0]);
+  call('lab_live', ['number'], [1]);
+  var fps = Math.round(1000 / (v.lasts || 1 / 24)), set = Module._malloc(1);
+  call('lab_video', ['string', 'number', 'number', 'number', 'number', 'number', 'number'], [v.mime, set, 0, v.width, v.height, fps, 1000]);
+  call('lab_audio', ['string', 'number', 'number'], ['audio/mp4; codecs="' + (/EAC3/.test(a.codec) ? 'ec-3' : 'ac-3') + '"', a.hertz, /EAC3/.test(a.codec) ? 2 : 1]);
+  call('lab_open', ['string', 'number', 'number'], ['film', 1, film.duration + 1]);
+  readFrom(0);
+  var meta = new Promise(function (r) { video.addEventListener('loadedmetadata', function () { r(true); }, { once: true }); });
+  if (!await Promise.race([meta, sleep(8000)])) note('  no loadedmetadata');
+  var t2 = performance.now(), ms = await jump(at, true);
+  return { indexMs: Math.round(t1 - t0), readyMs: Math.round(t2 - t1), toPlaceMs: ms };
+}
+function closeReal() {
+  if (job) { job.stop(); job = null; }
+  clearTimeout(startRead);
+  close();
+}
+// → ms until it moves on from there, or 'no'. When it gets stuck: to the keyframe before it instead.
+async function jump(to, play) {
+  var key = 0;
+  film.cues.forEach(function (c) { if (c[0] <= to) key = c[0]; });
+  var ms = await jumpTo(to, play, 200);
+  film.jumps = film.jumps || { exact: 0, toKey: 0, stuck: 0 };
+  if (ms !== 'no') { film.jumps.exact++; return ms; }
+  var n = function (w) { return [0, 1].map(function (k) { return Module.ccall('lab_count', 'number', ['number', 'number'], [k, w]); }).join('/'); };
+  note('  stuck at ' + to + ', keyframe ' + (to - key).toFixed(1) + ' s before; given ' + n(0) + ', buffer full ' + n(2) + ', last ' + n(3) + ' ms, held ' + n(4) + ' bytes, readyState ' + video.readyState + ', paused ' + video.paused + ', first packet ' + film.firstMs + ' ms');
+  ms = await jumpTo(key + (film.delay || 0), true, 200);
+  film.jumps[ms === 'no' ? 'stuck' : 'toKey']++;
+  return ms === 'no' ? ms : 'key ' + ms;
+}
+async function jumpTo(to, play, tries) {
+  var t0 = performance.now();
+  video.jumping = true;
+  video.currentTime = to;
+  if (play) video.play().catch(function (e) { note('  play: ' + e.message); });
+  for (var i = 0; i < tries && !(!video.seeking && video.currentTime > to + 0.04 && video.currentTime < to + 60); i++) await sleep(25);
+  video.jumping = false;
+  return i < tries ? Math.round(performance.now() - t0) : 'no';
+}
+async function watch(seconds, rate) {
+  video.playbackRate = rate;
+  await sleep(700);
+  var v = video, q = v.getVideoPlaybackQuality(), t = performance.now(), a = v.currentTime, w = v.waited || 0, b = job.bytes, low = 1e9, same = job;
+  while (performance.now() - t < seconds * 1000) { await sleep(500); low = Math.min(low, film.read - v.currentTime); }
+  var z = v.getVideoPlaybackQuality(), s = (performance.now() - t) / 1000;
+  return { asked: rate, got: +((v.currentTime - a) / s).toFixed(4), frames: z.totalVideoFrames - q.totalVideoFrames, dropped: z.droppedVideoFrames - q.droppedVideoFrames, waits: (v.waited || 0) - w,
+    leastAheadS: +low.toFixed(1), readMbit: same === job ? +((job.bytes - b) * 8 / 1e6 / s).toFixed(1) : null, firstPacketMs: film.firstMs, broken: film.broken, late: film.late,
+    refused: [0, 1].map(function (n) { return Module.ccall('lab_count', 'number', ['number', 'number'], [n, 1]); }) };
+}
+
+async function realFilm() {
+  var conf;
+  try { conf = await fetch('http://' + LAB_FILES + '/film', { method: 'POST' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }); }
+  catch (e) { note('can\'t ask the computer for the films: ' + e.message); return; }
+  note('Real films, about 5 minutes and then as long as you like. OK starts. Nothing is told to Plex.');
+  onKey = function (k) { if (k === 'yes') { onKey = null; films().catch(function (e) { note('failed: ' + e.message); finish(); }); } };
+
+  async function films() {
+    for (var n = 0; n < conf.films.length; n++) {
+      var name = 'film ' + (n + 1), m, r;
+      $('say').style.display = '';
+      note(name + ': opening');
+      var start = await openReal(conf, conf.films[n], conf.films[n].at || 1200);
+      if (start.toPlaceMs === 'no') { result(name, [start, failures]); continue; }
+      result(name + ' opened', start);
+      m = await watch(20, 1);
+      result(name + ' 1x', m, await ask('Normal speed. Picture good, and do the lips match?'));
+      m = await watch(25, 1.5);
+      result(name + ' 1.5x', m, await ask('1.5x. Smooth, lips still matching, and voices not higher?'));
+      video.playbackRate = 1;
+      note(name + ': ten skips');
+      for (var i = 0, took = []; i < 10; i++) { took.push(await jump(600 + (i * 1733) % Math.max(600, Math.floor(film.duration) - 1200))); took.push(film.firstMs); }
+      result(name + ' skips', { ms: took.filter(function (x, i) { return !(i & 1); }), ofItReading: took.filter(function (x, i) { return i & 1; }) });
+      m = await watch(8, 1);
+      result(name + ' after skips', m, await ask('After ten skips: picture good, and do the lips match?'));
+      note(name + ': jumps ' + JSON.stringify(film.jumps));
+      await free(name);
+    }
+    finish();
+  }
+}
+// As long as you like: ◀ ▶ skip 30 s, ▲ ▼ change the speed, OK goes on.
+async function free(name) {
+  var rates = [1, 1.25, 1.5, 1.75, 2], at = 2, done = false, busy = false, b = $('ask'), t0 = performance.now(), from = video.waited || 0, changes = 0, skips = [], total = 0, q = video.getVideoPlaybackQuality().droppedVideoFrames;
+  $('say').style.display = 'none';
+  var show = function () { b.textContent = rates[at] + 'x     ▲ ▼ speed   ◀ ▶ 30 s   OK goes on'; };
+  b.style.display = 'block'; show();
+  video.playbackRate = rates[at];
+  onKey = function (k) {
+    if (k === 'yes') done = true;
+    else if (k === 'up' || k === 'down') { at = Math.max(0, Math.min(rates.length - 1, at + (k === 'up' ? 1 : -1))); video.playbackRate = rates[at]; changes++; show(); note('  ' + rates[at] + 'x'); }
+    else if ((k === 'no' || k === 'all') && !busy) { busy = true; jump(Math.max(1, video.currentTime + (k === 'all' ? 30 : -30))).then(function (ms) { skips.push(ms); busy = false; }); }
+  };
+  for (var left = 60; !done; left--) {
+    await sleep(500);
+    if (!left) { left = 60; note('  ' + Math.round((performance.now() - t0) / 1000) + ' s: waits ' + ((video.waited || 0) - from) + ', dropped ' + (video.getVideoPlaybackQuality().droppedVideoFrames - q) + ', ahead ' + (film.read - video.currentTime).toFixed(0) + ' s, broken ' + film.broken); }
+  }
+  onKey = null;
+  b.style.display = 'none';
+  $('say').style.display = '';
+  var r = { seconds: Math.round((performance.now() - t0) / 1000), speedChanges: changes, skips: skips, waits: (video.waited || 0) - from, dropped: video.getVideoPlaybackQuality().droppedVideoFrames - q };
+  result(name + ' free', r, await ask('Would you watch a film like this?'));
 }
 
 // The same picture three ways, one at a time, back and forth as long as you like.

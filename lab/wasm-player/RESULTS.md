@@ -48,3 +48,24 @@ H.264 High 1080p24 with B-frames, Annex B with parameter sets on keyframes, no e
 
 - By eye: 2 looks the same as 1, and 3 clearly greyer and duller than 2. All three played. So HDR10 gets through, from the stream itself (nothing about it is told to the player).
 - By eye only, one person, knowing which was which. HDR10+ and Dolby Vision weren't tried.
+
+### A real film, 1 January 2027
+
+`velox-lab-film.wgt`: film.js takes an MKV apart while it's read from Plex (H.264 or HEVC, AC-3 or E-AC-3), films.mjs on the computer says which films. On the Mac: every packet as ffprobe has it in made-up files with
+B-frames and open GOPs, also with the connection breaking. A film needs its bitrate times the speed from the network.
+
+On the S85F (second run; the first found that the test itself read nothing after a skip backwards):
+
+| | 1080p H.264, AC-3 5.1, 10 Mbit/s | 4K HDR10 HEVC, E-AC-3 5.1, 8.7 Mbit/s |
+|---|---|---|
+| Index read | 0.18 s | 0.27 s |
+| 1x, 20 s | 0.9907 (another time 0.9993), 0 dropped | 0.9995, 0 dropped |
+| 1.5x, 25 s | 1.5005, 0 dropped, 40 s ahead | 1.4999, 0 dropped, 40 s ahead |
+| Ten skips | 3 to the place itself in 0.6-1.1 s, 7 **stuck**, then to the keyframe in 0.5-0.75 s | all to the place itself, 0.4-0.55 s, both ways |
+| By eye and ear: lips at 1x, 1.5x and after the skips, voices | yes | yes |
+| "Would you watch a film like this?" | yes | yes |
+
+- **Stuck** when the keyframe is more than about 3 s before the place: on the way there the TV tells the keyframe's time, and lab.cc went by that, so the packets up to the place were never given. Fixed in lab.cc; **not run on a TV**.
+- At 2x in free play the 1080p film had once been played past what was read (-2 s), 7-9 pictures dropped. Probably the network: reading gave 29-43 Mbit/s and a heavy scene at 2x can need that. `waits` stayed 0 then, so it
+  doesn't show running dry: go by how far ahead it is.
+- Not tried: long runs of a real film, subtitles, other tracks, MP4, sound other than Dolby, the end of a film, Dolby Vision, the Frame.
